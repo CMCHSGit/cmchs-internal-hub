@@ -15,13 +15,16 @@
                 emailing it saves it first, so the email is what's kept.
 
    The device table is only the printed sheet: a device goes on a loan with
-   Add items. One typed into the table that isn't on the loan is pointed out. */
+   Add items. One typed into the table that isn't on the loan is pointed out.
+   A checklist for the loan's demo type and machines (Manage › Checklists, e.g.
+   the anaesthetic machine checklist for a clinical trial; model.js
+   checklistsFor) shows as tick boxes, kept on the form and printed with it. */
 import AutoText from './AutoText.jsx'
 import { AccessoryEditor, AccessoryNotesHint } from './Accessories.jsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FileText, Plus, Printer, Send, X } from 'lucide-react'
 import { Alert, Button, Dialog } from '../../../shared/ui/index.jsx'
-import { cleanAccessories, fmtDate, formAssetsNotOnLoan, formFromDoc, loanFormHtml, loanFormRtf, rowsWithout, toISO } from './model.js'
+import { checklistsFor, cleanAccessories, fmtDate, formAssetsNotOnLoan, formFromDoc, loanFormHtml, loanFormRtf, rowsWithout, toISO } from './model.js'
 
 export default function LoanForm({ s, docKey, doc, info, items, finishing = null, onClose, onDone }) {
   const [f, setF] = useState(() => formFromDoc(doc, info, items, s.equipment, s.today))
@@ -39,7 +42,10 @@ export default function LoanForm({ s, docKey, doc, info, items, finishing = null
   const models = useMemo(() => [...new Set((items || []).map((e) => e.Model).filter(Boolean))], [items])
   const set = (k) => (e) => { setF((x) => ({ ...x, [k]: e.target.value })); setEdited(true) }
   const setCell = (r, c) => (e) => { const v = e.target.value; setF((x) => ({ ...x, rows: x.rows.map((row, i) => (i === r ? row.map((cell, j) => (j === c ? v : cell)) : row)) })); setEdited(true) }
-  const form = useMemo(() => ({ ...f, accessories: withAcc ? cleanAccessories(f.accessories) : [], items, longTerm: !!info.longTerm }), [f, withAcc, items, info.longTerm])
+  // Its checklists, with what's ticked: shown here, and printed and emailed with the form.
+  const lists = useMemo(() => checklistsFor(s.checklists, { demoType: info.demoType, models }, f.checks), [s.checklists, info.demoType, models, f.checks])
+  const tick = (key, on) => { setF((x) => ({ ...x, checks: on ? [...(x.checks || []), key] : (x.checks || []).filter((k) => k !== key) })); setEdited(true) }
+  const form = useMemo(() => ({ ...f, accessories: withAcc ? cleanAccessories(f.accessories) : [], checklists: lists, items, longTerm: !!info.longTerm }), [f, withAcc, lists, items, info.longTerm])
   const formInfo = info
   const notOnLoan = useMemo(() => formAssetsNotOnLoan(f.rows, items, s.equipment), [f.rows, items, s.equipment])
   // For leaving without Save: what's typed now, whether it's unsaved, and whether it was thrown away on purpose.
@@ -172,6 +178,17 @@ export default function LoanForm({ s, docKey, doc, info, items, finishing = null
           <label className="eq-check"><input type="checkbox" checked={withAcc} onChange={(e) => { setWithAcc(e.target.checked); setEdited(true) }} /> Accessories (cuffs, sensors, leads…) by code and quantity</label>
           {withAcc && <AccessoryEditor value={f.accessories} onChange={(list) => { setF((x) => ({ ...x, accessories: list })); setEdited(true) }} s={s} models={models} notKey={docKey} />}
         </div>
+        {lists.map((c) => (
+          <fieldset key={c.id} className="eq-lf-checklist">
+            <legend className="field-label">{c.name} <span className="eq-small">{c.done} of {c.items.length} packed</span></legend>
+            {c.items.map((i) => (
+              <label key={i.id} className="eq-check">
+                <input type="checkbox" checked={i.ticked} onChange={(e) => tick(c.id + '/' + i.id, e.target.checked)} /> {i.text}
+                {i.models.length > 0 && <span className="eq-small"> ({i.models.join(', ')})</span>}
+              </label>
+            ))}
+          </fieldset>
+        ))}
         <div className="field"><label className="field-label" htmlFor="eq-lf-notes">Notes</label><AutoText id="eq-lf-notes" rows={2} value={f.notes} onChange={set('notes')} />
           <AccessoryNotesHint text={f.notes} onUse={withAcc ? null : () => { setWithAcc(true); setEdited(true) }} /></div>
         <label className="field"><span className="field-label">Shipping details</span><AutoText rows={1} value={f.shipping} onChange={set('shipping')} /></label>

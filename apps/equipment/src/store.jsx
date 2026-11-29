@@ -20,7 +20,7 @@ import { cutover, isLocal, loadCutover, onFirestore, read, watch, watchCutover, 
 import { changeAccessoryList as saveAccessoryList, commit as fsCommit, watchAccessoryList } from './db-firestore.js'
 import {
   activateBookings, applyImport, cleanAccessoryList, cleanAccessorySets, importRetiredRows, kitFromNewAssets, planAddAssets, teamFrom, countEquipment, itemProblem, oldDate, restoreRetired, retireEquipment, saveItemEquipment, deleteLoanEquipment, existingLoanMatch, formChanges, formDoc, formRows, loanFormHtml, planAddItems, planNewLoan, planTransfer, rowsWithAdded, rowsWithout, DEMO_TYPES, editBooking, editEquipment, extendEquipment, fmtDate, legacyLoanDocKey, loanAM, loanDocKey, memberFor, metaKey, newBatchId, newId, nzDate, nzNow,
-  jobNumber, readinessKey, reportKeysOf, returnEquipment, returnFollowUps, toISO, withReadiness, queuedFormEmail, formEmailSent, cleanAccessories, newListItems, formOverStored, mergeAccessories, extendedForm, extendsBooking, extendedBookings,
+  checklistsFor, cleanChecklists, jobNumber, readinessKey, reportKeysOf, returnEquipment, returnFollowUps, toISO, withReadiness, queuedFormEmail, formEmailSent, cleanAccessories, newListItems, formOverStored, mergeAccessories, extendedForm, extendsBooking, extendedBookings,
 } from './model.js'
 
 const Store = createContext(null)
@@ -99,7 +99,7 @@ export function StoreProvider({ children }) {
   useEffect(() => { load() }, [load])
 
   // The accessory list (Manage, Accessories): its own document, kept up to date (db-firestore.js).
-  useEffect(() => watchAccessoryList((d) => setState((s) => ({ ...s, accessoryList: cleanAccessoryList(d?.items), accessorySets: cleanAccessorySets(d?.sets), accessoryListAt: d?.updatedAt || '', accessoryListBy: d?.by || '', accessoryListReady: true }))), [])
+  useEffect(() => watchAccessoryList((d) => setState((s) => ({ ...s, accessoryList: cleanAccessoryList(d?.items), accessorySets: cleanAccessorySets(d?.sets), checklists: cleanChecklists(d?.checklists), accessoryListAt: d?.updatedAt || '', accessoryListBy: d?.by || '', accessoryListReady: true }))), [])
 
   // Someone saved (here or in the old tracker): the version marker moves, so
   // read everything again, as the old tracker's syncFromFirebase does.
@@ -722,7 +722,8 @@ export function StoreProvider({ children }) {
     // Its form email, queued until the loan form sends it, so the proxy sends it if the browser never does (queuedFormEmail).
     if (!testMode && !isLocal && f.email) {
       const queued = queuedFormEmail({ loanTo: doc.loanTo, location: doc.location, startDate: doc.startDate, endDate: doc.endDate, accountManager: doc.accountManager,
-        contactNumber: doc.contactNumber, rows: formRows(doc, plan.loaned, plan.equipment), notes: doc.notesCell, shipping: doc.authCell, items: plan.loaned, longTerm: doc.longTerm, accessories: doc.accessories }, { to: f.email, name: f.am })
+        contactNumber: doc.contactNumber, rows: formRows(doc, plan.loaned, plan.equipment), notes: doc.notesCell, shipping: doc.authCell, items: plan.loaned, longTerm: doc.longTerm, accessories: doc.accessories,
+        checklists: checklistsFor(latest.current.checklists, { demoType: doc.demoType, models: plan.loaned.map((e) => e.Model) }) }, { to: f.email, name: f.am })
       try { await patchMeta(batchId, { formEmail: queued }) } catch (e) { console.warn('[equipment] form email not queued', e) }
     }
     if (f.demoType) await addDemoType(f.demoType)
@@ -999,6 +1000,21 @@ export function StoreProvider({ children }) {
   const changeAccessoryList = useCallback(async (fn, auditEntry) => (await changeAccessoryDoc((d) => ({ items: fn(d.items) }), auditEntry)).items, [changeAccessoryDoc])
 
   /**
+   * The loan form checklists changed (Manage, Checklists): fn(the checklists now) gives the new ones, saved in
+   * the accessory list's document with who and when, keeping its list and sets; then one audit line, in counts.
+   */
+  const changeChecklists = useCallback(async (fn, auditEntry) => {
+    let out = null
+    await saveAccessoryList((d) => {
+      out = cleanChecklists(fn(cleanChecklists(d?.checklists)))
+      return { ...(d || {}), items: Array.isArray(d?.items) ? d.items : [], checklists: out, updatedAt: nzNow(), by: operator }
+    })
+    setState((s) => ({ ...s, checklists: out }))
+    if (auditEntry) await audit(...auditEntry)
+    return out
+  }, [audit, operator])
+
+  /**
    * A loan's accessories changed from its card (LoanActions, Accessories): kept on its form as accessories,
    * nothing else there touched; none left, the field goes. `opened`: the list the dialog started from; then the
    * person's additions, changes and removals are applied to the lines stored now (mergeAccessories), so lines
@@ -1195,11 +1211,11 @@ export function StoreProvider({ children }) {
     profile: people.profile, isAdmin: can(people.profile, 'equipment.admin'), canTestMode: can(people.profile, 'equipment.testMode'),
     updateData, setReadiness, extendLoan, returnItems, makeLongTerm, returnToActive, editLoan, deleteLoan,
     createLoan, saveForm, submitJob, emailForm, addItems, transfer, countItem, loadAudit,
-    saveItem, addAssets, deleteItem, deleteItems, retireItem, restoreItems, editRetired, importRetired, deleteRetired, importItems, changeKits, changeAccessoryList, changeAccessoryDoc, saveAccessories, setJobCreation, loadJobConfig, listReports, uploadReport, reportFile, deleteReport,
+    saveItem, addAssets, deleteItem, deleteItems, retireItem, restoreItems, editRetired, importRetired, deleteRetired, importItems, changeKits, changeAccessoryList, changeAccessoryDoc, changeChecklists, saveAccessories, setJobCreation, loadJobConfig, listReports, uploadReport, reportFile, deleteReport,
     setJobNumber, removeFromLoan, removeFromBooking, deleteHistory, testPush, reloadTeam, hubUsers: people.users, audit,
   }), [state, team, people, load, user, me, operator, updateData, setReadiness, extendLoan, returnItems, makeLongTerm, returnToActive, editLoan, deleteLoan,
     createLoan, saveForm, submitJob, emailForm, addItems, transfer, countItem, loadAudit,
-    testMode, setTestMode, saveItem, addAssets, deleteItem, deleteItems, retireItem, restoreItems, editRetired, importRetired, deleteRetired, importItems, changeKits, changeAccessoryList, changeAccessoryDoc, saveAccessories, setJobCreation, loadJobConfig, listReports, uploadReport, reportFile, deleteReport,
+    testMode, setTestMode, saveItem, addAssets, deleteItem, deleteItems, retireItem, restoreItems, editRetired, importRetired, deleteRetired, importItems, changeKits, changeAccessoryList, changeAccessoryDoc, changeChecklists, saveAccessories, setJobCreation, loadJobConfig, listReports, uploadReport, reportFile, deleteReport,
     setJobNumber, removeFromLoan, removeFromBooking, deleteHistory, testPush, reloadTeam, audit])
   return <Store.Provider value={value}>{children}</Store.Provider>
 }

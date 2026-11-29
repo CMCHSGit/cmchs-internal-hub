@@ -1291,6 +1291,9 @@ export function formDoc(form, stored = {}, info = {}) {
   // Accessories: what the form gives, else what it had (saves that don't know about them keep them).
   const acc = cleanAccessories(form.accessories !== undefined ? form.accessories : stored?.accessories)
   if (acc.length) doc.accessories = acc
+  // Checklist ticks (checklistsFor): the same way.
+  const checks = cleanChecks(form.checks !== undefined ? form.checks : stored?.checks)
+  if (checks.length) doc.checks = checks
   if (job != null) doc.simproJobId = job
   if (stored?.simproClosedAt) doc.simproClosedAt = stored.simproClosedAt
   return doc
@@ -1298,7 +1301,7 @@ export function formDoc(form, stored = {}, info = {}) {
 
 /**
  * What a loan form save changed, as words for the audit and activity logs (never the text itself):
- * customer, address, dates, account manager, contact number, device rows, accessories, notes, shipping details.
+ * customer, address, dates, account manager, contact number, device rows, accessories, checklist, notes, shipping details.
  * `before` is the stored form. Its device rows are compared only once it has saved rows: a new loan's first save
  * (finishing it) writes them from its devices for the first time, which isn't a change anyone made.
  */
@@ -1314,6 +1317,7 @@ export function formChanges(before, after) {
   if (!same(b.contactNumber, a.contactNumber)) out.push('contact number')
   if (Array.isArray(b.savedRows) && rowsOf(b) !== rowsOf(a)) out.push('device rows')
   if (JSON.stringify(cleanAccessories(b.accessories)) !== JSON.stringify(cleanAccessories(a.accessories))) out.push('accessories')
+  if (JSON.stringify(cleanChecks(b.checks)) !== JSON.stringify(cleanChecks(a.checks))) out.push('checklist')
   if (!same(b.notesCell ?? b.notes, a.notesCell ?? a.notes)) out.push('notes')
   if (!same(b.authCell, a.authCell)) out.push('shipping details')
   return out
@@ -1329,9 +1333,10 @@ export function formFromDoc(doc, info = {}, items = [], equipment = [], today = 
     startDate: doc?.startDate || info.startDate || today, endDate: info.longTerm ? '' : (doc?.endDate || info.endDate || ''),
     accountManager: doc?.accountManager || info.accountManager || '', contactNumber: doc?.contactNumber || info.contactNumber || '',
     rows: formRows(doc, items, equipment), notes: doc?.notesCell || doc?.notes || '', shipping: doc?.authCell || '', accessories: cleanAccessories(doc?.accessories),
+    checks: cleanChecks(doc?.checks),
   }
 }
-const FORM_FIELDS = ['loanTo', 'location', 'startDate', 'endDate', 'accountManager', 'contactNumber', 'rows', 'notes', 'shipping']
+const FORM_FIELDS = ['loanTo', 'location', 'startDate', 'endDate', 'accountManager', 'contactNumber', 'rows', 'notes', 'shipping', 'checks']
 const sameValue = (a, b) => JSON.stringify(a ?? '') === JSON.stringify(b ?? '')
 
 /**
@@ -1671,6 +1676,112 @@ export function lastAccessoriesFor(model, loanDocs = {}, { not = '' } = {}) {
   return best ? { loanTo: best.loanTo || '', startDate: best.startDate || '', accessories: cleanAccessories(best.accessories) } : null
 }
 
+/* ── Checklists on the loan form (Manage › Checklists): what's packed and checked for a kind of loan, such
+   as the anaesthetic machine checklist for a clinical trial. Kept beside the accessory list in its document,
+   settings/equipmentAccessories.checklists: [{ id, name, demoType, items: [{ id, text, models }] }]. A loan's
+   ticks are on its form: checks ['<checklist id>/<item id>', …]. An item's models are as the team writes
+   them ("A9", "A3-A7"); one with none fits every loan the checklist is for. ── */
+
+export const CHECKLISTS_MAX = 30
+const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)
+// A model as written in brackets ("A9", "ePM 12M", "A3-A7"), not words such as "O2 + Nitrous + Air".
+const MODEL_WORD = /^[a-z]{1,6}\s?\d{1,4}[a-z]{0,3}(\s?(-|–|to)\s?[a-z]{0,6}\s?\d{1,4}[a-z]{0,3})?$/i
+
+/** Models as a spreadsheet writes them after an item: "A9, A3, A7", "For A3-A7" (a range stays a range). [] if they aren't models. */
+export function parseChecklistModels(s) {
+  const parts = String(s || '').replace(/^\s*\(|\)\s*$/g, '').split(/[,;]+/).map((p) => p.replace(/^\s*(for|on|only)\s+/i, '').trim()).filter(Boolean)
+  if (!parts.length || !parts.every((p) => MODEL_WORD.test(p))) return []
+  return [...new Set(parts.map((p) => cut(p.replace(/\s*–\s*|\s+to\s+/i, '-').replace(/\s*-\s*/, '-'), 40)))].slice(0, 20)
+}
+// A cell that's only a tick box (a spreadsheet's first column).
+const TICK_BOX = /^(?:[-*•☐□▢✓✔]|\[\s?x?\s?\])$/i
+
+/**
+ * A checklist's items as typed or pasted, one a line ("Scavenging unit (A3, A7)", or a spreadsheet's two
+ * columns, the models in the second): the text, and the models in brackets at its end. A tick box or
+ * number at the start is dropped. [{ id, text, models }]
+ */
+export function checklistItemsFromText(text) {
+  const items = [], ids = new Set()
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const cells = raw.split('\t').map((c) => c.trim()).filter((c) => c && !TICK_BOX.test(c))
+    let line = (cells.length > 1 ? cells[0] : raw).replace(/^\s*(?:[-*•☐□▢✓✔]|\[\s?x?\s?\]|\d+[.)])\s*/i, '').trim()
+    let models = cells.length > 1 ? parseChecklistModels(cells.slice(1).join(', ')) : []
+    const m = cells.length > 1 ? null : /\(([^()]*)\)\s*$/.exec(line)
+    if (m && parseChecklistModels(m[1]).length) { models = parseChecklistModels(m[1]); line = line.slice(0, m.index).trim() }
+    const t = cut(line, 120)
+    if (!t) continue
+    let id = slug(t) || 'item'
+    for (let n = 2; ids.has(id); n++) id = (slug(t) || 'item') + '-' + n
+    ids.add(id)
+    items.push({ id, text: t, models })
+    if (items.length >= 100) break
+  }
+  return items
+}
+
+/** A checklist as the editor shows it: one item a line, its models in brackets. */
+export const checklistText = (c) => (c?.items || []).map((i) => i.text + (i.models?.length ? ` (${i.models.join(', ')})` : '')).join('\n')
+
+/** The checklists tidied: a name and an item needed, ids kept (an item's from its text), by name. */
+export function cleanChecklists(list) {
+  const by = new Map()
+  for (const c of Array.isArray(list) ? list : []) {
+    const name = cut(c?.name, 80)
+    if (!name) continue
+    const items = [], ids = new Set()
+    for (const i of Array.isArray(c?.items) ? c.items : []) {
+      const text = cut(i?.text, 120)
+      if (!text) continue
+      const base = cut(i?.id, 50) || slug(text) || 'item'
+      let id = base
+      for (let n = 2; ids.has(id); n++) id = base + '-' + n
+      ids.add(id)
+      items.push({ id, text, models: [...new Set((Array.isArray(i?.models) ? i.models : []).map((x) => cut(x, 40)).filter(Boolean))].slice(0, 20) })
+      if (items.length >= 100) break
+    }
+    if (!items.length) continue
+    const id = cut(c?.id, 40) || 'cl_' + (slug(name) || 'list')
+    by.set(id, { id, name, demoType: cut(c?.demoType, 60), items })
+  }
+  return [...by.values()].sort((a, b) => a.name.localeCompare(b.name)).slice(0, CHECKLISTS_MAX)
+}
+
+/** A loan's ticks tidied: '<checklist id>/<item id>', each once. */
+export const cleanChecks = (checks) => [...new Set((Array.isArray(checks) ? checks : []).map((k) => cut(k, 100)).filter((k) => k.includes('/')))].sort().slice(0, 500)
+
+/** Whether a device's model is one an item names: the same model ("A9" and "A9 Anaesthesia" too), or in a range ("A3-A7" has A5). */
+export function checklistModelFits(word, model) {
+  const m = String(model || '').trim()
+  if (!m) return false
+  const keys = [modelKey(m), modelKey(m.split(/[\s(,/]+/)[0])]
+  const r = /^([a-z]+)(\d+)-([a-z]*)(\d+)$/i.exec(String(word || '').replace(/\s+/g, ''))
+  if (r && (!r[3] || r[3].toLowerCase() === r[1].toLowerCase())) {
+    return keys.some((k) => { const x = new RegExp('^' + r[1].toLowerCase() + '(\\d+)$').exec(k); return !!x && Number(x[1]) >= Number(r[2]) && Number(x[1]) <= Number(r[4]) })
+  }
+  const w = modelKey(word)
+  return !!w && keys.includes(w)
+}
+
+/**
+ * The checklists a loan's form shows: each one for its demo type (one with no demo type: every loan) with
+ * the items that fit a device on it (an item with no models fits any). A checklist whose items name models
+ * shows only when one of those fits, so an anaesthetic checklist stays off a monitoring trial.
+ * [{ id, name, items: [{ id, text, models, ticked }], done }]
+ */
+export function checklistsFor(checklists, { demoType = '', models = [] } = {}, checks = []) {
+  const ticked = new Set(cleanChecks(checks)), dt = String(demoType || '').trim().toLowerCase()
+  const out = []
+  for (const c of cleanChecklists(checklists)) {
+    if (c.demoType && c.demoType.toLowerCase() !== dt) continue
+    const items = c.items.filter((i) => !i.models.length || i.models.some((w) => models.some((m) => checklistModelFits(w, m))))
+    if (!items.length || (c.items.some((i) => i.models.length) && !items.some((i) => i.models.length))) continue
+    const shown = items.map((i) => ({ ...i, ticked: ticked.has(c.id + '/' + i.id) }))
+    out.push({ id: c.id, name: c.name, items: shown, done: shown.filter((i) => i.ticked).length })
+  }
+  return out
+}
+
 /**
  * The loan form as an RTF file to open in Word (old: exportLoanRTF): the header, the device rows
  * as fixed columns, the notes, and the ESC reminder. (The old one escaped its own bold marks, so
@@ -1698,6 +1809,11 @@ export function loanFormRtf(doc) {
     for (const a of acc) rtf += line(esc(String(a.code).padEnd(18) + '  ' + String(a.name).padEnd(40) + '  ' + a.qty))
     rtf += rule
   }
+  for (const c of doc.checklists || []) {
+    rtf += gap + line(b(String(c.name).toUpperCase())) + rule
+    for (const i of c.items) rtf += line(esc((i.ticked ? '[x] ' : '[  ] ') + i.text + (i.models?.length ? '  (' + i.models.join(', ') + ')' : '')))
+    rtf += rule
+  }
   if (String(doc.notes || '').trim()) { rtf += gap + line(b('Notes:')); for (const n of String(doc.notes).split('\n')) rtf += line(esc(n)) }
   rtf += gap + rule + '{\\pard\\i Please ensure this form accompanies demo stock throughout trial and is returned to Connected Healthcare. Check all units have current ESC.\\par}\n}}'
   const who = String(doc.loanTo || 'loan').replace(/[^a-zA-Z0-9_\- ]/g, '').trim().replace(/\s+/g, '_') || 'loan'
@@ -1714,6 +1830,9 @@ export function loanFormHtml(doc, { logo = 'https://internal.chsnz.co.nz/brand/l
   const rows = (doc.rows || []).map((r) => `<tr>${r.map((c) => td(c)).join('')}${box}</tr>`).join('')
   const pre = (v) => escHtml(v).replace(/\n/g, '<br>')
   const acc = cleanAccessories(doc.accessories) // optional: only a loan that has some gets the table
+  // A checklist (checklistsFor): Packed ticked as on the form, Back left to tick by hand on return.
+  const ticked = '<td style="border:1px solid #ccc;text-align:center"><div style="width:12px;height:12px;border:1.5px solid #333;margin:0 auto;font-size:11px;line-height:12px;font-weight:700">&#10003;</div></td>'
+  const lists = (doc.checklists || []).map((c) => `<table style="width:100%;border-collapse:collapse;margin-top:10px"><tr>${th(c.name)}${th('For', 'width:16%')}${th('Packed', 'text-align:center;width:9%')}${th('Back', 'text-align:center;width:9%')}</tr>${c.items.map((i) => `<tr>${td(i.text)}${td((i.models || []).join(', '))}${i.ticked ? ticked : box}${box}</tr>`).join('')}</table>`).join('')
   return `<div style="font-family:Arial,sans-serif;max-width:760px;margin:0 auto;color:#1a1917">
 <table style="width:100%;border-collapse:collapse;margin-bottom:10px"><tr>
 <td style="font-size:26px;font-weight:700;line-height:1.1">CMCHS Demo Equipment Loan Form</td>
@@ -1722,7 +1841,7 @@ export function loanFormHtml(doc, { logo = 'https://internal.chsnz.co.nz/brand/l
 <table style="width:100%;border-collapse:collapse"><tr>${th('Event and/or Customer Name')}${th('Customer Address')}${th('Loan Date')}${th('Loan Ends Date' + (doc.longTerm ? ' — long term' : ''))}${th('Account Manager')}${th('Contact Number')}</tr>
 <tr>${td(doc.loanTo)}${td(doc.location)}${td(oldDate(doc.startDate))}${td(doc.longTerm ? '' : oldDate(doc.endDate))}${td(doc.accountManager)}${td(doc.contactNumber)}</tr></table>
 <table style="width:100%;border-collapse:collapse;margin-top:10px"><tr>${th('CHS Asset #')}${th('Model')}${th('Description')}${th('Serial/Part #')}${th('Notes/Additional Info')}${th('Data cleared on return', 'text-align:center')}</tr>${rows}</table>
-${acc.length ? `<table style="width:100%;border-collapse:collapse;margin-top:10px"><tr>${th('Accessory code')}${th('Accessory')}${th('Qty', 'text-align:right;width:8%')}${th('Packed', 'text-align:center;width:9%')}${th('Back', 'text-align:center;width:9%')}</tr>${acc.map((x) => `<tr>${td(x.code)}${td(x.name)}${td(x.qty, 'text-align:right')}${box}${box}</tr>`).join('')}</table>` : ''}
+${acc.length ? `<table style="width:100%;border-collapse:collapse;margin-top:10px"><tr>${th('Accessory code')}${th('Accessory')}${th('Qty', 'text-align:right;width:8%')}${th('Packed', 'text-align:center;width:9%')}${th('Back', 'text-align:center;width:9%')}</tr>${acc.map((x) => `<tr>${td(x.code)}${td(x.name)}${td(x.qty, 'text-align:right')}${box}${box}</tr>`).join('')}</table>` : ''}${lists}
 <table style="width:100%;border-collapse:collapse"><tr><td style="border:1px solid #ccc;padding:2px 6px;font-size:11px;font-weight:700;width:14%;text-align:right">Notes:</td><td style="border:1px solid #ccc;padding:4px 6px;font-size:12px">${pre(doc.notes)}</td></tr>
 <tr><td style="border:1px solid #ccc;padding:2px 6px;font-size:11px;font-weight:700;text-align:right">Shipping Details:</td><td style="border:1px solid #ccc;padding:4px 6px;font-size:12px">${pre(doc.shipping)}</td></tr></table>
 <table style="width:100%;border-collapse:collapse"><tr>
@@ -1835,7 +1954,7 @@ export const AUDIT_LABELS = {
   simpro_created: 'Simpro created', simpro_updated: 'Simpro updated', simpro_closed: 'Simpro closed',
   asset_added: 'Asset added', asset_edited: 'Asset edited', asset_deleted: 'Asset deleted', asset_retired: 'Asset retired',
   upcoming_loan_deleted: 'Booking cancelled', upcoming_item_removed: 'Item removed', am_removed: 'AM removed', am_added: 'AM added', am_role: 'AM role changed',retired_asset_deleted: 'Retired asset deleted',
-  kit_deleted: 'Kit deleted', kit_accessory_removed: 'Kit accessory removed', accessory_list: 'Accessory list', loan_accessories: 'Accessories', test_report_uploaded: 'Test report uploaded', test_report_deleted: 'Test report deleted', history_deleted: 'History deleted',
+  kit_deleted: 'Kit deleted', kit_accessory_removed: 'Kit accessory removed', accessory_list: 'Accessory list', checklist_changed: 'Checklist', loan_accessories: 'Accessories', test_report_uploaded: 'Test report uploaded', test_report_deleted: 'Test report deleted', history_deleted: 'History deleted',
 }
 export const AUDIT_KINDS = {
   loans: ['loan_created', 'loan_deleted', 'loan_extended', 'loan_edited', 'loan_form_saved', 'loan_accessories', 'loan_longterm_on', 'loan_longterm_off', 'items_returned', 'item_removed', 'items_added', 'items_transferred', 'loan_reassigned', 'scheduled_deleted', 'orphan_recovered', 'orphan_deleted', 'upcoming_loan_deleted', 'upcoming_item_removed'],

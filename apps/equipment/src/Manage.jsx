@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Badge, Button, Dialog, Loading, useConfirm } from '../../../shared/ui/index.jsx'
 import { AdminDialog } from './Items.jsx'
 import ManageAccessories from './ManageAccessories.jsx'
+import ManageChecklists from './ManageChecklists.jsx'
 import { setCutover } from './db.js'
 import { TRACKER_ROLES, removeMember, setMemberRole } from '../../admin/src/tracker.js'
 import {
@@ -15,7 +16,7 @@ import {
 import { save } from './download.js'
 
 // The old tabs' order: Import, Sold / Retired, then Settings (kits, Simpro).
-const PARTS = [['data', 'Import and export'], ['retired', 'Sold / Retired'], ['kits', 'Kits'], ['accessories', 'Accessories'], ['simpro', 'Simpro'], ['team', 'Team'], ['notify', 'Test notifications'], ['test', 'Test mode'], ['source', 'Data source']]
+const PARTS = [['data', 'Import and export'], ['retired', 'Sold / Retired'], ['kits', 'Kits'], ['accessories', 'Accessories'], ['checklists', 'Checklists'], ['simpro', 'Simpro'], ['team', 'Team'], ['notify', 'Test notifications'], ['test', 'Test mode'], ['source', 'Data source']]
 
 /** A library from the same CDN the old tracker uses, once (old: needLib): SheetJS and PapaParse. */
 const LIBS = { xlsx: ['https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js', 'XLSX'], papa: ['https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js', 'Papa'] }
@@ -47,6 +48,7 @@ export default function Manage({ s, params, setParams, onDone }) {
       {part === 'retired' && <Retired s={s} onDone={onDone} />}
       {part === 'kits' && <Kits s={s} onDone={onDone} />}
       {part === 'accessories' && <ManageAccessories s={s} onDone={onDone} lib={lib} />}
+      {part === 'checklists' && <ManageChecklists s={s} onDone={onDone} />}
       {part === 'data' && <Data s={s} onDone={onDone} />}
       {part === 'simpro' && <Simpro s={s} onDone={onDone} />}
       {part === 'team' && s.isAdmin && <Team s={s} onDone={onDone} />}
