@@ -460,6 +460,14 @@ textarea.eq-autotext { overflow-y: hidden; }
 /* The loan form styles every input as a full-width box; its Accessories tick box stays a tick box. */
 .eq-lf .eq-check { display: flex; }
 .eq-lf .eq-check input[type="checkbox"] { width: auto; flex: none; padding: 0; border: 0; background: none; }
+/* A checklist on the loan form (Manage › Checklists): a box of tick boxes, two columns where there's room. */
+.eq-lf-checklist { margin: 12px 0 4px; padding: 8px 12px 6px; border: 1px solid var(--border-subtle); border-radius: 8px; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); column-gap: 16px; }
+.eq-lf-checklist legend { padding: 0 6px; }
+.eq-lf-checklist legend .eq-small { font-weight: 400; margin-left: 6px; }
+.eq-lf-checklist .eq-check { min-height: 36px; }
+/* Manage › Checklists: the items typed or pasted, and what was read from them. */
+.eq-cl-text { font-family: inherit; min-height: 180px; }
+.eq-cl-preview ul { margin: 4px 0 0; padding-left: 20px; font: var(--type-body-sm); color: var(--text-body); max-height: 220px; overflow: auto; }
 .eq-acc-view td { color: var(--text-strong); font-size: 13px; font-weight: 400; }
 .eq-acc-view td.eq-mono { font-size: 12px; }
 .eq-acc-view td.eq-acc-qty { font-weight: 600; }
