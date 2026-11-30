@@ -51,3 +51,20 @@ test('optional on the form: printed and emailed only when there are some; kept b
   assert.deepEqual(formDoc(base, stored).accessories, [{ code: 'K', name: 'Kept', qty: 2 }]) // a save without the list keeps it
   assert.equal(formDoc({ ...base, accessories: [] }, stored).accessories, undefined) // unticked: none
 })
+
+test('the printed and emailed form says how many of each accessory came out of stock, only when some did', () => {
+  const base = { loanTo: 'Waikato', rows: [], items: [] }
+  const handOnly = loanFormHtml({ ...base, accessories: [{ code: 'A1', name: 'Cuff', qty: 2 }] })
+  assert.doesNotMatch(handOnly, /From stock/)
+  assert.doesNotMatch(loanFormRtf({ ...base, accessories: [{ code: 'A1', name: 'Cuff', qty: 2 }] }).rtf, /FROM STOCK/)
+  const accessories = [{ code: 'A1', name: 'Cuff', qty: 4, stock: 2 }, { code: 'B2', name: 'Lead set', qty: 1 }]
+  const html = loanFormHtml({ ...base, accessories })
+  assert.match(html, /From stock/)
+  const cells = (row) => [...row.matchAll(/<td[^>]*>([^<]*)<\/td>/g)].map((m) => m[1])
+  const rows = [...html.matchAll(/<tr><td[^>]*>A1<\/td>.*?<\/tr>|<tr><td[^>]*>B2<\/td>.*?<\/tr>/g)].map((m) => cells(m[0]))
+  assert.deepEqual(rows.map((r) => r.slice(0, 4)), [['A1', 'Cuff', '4', '2'], ['B2', 'Lead set', '1', '']]) // blank: not from stock
+  const rtf = loanFormRtf({ ...base, accessories }).rtf
+  assert.match(rtf, /FROM STOCK/)
+  assert.match(rtf, /A1 +Cuff +4 +2\\par/)
+  assert.match(rtf, /B2 +Lead set +1 +\\par/)
+})

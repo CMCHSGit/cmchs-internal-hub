@@ -1869,8 +1869,9 @@ export function loanFormRtf(doc) {
   rtf += rule
   const acc = cleanAccessories(doc.accessories)
   if (acc.length) {
-    rtf += gap + line(b('ACCESSORIES')) + rule + line(b('CODE'.padEnd(18) + '  ' + 'ACCESSORY'.padEnd(40) + '  QTY')) + rule
-    for (const a of acc) rtf += line(esc(String(a.code).padEnd(18) + '  ' + String(a.name).padEnd(40) + '  ' + a.qty))
+    const fromStock = acc.some((a) => a.stock) // how many of each line came out of stock (Stock tab, stockOnLoan)
+    rtf += gap + line(b('ACCESSORIES')) + rule + line(b('CODE'.padEnd(18) + '  ' + 'ACCESSORY'.padEnd(40) + '  ' + (fromStock ? 'QTY'.padEnd(5) + '  FROM STOCK' : 'QTY'))) + rule
+    for (const a of acc) rtf += line(esc(String(a.code).padEnd(18) + '  ' + String(a.name).padEnd(40) + '  ' + (fromStock ? String(a.qty).padEnd(5) + '  ' + (a.stock || '') : a.qty)))
     rtf += rule
   }
   for (const c of doc.checklists || []) {
@@ -1886,7 +1887,9 @@ export function loanFormRtf(doc) {
 
 const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
-/** The loan form as plain HTML for the email and for printing (old: _getLoanFormHtml / printLoanDoc). */
+/** The loan form as plain HTML for the email and for printing (old: _getLoanFormHtml / printLoanDoc). The accessories
+    table has a From stock column when any line came out of stock (recorded from the Stock tab, stockOnLoan): how many
+    of that line's Qty, blank for one that didn't. */
 export function loanFormHtml(doc, { logo = 'https://internal.chsnz.co.nz/brand/logo-full-colour.png' } = {}) {
   const td = (v, extra = '') => `<td style="border:1px solid #ccc;padding:2px 6px;font-size:11px;${extra}">${escHtml(v)}</td>`
   const th = (v, extra = '') => `<th style="border:1px solid #ccc;padding:2px 6px;font-size:11px;text-align:left;background:#f5f5f5;${extra}">${escHtml(v)}</th>`
@@ -1894,6 +1897,7 @@ export function loanFormHtml(doc, { logo = 'https://internal.chsnz.co.nz/brand/l
   const rows = (doc.rows || []).map((r) => `<tr>${r.map((c) => td(c)).join('')}${box}</tr>`).join('')
   const pre = (v) => escHtml(v).replace(/\n/g, '<br>')
   const acc = cleanAccessories(doc.accessories) // optional: only a loan that has some gets the table
+  const fromStock = acc.some((a) => a.stock)
   // A checklist (checklistsFor): Packed ticked as on the form, Back left to tick by hand on return.
   const ticked = '<td style="border:1px solid #ccc;text-align:center"><div style="width:12px;height:12px;border:1.5px solid #333;margin:0 auto;font-size:11px;line-height:12px;font-weight:700">&#10003;</div></td>'
   const lists = (doc.checklists || []).map((c) => `<table style="width:100%;border-collapse:collapse;margin-top:10px"><tr>${th(c.name)}${th('For', 'width:16%')}${th('Packed', 'text-align:center;width:9%')}${th('Back', 'text-align:center;width:9%')}</tr>${c.items.map((i) => `<tr>${td(i.text)}${td((i.models || []).join(', '))}${i.ticked ? ticked : box}${box}</tr>`).join('')}</table>`).join('')
@@ -1905,7 +1909,7 @@ export function loanFormHtml(doc, { logo = 'https://internal.chsnz.co.nz/brand/l
 <table style="width:100%;border-collapse:collapse"><tr>${th('Event and/or Customer Name')}${th('Customer Address')}${th('Loan Date')}${th('Loan Ends Date' + (doc.longTerm ? ' — long term' : ''))}${th('Account Manager')}${th('Contact Number')}</tr>
 <tr>${td(doc.loanTo)}${td(doc.location)}${td(oldDate(doc.startDate))}${td(doc.longTerm ? '' : oldDate(doc.endDate))}${td(doc.accountManager)}${td(doc.contactNumber)}</tr></table>
 <table style="width:100%;border-collapse:collapse;margin-top:10px"><tr>${th('CHS Asset #')}${th('Model')}${th('Description')}${th('Serial/Part #')}${th('Notes/Additional Info')}${th('Data cleared on return', 'text-align:center')}</tr>${rows}</table>
-${acc.length ? `<table style="width:100%;border-collapse:collapse;margin-top:10px"><tr>${th('Accessory code')}${th('Accessory')}${th('Qty', 'text-align:right;width:8%')}${th('Packed', 'text-align:center;width:9%')}${th('Back', 'text-align:center;width:9%')}</tr>${acc.map((x) => `<tr>${td(x.code)}${td(x.name)}${td(x.qty, 'text-align:right')}${box}${box}</tr>`).join('')}</table>` : ''}${lists}
+${acc.length ? `<table style="width:100%;border-collapse:collapse;margin-top:10px"><tr>${th('Accessory code')}${th('Accessory')}${th('Qty', 'text-align:right;width:8%')}${fromStock ? th('From stock', 'text-align:right;width:10%') : ''}${th('Packed', 'text-align:center;width:9%')}${th('Back', 'text-align:center;width:9%')}</tr>${acc.map((x) => `<tr>${td(x.code)}${td(x.name)}${td(x.qty, 'text-align:right')}${fromStock ? td(x.stock || '', 'text-align:right') : ''}${box}${box}</tr>`).join('')}</table>` : ''}${lists}
 <table style="width:100%;border-collapse:collapse"><tr><td style="border:1px solid #ccc;padding:2px 6px;font-size:11px;font-weight:700;width:14%;text-align:right">Notes:</td><td style="border:1px solid #ccc;padding:4px 6px;font-size:12px">${pre(doc.notes)}</td></tr>
 <tr><td style="border:1px solid #ccc;padding:2px 6px;font-size:11px;font-weight:700;text-align:right">Shipping Details:</td><td style="border:1px solid #ccc;padding:4px 6px;font-size:12px">${pre(doc.shipping)}</td></tr></table>
 <table style="width:100%;border-collapse:collapse"><tr>
