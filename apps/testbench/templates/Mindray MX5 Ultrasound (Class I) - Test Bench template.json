@@ -3,7 +3,7 @@
  "version": 1,
  "template": {
   "name": "Mindray MX5 Ultrasound (Class I)",
-  "desc": "Converted from the CHS Ansur template “0000-MX5 0000000000 AS-NZS 3551 CL1 EST and PVT DD.MM.YYYY.mtt” (file name). Electrical safety to AS/NZS 3551:2012+A2. Changed from Ansur: earth leakage NC 5000, ON 10000 µA (B11.6) (Ansur: NC 500, ON 1000 µA). Not checked against a manufacturer manual (the Mindray Animal manuals folder has none for this model): the checks and the applied part type are as in the Ansur template, for Jonathan to confirm against the device label and the service manual. Probe test (30-Nov-2026): done once for each probe, whose model and serial number are entered before the test starts; its readings are recorded without limits (compare with the figures for the probe model).",
+  "desc": "Converted from the CHS Ansur template “0000-MX5 0000000000 AS-NZS 3551 CL1 EST and PVT DD.MM.YYYY.mtt” (file name). Electrical safety to AS/NZS 3551:2012+A2. Changed from Ansur: earth leakage NC 5000, ON 10000 µA (B11.6) (Ansur: NC 500, ON 1000 µA). Not checked against a manufacturer manual (the Mindray Animal manuals folder has none for this model): the checks and the applied part type are as in the Ansur template, for Jonathan to confirm against the device label and the service manual. Probe test (30-Nov-2026): done once for each probe, whose model and serial number are entered before the test starts; its readings are recorded without limits (compare with the figures for the probe model). Patient leakage (1-Dec-2026): measured once for each probe; the electrical safety sequence pauses for the next probe to be connected.",
   "dut": [
    "Serial number",
    "Manufacturer",
@@ -108,7 +108,7 @@
     "id": "patient-leakage",
     "type": "esa_pat",
     "title": "Patient leakage",
-    "instructions": "",
+    "instructions": "Connect the probe named above to the unit, wrap its head in aluminium foil and clip the ESA612 applied-part lead (RA) to the foil. This test is done once for each probe.",
     "images": [],
     "hold": 0,
     "params": {
@@ -123,7 +123,8 @@
       {
        "c": "OE"
       }
-     ]
+     ],
+     "perProbe": true
     }
    },
    {

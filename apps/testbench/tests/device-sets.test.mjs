@@ -273,14 +273,20 @@ test('ultrasound probes: declared before the start, each gets its own probe test
   assert.deepEqual(JSON.parse(JSON.stringify(L.probesOf(run))).map((p) => p.serial), ['PRB-1', 'PRB-2'], 'the kind is kept; other devices are not probes')
   assert.deepEqual([...L.deviceLabels(L.otherDevices(run))], ['Probe 1', 'Device 2', 'Probe 2'])
   const steps = L.expandProbeSteps(tpl.steps, L.probesOf(run))
-  assert.deepEqual(steps.map((s) => s.id), ['pe', 'probe-test~p1', 'probe-test~p2', 'fn'], 'once per probe, in its place')
+  assert.deepEqual([...steps.map((s) => s.id)], ['pe', 'probe-test~p1', 'probe-test~p2', 'fn'], 'once per probe, in its place')
   assert.equal(steps[1].title, 'Probe test (phantom) – Probe 1: SP5-1s S/N PRB-1')
   assert.equal(steps[2].title, 'Probe test (phantom) – Probe 2: L14-3Ws S/N PRB-2')
   assert.notEqual(steps[1].params, steps[2].params, 'each its own copy')
-  assert.deepEqual(L.expandProbeSteps(tpl.steps, []).map((s) => s.id), ['pe', 'probe-test', 'fn'], 'no probes: as it is')
+  assert.deepEqual([...L.expandProbeSteps(tpl.steps, []).map((s) => s.id)], ['pe', 'probe-test', 'fn'], 'no probes: as it is')
   run.template = { steps }; run.devices[0].serial = 'PRB-1A'; L.retitleProbeSteps(run)
   assert.equal(run.template.steps[1].title, 'Probe test (phantom) – Probe 1: SP5-1s S/N PRB-1A', 'a corrected serial renames its step')
   assert.equal(L.deviceLine({ serial: 'PRB-3', kind: 'probe' }), 'Probe · S/N PRB-3')
+  // patient leakage and mains on applied parts next to each other: both for probe 1, then both for probe 2
+  const leak = [{ id: 'el', type: 'esa_earthl', title: 'Earth leakage', params: {} }, { id: 'pat', type: 'esa_pat', title: 'Patient leakage', params: { perProbe: true } }, { id: 'map', type: 'esa_map', title: 'Mains on applied parts', params: { perProbe: true } }]
+  assert.deepEqual([...L.expandProbeSteps(leak, L.probesOf(run)).map((s) => s.id)], ['el', 'pat~p1', 'map~p1', 'pat~p2', 'map~p2'])
+  assert.ok(html.includes("const joins = (x, y) => TYPES[x.type].group === 'esa' && TYPES[y.type].group === 'esa' && ((x.probe || 0) === (y.probe || 0) || (!x.probe && y.probe === 1));"), 'the ESA auto sequence pauses where the probe changes')
+  assert.ok(html.includes("for (const k of ['esa_pat', 'esa_map']) TYPES[k].fields.push({ key: 'perProbe'"), 'the leakage steps can be marked too')
+  assert.ok(html.includes('if (s.probe && s.baseTitle && String(s.title).startsWith(s.baseTitle)) return reportTitle('), 'a probe step keeps its standard report name')
   // on the page
   assert.match(html, /Extras\.forTemplate\(t\)/, 'picking a template shows its probe rows')
   assert.match(html, /Another probe/)
@@ -292,16 +298,18 @@ test('ultrasound probes: declared before the start, each gets its own probe test
   assert.match(html, /kind: d\.kind \}\)\)\);/, 'Test another device keeps the probe models')
 })
 
-test('the ultrasound templates have a probe test done for each probe; the probe leakage test and TE Air do not', () => {
+test('the ultrasound templates have a probe test and patient leakage done for each probe; the probe leakage test and TE Air do not', () => {
   const dir = new URL('../templates/', import.meta.url)
   const us = readdirSync(dir).filter((f) => /Ultrasound.*\.json$/.test(f))
   assert.ok(us.length >= 17)
   for (const f of us) {
     const t = JSON.parse(readFileSync(new URL(f, dir), 'utf8')).template, ps = t.steps.filter((s) => s.params && s.params.perProbe)
     if (/TE Air|probe leakage/i.test(f)) { assert.equal(ps.length, 0, f); continue }
-    assert.equal(ps.length, 1, f)
-    assert.equal(ps[0].title, 'Probe test (phantom)')
-    const labels = ps[0].params.readings.map((r) => r.label)
+    const checks = ps.filter((s) => s.type === 'check')
+    assert.equal(checks.length, 1, f)
+    assert.equal(checks[0].title, 'Probe test (phantom)')
+    for (const s of t.steps.filter((s) => s.type === 'esa_pat' || s.type === 'esa_map')) assert.equal(s.params.perProbe, true, `${f}: ${s.title} once per probe`)
+    const labels = checks[0].params.readings.map((r) => r.label)
     for (const l of ['Resolution – axial', 'Resolution – transverse', 'Detection depth', 'Geometric accuracy – longitudinal', 'Geometric accuracy – horizontal', 'Blackout area']) assert.ok(labels.includes(l), `${f}: ${l}`)
   }
 })
