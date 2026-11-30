@@ -288,3 +288,21 @@ test('the app does not reload onto a new version while a photo is being taken or
   assert.ok(screen.includes('data-working={reading > 0 || picking'), 'the screen says it is working while reading or picking')
   assert.equal(screen.split('onClick={() => setPicking(true)}').length - 1, 2, 'both photo buttons say a picker is open')
 })
+
+test('a part number the list hasn\'t got, added from the Stock tab: then it matches, and the loan can be recorded', async () => {
+  const { newListItems } = await import('../src/model.js')
+  const list = [{ code: '040-000968-00', name: 'CM1300 Bladderless cuff, Small infant', group: 'NIBP', models: [] }]
+  const item = { pn: ' 040-001977-00 ', desc: 'Masimo RD SET SpO2 adult finger sensor, reusable', qty: 2 }
+  assert.equal(matchAccessory(item.pn, list).status, 'none')
+  assert.equal(stockOnLoan([], [item], { list }).problems.length, 1, 'not on the list: can\'t be recorded')
+  // What "Add it to the accessory list" puts on: the P/N as the code, the description as the name, the group from it.
+  const add = newListItems([{ code: item.pn.trim(), name: item.desc, qty: 1 }], list)
+  assert.deepEqual(add, [{ code: '040-001977-00', name: 'Masimo RD SET SpO2 adult finger sensor, reusable', group: 'SpO2', models: [] }])
+  const after = [...list, ...add]
+  assert.equal(matchAccessory(item.pn, after).status, 'exact')
+  const plan = stockOnLoan([], [item], { list: after })
+  assert.equal(plan.problems.length, 0)
+  assert.deepEqual(plan.lines.map((l) => [l.code, l.qty, l.stock]), [['040-001977-00', 2, 2]])
+  // No description: nothing to add yet (a code alone says too little).
+  assert.deepEqual(newListItems([{ code: '040-001977-00', name: '', qty: 1 }], list), [])
+})

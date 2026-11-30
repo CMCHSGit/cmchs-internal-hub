@@ -7,7 +7,9 @@
    uploaded, which is what QP33 asks for. A label is photographed any way up, and a P/N beside a barcode comes back
    with a digit missing, so what was read is checked against the accessory list (Manage › Accessories): the list's
    own code and name are used when it has the number, a near miss is offered as the list's code and marked to check,
-   and a number the list hasn't got says so. The rules (readLabelText, matchAccessory, addStockItems, stockRows,
+   and a number the list hasn't got says so. Once checked against its label, a new one goes on the list with one tap
+   ("Add it to the accessory list", here and in Record on the loan): its description as the name, its group guessed
+   from that (model.js newListItems). Never by itself: a misread would put a wrong number on the list. The rules (readLabelText, matchAccessory, addStockItems, stockRows,
    stockOnLoan) are in model.js. A misread can't always be told from the photo, so every field is editable.
 
    Reason: Demo (the default) with the loan it is for, chosen by searching the loans, or something else typed.
@@ -22,7 +24,7 @@ import { Camera, Check, Copy, Download, ImagePlus, Minus, PackageMinus, Plus, Tr
 import { Alert, Badge, Button, Dialog, Spinner, Toast, useToast } from '../../../shared/ui/index.jsx'
 import { closeOcr, toCanvas } from '../../../shared/ocr.js'
 import { readLabelPhoto } from './stock-read.js'
-import { STOCK_COLUMNS, addStockItems, fmtDate, isStockDemo, loanDocKey, loanLabel, loanSections, matchAccessory, readLabelText, stockLoanChoices, stockOnLoan, stockProblems, stockReasonText, stockRows, toCsv } from './model.js'
+import { STOCK_COLUMNS, addStockItems, fmtDate, isStockDemo, loanDocKey, loanLabel, loanSections, matchAccessory, newListItems, readLabelText, stockLoanChoices, stockOnLoan, stockProblems, stockReasonText, stockRows, toCsv } from './model.js'
 import { save } from './download.js'
 
 const KEY = 'equipment:stockRemoval'
@@ -69,6 +71,7 @@ export default function StockRemoval({ s }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [recording, setRecording] = useState(false) // the "Record on the loan" dialog
   const [busy, setBusy] = useState(false)
+  const [adding, setAdding] = useState(false) // putting part numbers on the accessory list
   const [problem, setProblem] = useState('')
   const [picking, setPicking] = useState(false) // the camera or photo picker is open (the page is in the background)
   const [toast, showToast] = useToast()
@@ -151,6 +154,21 @@ export default function StockRemoval({ s }) {
   const addByHand = () => patch(form.id, (f) => ({ ...f, items: [...f.items, { id: uid(), pn: '', desc: '', qty, lot: '', note: '', check: false, label: '' }] }))
   const removeItem = (i) => { patch(form.id, (f) => ({ ...f, items: f.items.filter((x) => x.id !== i.id) })); showToast(`Removed ${i.pn || 'the item'}`) }
   const useListed = (i, a) => setItem(i.id, { pn: a.code, desc: a.name || i.desc, check: false, note: '' })
+  // Items the accessory list hasn't got, put on it once checked against their labels: the P/N as the code, the
+  // description as the name (one without a description waits), the group from it. Marked checked. One audit line.
+  async function addToList(items) {
+    const lines = items.map((i) => ({ code: String(i.pn || '').trim(), name: String(i.desc || '').trim(), qty: 1 }))
+    const n = newListItems(lines, list).length
+    if (!n) return
+    setAdding(true)
+    try {
+      await s.changeAccessoryList((now) => [...now, ...newListItems(lines, now)], ['accessory_list', `Accessory list: ${n} added from the Stock tab`, { added: n, from: 'stock' }])
+      patch(form.id, (f) => ({ ...f, items: f.items.map((x) => (items.some((i) => i.id === x.id) ? { ...x, check: false, note: '' } : x)) }))
+      showToast(n === 1 ? `${lines[0].code} is on the accessory list` : `${n} added to the accessory list`)
+    } catch (e) {
+      setNotice({ tone: 'critical', title: 'Not added to the accessory list', body: e?.message || 'Try again.' })
+    } finally { setAdding(false) }
+  }
 
   const rows = useMemo(() => stockRows(form), [form])
   const problems = useMemo(() => stockProblems(form, list), [form, list])
@@ -263,6 +281,10 @@ export default function StockRemoval({ s }) {
                         {m.status !== 'exact' && m.candidates.map((a) => (
                           <button key={a.code} type="button" className="btn btn-secondary btn-sm eq-stock-suggest" onClick={() => useListed(i, a)} title={a.name}>Use <span className="eq-mono">{a.code}</span>{a.name ? `: ${a.name}` : ''}</button>
                         ))}
+                        {m.status !== 'exact' && (String(i.desc || '').trim()
+                          ? <button type="button" className="btn btn-secondary btn-sm eq-stock-suggest" disabled={adding} onClick={() => addToList([i])}
+                              title="Check the part number against the label first">{m.candidates.length ? 'It’s a new one: add it to the list' : 'Add it to the accessory list'}</button>
+                          : <span className="eq-small">Give it a description to add it to the accessory list.</span>)}
                       </div>
                     )}
                     <label className="field"><span className="field-label">Description</span>
@@ -325,7 +347,19 @@ export default function StockRemoval({ s }) {
             )}
             {plan.problems.length > 0 && (
               <Alert tone="warning" title="Not on the accessory list">
-                {plan.problems.map((p) => p.code).join(', ')} {plan.problems.length === 1 ? 'isn’t' : 'aren’t'} on the accessory list or on this loan, so {plan.problems.length === 1 ? 'it' : 'they'} can’t be recorded: it may be a misread. Fix the part number (or take the item off the form), then record again.
+                {plan.problems.map((p) => p.code).join(', ')} {plan.problems.length === 1 ? 'isn’t' : 'aren’t'} on the accessory list or on this loan, so {plan.problems.length === 1 ? 'it' : 'they'} can’t be recorded yet. It may be a misread: check each against its label. If {plan.problems.length === 1 ? 'it’s' : 'they’re'} right, add {plan.problems.length === 1 ? 'it' : 'them'} to the accessory list; if not, fix the part number.
+                {(() => {
+                  const its = plan.problems.map((p) => form.items.find((i) => String(i.pn || '').trim().toLowerCase() === String(p.code).toLowerCase())).filter(Boolean)
+                  const named = its.filter((i) => String(i.desc || '').trim())
+                  return (
+                    <div className="eq-stock-buttons">
+                      <Button size="sm" variant="secondary" disabled={adding || !named.length} onClick={() => addToList(named)}>
+                        {adding ? 'Adding…' : named.length === 1 ? `Add ${named[0].pn.trim()} to the accessory list` : `Add ${named.length} to the accessory list`}
+                      </Button>
+                      {named.length < its.length && <span className="eq-small">One without a description can’t be added: give it one on the form first.</span>}
+                    </div>
+                  )
+                })()}
               </Alert>
             )}
             {problem && <Alert tone="critical" title="Not saved">{problem}</Alert>}
