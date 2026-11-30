@@ -114,7 +114,8 @@ export function checkTemplate(json, file = '', vocab = benchVocabulary(), { lega
       const items = p.items || [], readings = p.readings || []
       if (!Array.isArray(items) || items.some((x) => typeof x !== 'string' || !x.trim())) err(`${at}: checklist items must be non-empty text`)
       if (!(Array.isArray(items) && items.length) && !(Array.isArray(readings) && readings.length)) err(`${at}: a checklist with nothing to check`)
-      for (const r of Array.isArray(readings) ? readings : []) { if (!r.label) err(`${at}: a reading has no label`); else if (!hasLimit(r)) err(`${at}: reading "${r.label}" has no limit`) }
+      for (const r of Array.isArray(readings) ? readings : []) { if (!r.label) err(`${at}: a reading has no label`); else if (!hasLimit(r) && !p.perProbe) err(`${at}: reading "${r.label}" has no limit`) }   // a probe test only records: its limits are per probe model
+      if (p.perProbe !== undefined && typeof p.perProbe !== 'boolean') err(`${at}: perProbe must be true or false`)
     } else if (s.type === 'numeric') {
       if (!p.label) err(`${at}: no label for the measured value`)
     } else if (group === 'ps') {

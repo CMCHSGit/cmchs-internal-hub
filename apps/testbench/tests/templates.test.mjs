@@ -29,7 +29,8 @@ for (const f of files) {
     for (const s of t.steps) {
       assert.ok(s.type === 'check' || html.includes(`${s.type}:`), `bench knows ${s.type}`)
       if (s.type === 'check') assert.ok((s.params.items || []).length || (s.params.readings || []).length, `${s.id} has something to check`)
-      for (const r of (s.params && s.params.readings) || []) assert.ok(r.lo !== '' || r.hi !== '', `${s.id}: “${r.label}” has a limit`)
+      // A probe test's readings are only recorded: their limits are per probe model, not per template (compared by the tester).
+      if (!(s.params && s.params.perProbe)) for (const r of (s.params && s.params.readings) || []) assert.ok(r.lo !== '' || r.hi !== '', `${s.id}: “${r.label}” has a limit`)
       if (s.models) { assert.ok(t.models && t.models.length > 1); for (const m of s.models) assert.ok(t.models.includes(m), `${s.id}: model ${m}`) }
       if (legacy) continue
       if (s.type === 'esa_earthl') for (const c of s.params.conds) assert.equal(c.hi, { NC: 5000, ON: 10000 }[c.c], 'earth leakage 5000 / 10000 µA (B11.6)')

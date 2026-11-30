@@ -46,7 +46,7 @@ test('the bench: other devices on the start screen, the report header and the An
   assert.match(html, /<div class="xd" id="extraDevs"><\/div>/)
   assert.match(html, /Another device in this test/)
   assert.match(html, /Runner\.run\.devices = devices/, 'kept on the test')
-  assert.match(html, /\[`Device \$\{i \+ 2\}`, deviceLine\(d\)\]/, 'listed in the report header')
+  assert.match(html, /\[deviceLabels\(others\)\[i\], deviceLine\(d\)\]/, 'listed in the report header ("Device 2", or "Probe 1" for a probe)')
   assert.match(html, /\.\.\.others\.map\(\(\[k, v\], j\) => `\$\{ind\(3\)\}<Item Name=/, 'and in the Ansur record')
   assert.match(html, /serial: allSerials\(run\)/, 'Saved reports get every serial')
   assert.match(html, /if \(prev\.devices\) r\.devices = clone\(prev\.devices\)/, 'a rerun keeps them')
@@ -261,4 +261,47 @@ test('Previous tests can show every engineer’s shared tests, not only this eng
   assert.match(body, /id="prevAllOn">Show everyone’s tests/)
   assert.match(body, /id="prevAllOff">Show only mine/)
   assert.match(body, /Prefs\.set\('prevAll', v\)/)
+})
+
+test('ultrasound probes: declared before the start, each gets its own probe test step named for it', () => {
+  const a = html.indexOf('function otherDevices('), b = html.indexOf('/** Every serial number of a test')
+  const L = vm.runInNewContext(html.slice(a, b) + '; ({ otherDevices, deviceLine, isProbe, usesProbes, probesOf, deviceLabels, probeTitle, expandProbeSteps, retitleProbeSteps })')
+  const step = { id: 'probe-test', type: 'check', title: 'Probe test (phantom)', params: { perProbe: true, items: ['Axial resolution: all targets resolved'], readings: [{ label: 'Detection depth', unit: 'cm', lo: '', hi: '' }] } }
+  const tpl = { steps: [{ id: 'pe', type: 'esa_pe', title: 'Protective earth', params: {} }, step, { id: 'fn', type: 'check', title: 'Functional', params: { items: ['x'] } }] }
+  assert.equal(L.usesProbes(tpl), true); assert.equal(L.usesProbes({ steps: [tpl.steps[0]] }), false)
+  const run = { dut: { 'Serial number': 'TEX-1' }, devices: [{ serial: 'PRB-1', model: 'SP5-1s', kind: 'probe' }, { serial: 'DOCK-9', model: 'Dock' }, { serial: 'PRB-2', model: 'L14-3Ws', kind: 'probe' }], template: tpl }
+  assert.deepEqual(JSON.parse(JSON.stringify(L.probesOf(run))).map((p) => p.serial), ['PRB-1', 'PRB-2'], 'the kind is kept; other devices are not probes')
+  assert.deepEqual([...L.deviceLabels(L.otherDevices(run))], ['Probe 1', 'Device 2', 'Probe 2'])
+  const steps = L.expandProbeSteps(tpl.steps, L.probesOf(run))
+  assert.deepEqual(steps.map((s) => s.id), ['pe', 'probe-test~p1', 'probe-test~p2', 'fn'], 'once per probe, in its place')
+  assert.equal(steps[1].title, 'Probe test (phantom) – Probe 1: SP5-1s S/N PRB-1')
+  assert.equal(steps[2].title, 'Probe test (phantom) – Probe 2: L14-3Ws S/N PRB-2')
+  assert.notEqual(steps[1].params, steps[2].params, 'each its own copy')
+  assert.deepEqual(L.expandProbeSteps(tpl.steps, []).map((s) => s.id), ['pe', 'probe-test', 'fn'], 'no probes: as it is')
+  run.template = { steps }; run.devices[0].serial = 'PRB-1A'; L.retitleProbeSteps(run)
+  assert.equal(run.template.steps[1].title, 'Probe test (phantom) – Probe 1: SP5-1s S/N PRB-1A', 'a corrected serial renames its step')
+  assert.equal(L.deviceLine({ serial: 'PRB-3', kind: 'probe' }), 'Probe · S/N PRB-3')
+  // on the page
+  assert.match(html, /Extras\.forTemplate\(t\)/, 'picking a template shows its probe rows')
+  assert.match(html, /Another probe/)
+  assert.match(html, /if \(usesProbes\(t\)\) \{/, 'Start test asks for every probe’s model and serial number')
+  assert.match(html, /expandProbeSteps\(this\.run\.template\.steps, probes\)/, 'the test has a step for each probe')
+  assert.match(html, /go\(t, dut, undefined, undefined, devices\)/)
+  assert.match(html, /retitleProbeSteps\(run\);/, 'Device details renames the probe steps')
+  assert.match(html, /key: 'perProbe', kind: 'toggle'/, 'the template editor can mark a step')
+  assert.match(html, /kind: d\.kind \}\)\)\);/, 'Test another device keeps the probe models')
+})
+
+test('the ultrasound templates have a probe test done for each probe; the probe leakage test and TE Air do not', () => {
+  const dir = new URL('../templates/', import.meta.url)
+  const us = readdirSync(dir).filter((f) => /Ultrasound.*\.json$/.test(f))
+  assert.ok(us.length >= 17)
+  for (const f of us) {
+    const t = JSON.parse(readFileSync(new URL(f, dir), 'utf8')).template, ps = t.steps.filter((s) => s.params && s.params.perProbe)
+    if (/TE Air|probe leakage/i.test(f)) { assert.equal(ps.length, 0, f); continue }
+    assert.equal(ps.length, 1, f)
+    assert.equal(ps[0].title, 'Probe test (phantom)')
+    const labels = ps[0].params.readings.map((r) => r.label)
+    for (const l of ['Resolution – axial', 'Resolution – transverse', 'Detection depth', 'Geometric accuracy – longitudinal', 'Geometric accuracy – horizontal', 'Blackout area']) assert.ok(labels.includes(l), `${f}: ${l}`)
+  }
 })

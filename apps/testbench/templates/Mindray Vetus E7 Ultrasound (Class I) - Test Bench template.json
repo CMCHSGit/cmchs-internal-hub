@@ -3,7 +3,7 @@
  "version": 1,
  "template": {
   "name": "Mindray Vetus E7 Ultrasound (Class I)",
-  "desc": "Mindray Vetus E7 family veterinary ultrasound (Class I equipment with internal power; probes and ECG input type BF; the main unit is powered through an AC adapter on a three-core lead, or through the MT3 trolley). Converted from the CHS Ansur template “0000-Vetus E7 0000000000 AS-NZS 3551 CL1 EST and PVT DD.MM.YYYY.mtt” (file name; one repeated “Protective earth resistance” step left out, the fuller copy kept) and checked against the Vetus E7 service manual (Advanced) V7.0 (2025-03-08), Part I 2.3, Part II 6 and Part III 3, and the operator manual V5.0 (2.2). Electrical safety to AS/NZS 3551:2012+A2. Changed from Ansur: protective earth ≤ 0.2 Ω (Ansur: no limit); the service manual (Part III 3, p.232) also gives 0.2 Ω maximum. Changed from Ansur: earth leakage NC 5000, ON 10000 µA (B11.6); Ansur and the service manual (p.234) both have NC 500, ON 1000 µA (for Jonathan to confirm). Changed from Ansur: applied parts are type BF (Ansur: B), so mains on applied parts is now measured (5000 µA); the operator manual (2.2, p.2-1) and the service manual (p.236, 238) give BF. Changed from Ansur: the ESA612 steps follow the usual order (enclosure before earth leakage). Kept as in Ansur, differs from the manual (for Jonathan to confirm): the protective earth step stays, but the service manual (p.230, 241) says it applies only to the MT3 trolley with power, not to the standalone unit or the MT2 trolley; skip it if there is no accessible earthed part. Changed from Ansur: trolley, caster and handle checks, labels, fan, date and time, logs, I/O ports, the dead-pixel limits (6.3.2.2, p.192: no bright or flashing dots, at most 7 dark dots and 2 in the image area, at most 3 adjoining pairs), the 5-minute battery charge time and the six phantom tests of 6.5.2 were added from the manual; the manual gives no numeric limit for the phantom tests, so they are recorded and judged by the engineer. The optional ECG module is not part of this template.",
+  "desc": "Mindray Vetus E7 family veterinary ultrasound (Class I equipment with internal power; probes and ECG input type BF; the main unit is powered through an AC adapter on a three-core lead, or through the MT3 trolley). Converted from the CHS Ansur template “0000-Vetus E7 0000000000 AS-NZS 3551 CL1 EST and PVT DD.MM.YYYY.mtt” (file name; one repeated “Protective earth resistance” step left out, the fuller copy kept) and checked against the Vetus E7 service manual (Advanced) V7.0 (2025-03-08), Part I 2.3, Part II 6 and Part III 3, and the operator manual V5.0 (2.2). Electrical safety to AS/NZS 3551:2012+A2. Changed from Ansur: protective earth ≤ 0.2 Ω (Ansur: no limit); the service manual (Part III 3, p.232) also gives 0.2 Ω maximum. Changed from Ansur: earth leakage NC 5000, ON 10000 µA (B11.6); Ansur and the service manual (p.234) both have NC 500, ON 1000 µA (for Jonathan to confirm). Changed from Ansur: applied parts are type BF (Ansur: B), so mains on applied parts is now measured (5000 µA); the operator manual (2.2, p.2-1) and the service manual (p.236, 238) give BF. Changed from Ansur: the ESA612 steps follow the usual order (enclosure before earth leakage). Kept as in Ansur, differs from the manual (for Jonathan to confirm): the protective earth step stays, but the service manual (p.230, 241) says it applies only to the MT3 trolley with power, not to the standalone unit or the MT2 trolley; skip it if there is no accessible earthed part. Changed from Ansur: trolley, caster and handle checks, labels, fan, date and time, logs, I/O ports, the dead-pixel limits (6.3.2.2, p.192: no bright or flashing dots, at most 7 dark dots and 2 in the image area, at most 3 adjoining pairs), the 5-minute battery charge time and the six phantom tests of 6.5.2 were added from the manual; the manual gives no numeric limit for the phantom tests, so they are recorded and judged by the engineer. The optional ECG module is not part of this template. Probe test (30-Nov-2026): done once for each probe, whose model and serial number are entered before the test starts; its readings are recorded without limits (compare with the figures for the probe model).",
   "category": "Vet",
   "manufacturer": "Mindray",
   "dut": [
@@ -267,8 +267,8 @@
    {
     "id": "performance-test",
     "type": "check",
-    "title": "Performance test (phantom)",
-    "instructions": "Phantom KS107BD when the probe centre frequency is no more than 4 MHz, KS107BG for probes of 5 MHz and above. Probe head on the acoustic window with gel or water, no gap and no pressing; display brightness and contrast at the clinical (default) setting; dark room. The manual gives no numeric limit for these tests (the error formulas and figures are images) and says phantom tests are optional in periodic maintenance: record each result in the comments.",
+    "title": "Probe test (phantom)",
+    "instructions": "Phantom KS107BD when the probe centre frequency is no more than 4 MHz, KS107BG for probes of 5 MHz and above. Probe head on the acoustic window with gel or water, no gap and no pressing; display brightness and contrast at the clinical (default) setting; dark room. The manual gives no numeric limit for these tests (the error formulas and figures are images) and says phantom tests are optional in periodic maintenance: enter each result below.",
     "images": [],
     "hold": 0,
     "params": {
@@ -280,7 +280,45 @@
       "Lateral geometric accuracy (6.5.2.5): caliper on the horizontal targets in 20 mm steps (convex probe: all targets in view at once); record the error of the readings that deviate most from 20 mm.",
       "Dead zone (6.5.2.6): reduce the depth, focus on the shallowest target, lower AP and gain until background noise is just visible; record the depth of the shallowest clearly imaged target (dead zone targets: phantom KS107BD 3–10 mm, KS107BG 2–8 mm)."
      ],
-     "readings": []
+     "readings": [
+      {
+       "label": "Resolution – axial",
+       "unit": "mm",
+       "lo": "",
+       "hi": ""
+      },
+      {
+       "label": "Resolution – transverse",
+       "unit": "mm",
+       "lo": "",
+       "hi": ""
+      },
+      {
+       "label": "Detection depth",
+       "unit": "cm",
+       "lo": "",
+       "hi": ""
+      },
+      {
+       "label": "Geometric accuracy – longitudinal",
+       "unit": "%",
+       "lo": "",
+       "hi": ""
+      },
+      {
+       "label": "Geometric accuracy – horizontal",
+       "unit": "%",
+       "lo": "",
+       "hi": ""
+      },
+      {
+       "label": "Blackout area",
+       "unit": "mm",
+       "lo": "",
+       "hi": ""
+      }
+     ],
+     "perProbe": true
     }
    },
    {
