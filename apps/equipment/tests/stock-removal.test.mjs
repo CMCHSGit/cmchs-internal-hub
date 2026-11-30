@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { STOCK_COLUMNS, addStockItems, cleanAccessories, labelEvidence, loanSections, matchAccessory, readLabelText, stockItemFrom, stockLoanChoices, stockOnLoan, stockProblems, stockReasonText, stockRows, toCsv } from '../src/model.js'
+import { STOCK_COLUMNS, addStockItems, cleanAccessories, labelEvidence, loanSections, looksLikePartNumber, matchAccessory, readLabelText, stockItemFrom, stockLoanChoices, stockOnLoan, stockPartChoices, stockProblems, stockReasonText, stockRows, toCsv } from '../src/model.js'
 
 const CUFF = `Mindray
 NIBP Cuff, Bladderless, Infant
@@ -305,4 +305,28 @@ test('a part number the list hasn\'t got, added from the Stock tab: then it matc
   assert.deepEqual(plan.lines.map((l) => [l.code, l.qty, l.stock]), [['040-001977-00', 2, 2]])
   // No description: nothing to add yet (a code alone says too little).
   assert.deepEqual(newListItems([{ code: '040-001977-00', name: '', qty: 1 }], list), [])
+})
+
+test('the part number box searches the accessory list by code or by words of the description', () => {
+  const list = [
+    { code: 'CHS101037', name: 'Masimo SpO2 extension cable, 8 Pin, purple connector', group: 'SpO2', alts: ['040-000332-00'] },
+    { code: 'CHS100293', name: 'Masimo SpO2 RD SET extension cable, 8 Pin, purple connector', group: 'SpO2', alts: ['040-005973-00'] },
+    { code: '0010-20-42710', name: 'Mindray SpO2 Trunk Cable cable, 7 Pin (2.5m)', group: 'Mindray SpO2 Accessories' },
+    { code: '', name: 'A name without a code', group: 'Other' },
+  ]
+  assert.equal(looksLikePartNumber('040-000973-00'), true)
+  assert.equal(looksLikePartNumber('CHS100293'), true)
+  assert.equal(looksLikePartNumber('trunk cable'), false)
+  assert.equal(looksLikePartNumber('LNCS 3m'), false)
+  assert.equal(looksLikePartNumber(''), false)
+  const codes = (q) => stockPartChoices(list, q).map((h) => h.code)
+  assert.deepEqual(codes('trunk cable'), ['0010-20-42710'])
+  assert.deepEqual(codes('masimo rd'), ['CHS100293'])
+  assert.deepEqual(codes('masimo'), ['CHS101037', 'CHS100293'])
+  assert.deepEqual(codes('005973'), ['040-005973-00'], 'another code: the code on the bag')
+  assert.equal(stockPartChoices(list, '005973')[0].item.code, 'CHS100293')
+  assert.deepEqual(codes('0010 20'), ['0010-20-42710'], 'dashes and spaces aside')
+  assert.deepEqual(codes('chs10'), ['CHS101037', 'CHS100293'])
+  assert.deepEqual(codes('without'), [], 'an item without a code is left out: a stock form needs one')
+  assert.deepEqual(codes(''), [])
 })

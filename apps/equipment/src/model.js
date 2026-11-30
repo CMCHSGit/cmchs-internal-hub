@@ -2299,6 +2299,35 @@ export function matchAccessory(read, list = []) {
   return frag.length ? pick(frag, 'fragment') : none
 }
 
+/** Stock tab: whether what's typed in a part number box is a code (a digit in every word), not words of a description to
+    search the accessory list with. "040-000973-00", "CHS100293": yes; "trunk cable", "LNCS 3m": no. */
+export function looksLikePartNumber(text) {
+  const words = String(text || '').trim().split(/\s+/).filter(Boolean)
+  return words.length > 0 && words.every((w) => /\d/.test(w))
+}
+
+/**
+ * Stock tab: the accessory list's matches for what's typed in a part number box, to pick from: a code however it's typed
+ * (any of an item's codes, dashes and spaces aside) or every word in its name, group or models. [{ item, code }]: `code` is
+ * the other code typed when it was one of those (the code on the bag, which stock is held under), else the item's own.
+ * Codes that start with what's typed first, then other code matches, then the rest by name. Items without a code are left
+ * out: a stock form needs one.
+ */
+export function stockPartChoices(list, q, { limit = 8 } = {}) {
+  const text = String(q || '').trim().toLowerCase()
+  if (!text) return []
+  const words = text.split(/\s+/), key = accKey(text)
+  const out = []
+  for (const a of cleanAccessoryList(list)) {
+    if (!a.code) continue
+    const byCode = key ? accessoryCodes(a).find((c) => accKey(c).includes(key)) : null
+    if (!byCode && !words.every((w) => `${a.name} ${a.group} ${(a.models || []).join(' ')}`.toLowerCase().includes(w))) continue
+    out.push({ item: a, code: byCode || a.code, rank: byCode ? (accKey(byCode).startsWith(key) ? 2 : 1) : 0 })
+  }
+  return out.sort((x, y) => y.rank - x.rank || (x.item.name || x.item.code).localeCompare(y.item.name || y.item.code))
+    .slice(0, limit).map(({ item, code }) => ({ item, code }))
+}
+
 /**
  * How much of a label's own wording a read holds (Mindray's name, its address, "Rx Only", "Made in China", Qty, LOT, P/N…): a photo
  * is read the way up it was taken and sideways, and the way that holds the most is the right way up.
