@@ -12,7 +12,9 @@
    from that (model.js newListItems). Never by itself: a misread would put a wrong number on the list. One that is
    another code for a listed accessory (the Mindray P/N on the bag of one sold under a CHS code) is linked to it
    instead ("It's another code for…"): the list then knows the accessory by both, the form keeps the bag's code, and
-   recording on a loan puts it on the accessory's own line (model.js accessoryByCode, stockOnLoan). The rules (readLabelText, matchAccessory, addStockItems, stockRows,
+   recording on a loan puts it on the accessory's own line (model.js accessoryByCode, stockOnLoan). When the photo can't
+   be read, the part number box searches the accessory list as it's typed, by code or by words of the description
+   ("trunk cable"): picking one fills in its code and name (PartNumberField, model.js stockPartChoices). The rules (readLabelText, matchAccessory, addStockItems, stockRows,
    stockOnLoan) are in model.js. A misread can't always be told from the photo, so every field is editable.
 
    Reason: Demo (the default) with the loan it is for, chosen by searching the loans, or something else typed.
@@ -22,12 +24,12 @@
 
    The forms are kept on this device only (localStorage) until they're deleted; the only shared data this touches is
    the loan's accessory lines, saved the way the loan card's Accessories are (store.jsx saveAccessories, audited). */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Camera, Check, Copy, Download, ImagePlus, Minus, PackageMinus, Plus, Trash2, X } from 'lucide-react'
 import { Alert, Badge, Button, Dialog, Spinner, Toast, useToast } from '../../../shared/ui/index.jsx'
 import { closeOcr, toCanvas } from '../../../shared/ocr.js'
 import { readLabelPhoto } from './stock-read.js'
-import { STOCK_COLUMNS, accessoryKey, addStockItems, fmtDate, isStockDemo, loanDocKey, loanLabel, loanSections, matchAccessory, newListItems, readLabelText, stockLoanChoices, stockOnLoan, stockProblems, stockReasonText, stockRows, toCsv } from './model.js'
+import { STOCK_COLUMNS, accessoryKey, addStockItems, fmtDate, isStockDemo, loanDocKey, loanLabel, loanSections, looksLikePartNumber, matchAccessory, newListItems, readLabelText, stockLoanChoices, stockOnLoan, stockPartChoices, stockProblems, stockReasonText, stockRows, toCsv } from './model.js'
 import { save } from './download.js'
 
 const KEY = 'equipment:stockRemoval'
@@ -57,6 +59,57 @@ async function copyText(text) {
 
 const slug = (t) => String(t || 'form').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'form'
 const clampQty = (n) => Math.min(999, Math.max(1, Math.round(Number(n) || 1)))
+
+// The part number box. Typing a code, or words of the description ("trunk cable", "masimo"), shows the accessory list's
+// matches to pick from (model.js stockPartChoices); picking one fills in its code and name. Nothing found: what's typed
+// stays, to be checked against the label and put on the list. A code the list has exactly shows no list.
+function PartNumberField({ value, onChange, onPick, list, n }) {
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(0)
+  const box = useRef(null)
+  const id = useId(), menuId = `${id}-menu`
+  const text = String(value || '').trim()
+  const code = looksLikePartNumber(text)
+  const exact = code && list.length > 0 && matchAccessory(text, list).status === 'exact'
+  const hits = useMemo(() => (text && !exact ? stockPartChoices(list, text) : []), [list, text, exact])
+  const show = open && list.length > 0 && !!text && !exact && (hits.length > 0 || !code)
+  useEffect(() => {
+    if (!open) return undefined
+    const away = (e) => { if (box.current && !box.current.contains(e.target)) setOpen(false) }
+    document.addEventListener('pointerdown', away)
+    return () => document.removeEventListener('pointerdown', away)
+  }, [open])
+  const pick = (h) => { onPick(h); setOpen(false); setActive(0) }
+  const onKey = (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setActive((i) => Math.min(Math.max(0, hits.length - 1), i + 1)) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => Math.max(0, i - 1)) }
+    else if (e.key === 'Escape') { if (show) { e.preventDefault(); e.stopPropagation(); setOpen(false) } }
+    else if (e.key === 'Enter') { if (show && hits[active]) { e.preventDefault(); pick(hits[active]) } }
+  }
+  return (
+    <div className="field eq-acc-pick eq-stock-pn" ref={box}>
+      <label className="field-label" htmlFor={id}>Part number (P/N)</label>
+      <input id={id} className="input eq-mono" value={value} role="combobox" aria-expanded={show} aria-controls={menuId} aria-autocomplete="list"
+        aria-activedescendant={show && hits[active] ? `${menuId}-${active}` : undefined}
+        onChange={(e) => { onChange(e.target.value); setOpen(true); setActive(0) }} onFocus={() => setOpen(true)} onKeyDown={onKey}
+        onBlur={(e) => { if (!box.current?.contains(e.relatedTarget)) setOpen(false) }}
+        autoCapitalize="characters" autoCorrect="off" spellCheck={false} placeholder={list.length ? '040-000973-00, or words to search the list' : '040-000973-00'} />
+      {show && (
+        <div className="eq-acc-menu" id={menuId} role="listbox" aria-label={`Accessories for item ${n}`} onMouseDown={(e) => e.preventDefault()}>
+          {hits.map((h, i) => (
+            <button key={h.item.code} id={`${menuId}-${i}`} type="button" role="option" aria-selected={i === active} tabIndex={-1}
+              className={`eq-acc-opt${i === active ? ' eq-acc-opt-on' : ''}`} onMouseEnter={() => setActive(i)} onClick={() => pick(h)}>
+              <span className="eq-acc-opt-name">{h.item.name || h.code}</span>
+              <span className="eq-small"><span className="eq-mono">{h.code}</span>{h.code !== h.item.code ? ` (another code of ${h.item.code})` : ''}{h.item.group ? ` · ${h.item.group}` : ''}</span>
+            </button>
+          ))}
+          {!hits.length && <p className="eq-note eq-acc-menu-note">Nothing on the accessory list matches “{text}”. Type the part number from the label instead: with a description, it can then go on the list.</p>}
+        </div>
+      )}
+      {!show && text && !code && <span className="eq-small">That isn’t a part number. Pick the accessory as you type, or type the P/N from the label.</span>}
+    </div>
+  )
+}
 
 export default function StockRemoval({ s }) {
   const [drafts, setDrafts] = useState(() => loadDrafts() || { forms: [blank(s)], active: '', qty: 1 })
@@ -286,13 +339,13 @@ export default function StockRemoval({ s }) {
         : (
           <div className="eq-stock-items">
             {form.items.map((i, n) => {
-              const m = list.length && String(i.pn || '').trim() ? matchAccessory(i.pn, list) : null
+              const m = list.length && looksLikePartNumber(i.pn) ? matchAccessory(i.pn, list) : null // words typed to search: no badge
               return (
                 <div key={i.id} className={`card eq-stock-item${i.check ? ' check' : ''}`}>
                   {thumbs.current[i.id] ? <img className="eq-stock-thumb" src={thumbs.current[i.id]} alt={`Photo the item ${n + 1} was read from`} /> : <span className="eq-stock-thumb eq-stock-nopic" aria-hidden="true">{n + 1}</span>}
                   <div className="eq-stock-fields">
-                    <label className="field"><span className="field-label">Part number (P/N)</span>
-                      <input className="input eq-mono" value={i.pn} onChange={(e) => setItem(i.id, { pn: e.target.value })} autoCapitalize="characters" autoCorrect="off" spellCheck={false} placeholder="040-000973-00" /></label>
+                    <PartNumberField value={i.pn} list={list} n={n + 1} onChange={(pn) => setItem(i.id, { pn })}
+                      onPick={(h) => setItem(i.id, { pn: h.code, desc: h.item.name || i.desc, check: false, note: '' })} />
                     {m && (
                       <div className="eq-stock-match">
                         {m.status === 'exact'
