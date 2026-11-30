@@ -1680,6 +1680,7 @@ const GROUPS = [['manual', 'Inspection and checks', 'g-manual'], ['esa', 'Electr
 const groupCls = (t) => GROUPS.find(g => g[0] === TYPES[t].group)[2];
 
 // Extra operator checks: checklists can also ask for typed readings, and simulator steps can ask for several monitor checks.
+for (const k of ['esa_pat', 'esa_map']) TYPES[k].fields.push({ key: 'perProbe', kind: 'toggle', label: 'Repeat for each probe (ultrasound): measured once for each probe; the auto sequence pauses for the next probe to be connected' });
 TYPES.check.fields.push({ key: 'perProbe', kind: 'toggle', label: 'Repeat for each probe (ultrasound): the tester enters every probe’s model and serial number before starting, and this step is done once for each' });
 TYPES.check.fields.push({ key: 'readings', kind: 'checks', label: 'Readings to enter', numeric: true, hint: 'Values the operator types in, such as a displayed CO2 %. Leave the limits empty to just record the value.' });
 for (const [k, T] of Object.entries(TYPES)) if (T.group === 'ps' && k !== 'ps_stop') T.fields.push({ key: 'extra', kind: 'checks', label: 'More checks on the monitor', hint: 'Each is a pass / fail check, or a number when it has a limit. Lets one step cover several checks with the same simulator setting.' });
@@ -3581,8 +3582,9 @@ const Runner = {
   esaBlock(i = this.run.idx) {
     const st = this.steps; if (this.run.template.esaAuto === false || TYPES[st[i].type].group !== 'esa') return null;
     let a = i, b = i;
-    while (a > 0 && TYPES[st[a - 1].type].group === 'esa') a--;
-    while (b < st.length - 1 && TYPES[st[b + 1].type].group === 'esa') b++;
+    const joins = (x, y) => TYPES[x.type].group === 'esa' && TYPES[y.type].group === 'esa' && ((x.probe || 0) === (y.probe || 0) || (!x.probe && y.probe === 1));   // a probe change ends the sequence: the next probe is connected first
+    while (a > 0 && joins(st[a - 1], st[a])) a--;
+    while (b < st.length - 1 && joins(st[b], st[b + 1])) b++;
     return b > a ? [a, b] : null;
   },
   async runAuto(from) {
@@ -4056,7 +4058,7 @@ const EST_TITLES = {
   esa_pat: [/^patient leakage( current)?$/i, 'Patient Leakage Current'],
   esa_map: [/^mains on applied parts?$/i, 'Mains on Applied Parts'],
 };
-const reportTitle = (s) => { const d = EST_TITLES[s.type]; const t = String(s.title || '').trim(); return d && d[0].test(t) ? d[1] : titleCase(t.replace(/:\s+/, ' – ')); };
+const reportTitle = (s) => { if (s.probe && s.baseTitle && String(s.title).startsWith(s.baseTitle)) return reportTitle({ type: s.type, title: s.baseTitle, params: s.params }) + s.title.slice(s.baseTitle.length); const d = EST_TITLES[s.type]; const t = String(s.title || '').trim(); return d && d[0].test(t) ? d[1] : titleCase(t.replace(/:\s+/, ' – ')); };
 const isInsSection = (s) => s.type === 'esa_ins' && /^insulation\b/i.test(String(s.title || '').trim());
 const words4 = (x) => String(x).toLowerCase().replace(/[^a-z0-9 -]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 4).join(' ');
 function reportRows(run, s, rows) {
@@ -5501,7 +5503,7 @@ function otherDevices(run) {
   return (Array.isArray(run && run.devices) ? run.devices : []).map(d => ({ serial: t(d && d.serial), model: t(d && d.model), asset: t(d && d.asset), ...(isProbe(d) ? { kind: 'probe' } : {}) })).filter(d => d.serial || d.model || d.asset);
 }
 function deviceLine(d) { return [d.model || (isProbe(d) ? 'Probe' : 'Device'), d.serial ? `S/N ${d.serial}` : '', d.asset ? `Asset # ${d.asset}` : ''].filter(Boolean).join(' · '); }
-/* ----- ultrasound probes: a template with a checklist step ticked "Repeat for each probe" (params.perProbe) asks for every probe's model
+/* ----- ultrasound probes: a template with a step ticked "Repeat for each probe" (params.perProbe) asks for every probe's model
    and serial number before the test starts. They are kept with the other devices (kind 'probe'), so they are on the report, in the
    shared serial line and found by a search; the step is done once for each probe, in the order entered, and named for it. ----- */
 function isProbe(d) { return !!d && d.kind === 'probe'; }
@@ -5512,8 +5514,14 @@ function deviceLabels(devs) { let p = 0, o = 1; return (devs || []).map(d => isP
 function probeTitle(base, p, n) { return `${base} – Probe ${n}${p && (p.model || p.serial) ? `: ${[p.model, p.serial ? `S/N ${p.serial}` : ''].filter(Boolean).join(' ')}` : ''}`; }
 /** The per-probe steps, once for each probe (ids "<step id>~p1", "~p2"…) in place of the one step. With no probes, as they are. */
 function expandProbeSteps(steps, probes) {
-  return (steps || []).flatMap(s => !(s.params && s.params.perProbe) || !probes.length ? [s]
-    : probes.map((p, i) => ({ ...JSON.parse(JSON.stringify(s)), id: `${s.id}~p${i + 1}`, probe: i + 1, baseTitle: s.title, title: probeTitle(s.title, p, i + 1) })));
+  const list = steps || [], out = [], per = (s) => !!(s && s.params && s.params.perProbe);
+  for (let i = 0; i < list.length;) {
+    if (!per(list[i]) || !probes.length) { out.push(list[i++]); continue; }
+    let j = i; while (j < list.length && per(list[j])) j++;   // per-probe steps next to each other (patient leakage, mains on applied parts) are done together for each probe
+    const run = list.slice(i, j); i = j;
+    probes.forEach((p, k) => run.forEach(s => out.push({ ...JSON.parse(JSON.stringify(s)), id: `${s.id}~p${k + 1}`, probe: k + 1, baseTitle: s.title, title: probeTitle(s.title, p, k + 1) })));
+  }
+  return out;
 }
 /** The probes' details changed (Device details): each probe step named again from them. */
 function retitleProbeSteps(run) {
