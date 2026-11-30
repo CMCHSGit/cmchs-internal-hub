@@ -74,6 +74,10 @@ test('a set’s file name lists every serial, comma separated; a long list is cu
   const name = L.outName({ dut: { 'Serial Number': 'AA3F46248926', Model: 'N1 Handle' }, devices: [{ serial: 'AA3D58264234', model: 'N1 TDS' }] }, 'pdf')
   assert.match(name, /^AA3F46248926, AA3D58264234 - N1 Handle \d{2}\.\d{2}\.\d{4}\.pdf$/)
   assert.match(L.outName({ dut: { 'Serial number': 'ONE-1', Model: 'X' } }, 'mtr'), /^ONE-1 - X /, 'one device: as before')
+  const first = new Date(2026, 10, 27, 15, 35).toISOString()   // a rerun on a later day keeps the first test's file name, so its files replace the first test's
+  assert.equal(L.outName({ dut: { 'Serial number': 'FU-6A048749', Model: 'VS600' }, fileDay: first }, 'pdf'), 'FU-6A048749 - VS600 27.11.2026.pdf')
+  assert.equal(L.outName({ dut: { 'Serial number': 'FU-6A048749', Model: 'VS600' }, fileDay: first }, 'pdf', new Date(2026, 11, 1).toISOString()), 'FU-6A048749 - VS600 27.11.2026.pdf')
+  assert.ok(html.includes('r.fileDay = prev.fileDay || prev.finished || prev.started;'), 'Rerun sets it')
   const many = L.outName({ dut: { 'Serial number': 'S0000000000000' }, devices: Array.from({ length: 12 }, (_, i) => ({ serial: `S${String(i + 1).padStart(13, '0')}` })) }, 'pdf')
   assert.ok(many.length < 180 && / and \d+ more /.test(many), many)
   const { splitSerials } = await import('../src/bench-tests.js')

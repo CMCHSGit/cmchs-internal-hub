@@ -475,6 +475,9 @@ The asset list bar on Device under test stayed hidden until the saved spreadshee
 ## Show everyone's tests in Previous tests (30/11/2026)
 Other engineers' shared tests were only listed when searched for. Under the table, **Show everyone’s tests** now lists them all the time (each marked "Shared by …"), and **Show only mine** hides them again. The choice is kept on that laptop (`prevAll` in the bench settings). Nothing changes in what is shared or who can read it.
 
+## A rerun replaces the first test's files, even on a later day (01/12/2026)
+Since 27/11/2026 a rerun on the same day has the same file names as the first test, so its report and Ansur record replace the earlier ones. A rerun on a later day was still named with its own day and sat beside them. A rerun now keeps the first test's date in its file names (`fileDay`, from the test it reruns), so it replaces the first test's files whatever the day. The date inside the report is still the rerun's.
+
 ## Ultrasound patient leakage for each probe (01/12/2026)
 Patient leakage (and mains on applied parts, where the template has it) is now measured once for each probe in the ultrasound templates, as the probe test is: each step is named for its probe, and both steps are done for probe 1 before probe 2. The ESA612 auto sequence stops where the probe changes, so the next probe can be connected; its leakage tests are a sequence of their own. The **Repeat for each probe** toggle is on the patient leakage and mains on applied parts steps in the template editor too. Report and Ansur names keep the standard name with the probe after it ("Patient Leakage Current – Probe 1: …"). Templates updated in SharePoint and the repo (Chison EBit and ECO 3, Mindray DP-10, DP-50, DP-50 Vet, M8, MX5, Resona, TE5, TE9, TEX20, Vetus 80, E3, E7 and Z60, Aixplorer); the limits are unchanged. TE Air, the probe leakage test and the ECO 3 Installation test (no patient leakage) are unchanged.
 
