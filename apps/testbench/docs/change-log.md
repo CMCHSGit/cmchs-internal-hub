@@ -471,3 +471,6 @@ A rerun's PDF, Ansur record and results file are named like any other test's ("A
 
 ## Asset list bar shows while the list is read (27/11/2026)
 The asset list bar on Device under test stayed hidden until the saved spreadsheet had been read at start-up. A read that never finished (a OneDrive workbook still downloading, for example) left no bar at all and no way to choose another list. It now shows "Reading the asset list…" with **Choose another** and **Stop using** straight away; a read overtaken by either is dropped. A list that is already loaded stays usable while it is read again.
+
+## Show everyone's tests in Previous tests (30/11/2026)
+Other engineers' shared tests were only listed when searched for. Under the table, **Show everyone’s tests** now lists them all the time (each marked "Shared by …"), and **Show only mine** hides them again. The choice is kept on that laptop (`prevAll` in the bench settings). Nothing changes in what is shared or who can read it.

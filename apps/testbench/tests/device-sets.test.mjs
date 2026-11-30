@@ -253,3 +253,12 @@ test('the asset list bar shows while a saved list is still being read, with Choo
   assert.match(html, /this\.state === 'loading'\) bar\.innerHTML = [^\n]*data-sheet="choose"[^\n]*data-sheet="forget"/)
   assert.match(html, /forget\(\) \{ this\.reading = \(this\.reading \|\| 0\) \+ 1;/)
 })
+
+test('Previous tests can show every engineer’s shared tests, not only this engineer’s (a switch kept on this laptop)', () => {
+  const s = html.indexOf('async renderList()'), body = html.slice(s, html.indexOf('\n  },', s))
+  assert.match(body, /all = !!Prefs\.get\('prevAll'\)/)
+  assert.match(body, /listed\.filter\(s => !have\.has\(s\.id\) && \(all \|\| q \|\| this\.only \|\| mine\(s\)\)\)/, 'switched on, other engineers’ tests are listed without a search')
+  assert.match(body, /id="prevAllOn">Show everyone’s tests/)
+  assert.match(body, /id="prevAllOff">Show only mine/)
+  assert.match(body, /Prefs\.set\('prevAll', v\)/)
+})
