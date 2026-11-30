@@ -5824,12 +5824,12 @@ function setEngineer(name) {
   try { localStorage.setItem('chsBench.engineer', n); } catch {}
   $$('#dutFields input').filter(i => /^testing engineer/i.test(i.dataset.k.trim()) && !i.value.trim()).forEach(i => { i.value = n; });
 }
-function outName(run, ext, when) {   // `when`: the test's own day (a download from Previous tests); none: today
+function outName(run, ext, when) {   // `when`: the test's own day (a download from Previous tests); none: today. A rerun keeps the day of the test it reruns (run.fileDay)
   const dut = run.dut || {}, pick = (re) => { const k = Object.keys(dut).find(k => re.test(k.trim())); return k ? String(dut[k] || '').trim() : ''; };
   const all = [pick(/^serial/i), ...otherDevices(run).map(d => d.serial)].filter(Boolean);
   let sn = all[0] || String(dut[Object.keys(dut)[0]] || '').trim() || 'Device', model = pick(/^model$/i);
   for (let i = 1; i < all.length; i++) { const more = `${sn}, ${all[i]}`; if (more.length > 110) { sn += ` and ${all.length - i} more`; break; } sn = more; }   // a set: "AA3F46248926, AA3D58264234 - N1 Handle …"
-  const d = when && !isNaN(new Date(when)) ? new Date(when) : new Date(), dd = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`;
+  const day = run.fileDay && !isNaN(new Date(run.fileDay)) ? run.fileDay : when, d = day && !isNaN(new Date(day)) ? new Date(day) : new Date(), dd = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`;
   return `${safeName(sn)}${model ? ` - ${safeName(model)}` : ''} ${dd}.${ext}`;   // no "(rerun N)" any more (27 Nov 2026): a rerun of the same device on the same day has the same file names and takes the place of the earlier files
 }
 
@@ -6115,7 +6115,8 @@ const App = {
     log('in', 'RUN', `Rerun of “${t.name}” on the same device, keeping the earlier results`);
     Runner.start(t, clone(prev.dut), prev.model, (prev.attempt || 1) + 1);
     const r = Runner.run;
-    r.template = clone(prev.template); r.results = clone(prev.results); r.stdSet = prev.stdSet; r.rerunOf = prev.id; if (prev.order) r.order = prev.order;   // the same steps (same ids) and every result as it was
+    r.template = clone(prev.template); r.results = clone(prev.results); r.stdSet = prev.stdSet; r.rerunOf = prev.id; if (prev.order) r.order = prev.order;
+    r.fileDay = prev.fileDay || prev.finished || prev.started;   // the rerun's report and Ansur record keep the first test's file names, so they replace its files even on a later day   // the same steps (same ids) and every result as it was
     if (prev.extra) r.extra = clone(prev.extra);
     if (prev.devices) r.devices = clone(prev.devices);
     $('#editAp').hidden = !usesAP(r.template);
