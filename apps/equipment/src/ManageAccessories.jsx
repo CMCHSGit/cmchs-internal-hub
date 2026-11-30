@@ -10,9 +10,9 @@
 import { useMemo, useRef, useState } from 'react'
 import { Alert, Button, Dialog, useConfirm } from '../../../shared/ui/index.jsx'
 import { AccessoryEditor } from './Accessories.jsx'
-import { accessoryKey, accessoryListFromRows, cleanAccessories, cleanAccessoryItem, fmtDate, mergeAccessoryList, mergeAccessorySets, newListItems, setLines, setSize } from './model.js'
+import { accessoryByCode, accessoryCodes, accessoryKey, accessoryListFromRows, cleanAccessories, cleanAccessoryItem, fmtDate, mergeAccessoryList, mergeAccessorySets, newListItems, setLines, setSize } from './model.js'
 
-const HEADINGS = ['Code', 'Name', 'Group', 'Fits']
+const HEADINGS = ['Code', 'Name', 'Group', 'Fits', 'Other codes']
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`
 
 export default function ManageAccessories({ s, onDone, lib }) {
@@ -28,7 +28,7 @@ export default function ManageAccessories({ s, onDone, lib }) {
   const [confirmDialog, confirm] = useConfirm()
   const shown = useMemo(() => {
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
-    return list.filter((a) => words.every((w) => `${a.code} ${a.name} ${a.group} ${a.models.join(' ')}`.toLowerCase().includes(w)))
+    return list.filter((a) => words.every((w) => `${accessoryCodes(a).join(' ')} ${a.name} ${a.group} ${a.models.join(' ')}`.toLowerCase().includes(w)))
   }, [list, q])
 
   const run = async (label, fn) => {
@@ -61,7 +61,7 @@ export default function ManageAccessories({ s, onDone, lib }) {
   async function exportList() {
     await run('Exporting…', async () => {
       const XLSX = await lib('xlsx')
-      const ws = XLSX.utils.aoa_to_sheet([HEADINGS, ...list.map((a) => [a.code, a.name, a.group, a.models.join(', ')])])
+      const ws = XLSX.utils.aoa_to_sheet([HEADINGS, ...list.map((a) => [a.code, a.name, a.group, a.models.join(', '), (a.alts || []).join(', ')])])
       ws['!cols'] = [{ wch: 18 }, { wch: 48 }, { wch: 16 }, { wch: 30 }]
       const wb = XLSX.utils.book_new()
       XLSX.utils.book_append_sheet(wb, ws, 'Accessories')
@@ -105,7 +105,7 @@ export default function ManageAccessories({ s, onDone, lib }) {
 
   return (
     <>
-      <p className="eq-note">What the accessory picker on a loan offers. Import a spreadsheet whose first row is the headings <b>Code</b>, <b>Name</b>, <b>Group</b> (SpO2, NIBP, ECG…) and <b>Fits</b> (the monitor models it goes with, separated by commas). Other columns, such as prices, are left out.</p>
+      <p className="eq-note">What the accessory picker on a loan offers. Import a spreadsheet whose first row is the headings <b>Code</b>, <b>Name</b>, <b>Group</b> (SpO2, NIBP, ECG…) and <b>Fits</b> (the monitor models it goes with, separated by commas), and if it has them, <b>Other codes</b>: the other codes it goes by, such as the Mindray P/N on the bag of one sold under a CHS code. A MoneyWorks export works as it is: a row that says “use code” or “sell under code” becomes one of that code’s other codes. Other columns, such as prices, are left out.</p>
       <div className="card eq-toolbar">
         <label className="field eq-grow"><span className="field-label">Search</span><input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Code, name, group or model" /></label>
         <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => setEditing({ key: '', item: { code: '', name: '', group: '', models: [] } })}>Add one</Button>
@@ -143,7 +143,7 @@ export default function ManageAccessories({ s, onDone, lib }) {
                   <tbody>
                     {shown.map((a) => (
                       <tr key={accessoryKey(a)}>
-                        <td className="eq-mono">{a.code}</td>
+                        <td className="eq-mono">{a.code}{a.alts?.length > 0 && <span className="eq-small eq-acc-alts">also {a.alts.join(', ')}</span>}</td>
                         <td>{a.name}</td>
                         <td>{a.group}</td>
                         <td>{a.models.join(', ')}</td>
@@ -163,6 +163,10 @@ export default function ManageAccessories({ s, onDone, lib }) {
           const was = editing.key
           const k = accessoryKey(item)
           if (list.some((x) => accessoryKey(x) === k && k !== was)) throw new Error(`${item.code || item.name} is already on the list.`)
+          // A code is one accessory's: its own or another's other code.
+          const others = list.filter((x) => accessoryKey(x) !== was)
+          const clash = accessoryCodes(item).map((c) => [c, accessoryByCode(c, others)]).find(([, x]) => x)
+          if (clash) throw new Error(`${clash[0]} is already ${accessoryKey(clash[1]) === accessoryKey({ code: clash[0] }) ? 'on the list' : `another code of ${clash[1].code}`}.`)
           await run('Saving…', () => s.changeAccessoryList((now) => [...now.filter((x) => accessoryKey(x) !== was), item],
             ['accessory_list', was ? 'Accessory changed in the list' : 'Accessory added to the list', { [was ? 'changed' : 'added']: 1 }]))
           setEditing(null)
@@ -187,7 +191,7 @@ export default function ManageAccessories({ s, onDone, lib }) {
 }
 
 function EditAccessory({ editing, busy, onClose, onSave }) {
-  const [f, setF] = useState(() => ({ ...editing.item, models: (editing.item.models || []).join(', ') }))
+  const [f, setF] = useState(() => ({ ...editing.item, models: (editing.item.models || []).join(', '), alts: (editing.item.alts || []).join(', ') }))
   const [problem, setProblem] = useState('')
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
   async function save(ev) {
@@ -206,6 +210,8 @@ function EditAccessory({ editing, busy, onClose, onSave }) {
         </div>
         <label className="field"><span className="field-label">Name</span><input className="input" value={f.name} onChange={set('name')} placeholder="e.g. NIBP cuff, adult, reusable" /></label>
         <label className="field"><span className="field-label">Fits (monitor models, separated by commas)</span><input className="input" value={f.models} onChange={set('models')} placeholder="e.g. N17, ePM 12M" /></label>
+        <label className="field"><span className="field-label">Other codes (separated by commas)</span><input className="input eq-mono" value={f.alts} onChange={set('alts')} placeholder="e.g. 040-005973-00" />
+          <span className="eq-small">The other codes it goes by, such as the Mindray P/N on its bag when it’s sold under a CHS code. The Stock tab and the loan picker know it by any of them.</span></label>
         {problem && <p className="eq-note eq-problem">{problem}</p>}
         <div className="dialog-actions">
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
@@ -220,7 +226,7 @@ function ImportPreview({ list, sets = [], incoming, busy, onImport, onClose }) {
   const add = mergeAccessoryList(list, incoming.items)
   const rep = mergeAccessoryList(list, incoming.items, { replace: true })
   const nSets = (incoming.sets || []).length
-  const COLUMN = { code: 'Code', name: 'Name', group: 'Group', models: 'Fits', set: 'Set', qty: 'Qty' }
+  const COLUMN = { code: 'Code', name: 'Name', group: 'Group', models: 'Fits', set: 'Set', qty: 'Qty', alts: 'Other codes' }
   const used = Object.entries(incoming.columns).filter(([f, h]) => h && COLUMN[f]).map(([f, h]) => `${COLUMN[f]} from “${h}”`)
   const what = plural(incoming.items.length, 'accessory', 'accessories')
   return (
@@ -230,10 +236,11 @@ function ImportPreview({ list, sets = [], incoming, busy, onImport, onClose }) {
         <div className="eq-acclist-wrap">
           <table className="eq-acc-table eq-acclist">
             <thead><tr><th>Code</th><th>Accessory</th><th>Group</th><th>Fits</th></tr></thead>
-            <tbody>{incoming.items.slice(0, 8).map((a) => <tr key={accessoryKey(a)}><td className="eq-mono">{a.code}</td><td>{a.name}</td><td>{a.group}</td><td>{a.models.join(', ')}</td></tr>)}</tbody>
+            <tbody>{incoming.items.slice(0, 8).map((a) => <tr key={accessoryKey(a)}><td className="eq-mono">{a.code}{a.alts?.length > 0 && <span className="eq-small eq-acc-alts">also {a.alts.join(', ')}</span>}</td><td>{a.name}</td><td>{a.group}</td><td>{a.models.join(', ')}</td></tr>)}</tbody>
           </table>
         </div>
         {incoming.items.length > 8 && <p className="eq-note">…and {incoming.items.length - 8} more.</p>}
+        {add.folded > 0 && <p className="eq-note">{plural(add.folded, 'code')} will be kept as another code of an accessory, not as {add.folded === 1 ? 'an accessory of its own' : 'accessories of their own'}: {add.folded === 1 ? 'its row says' : 'their rows say'} to use or sell under another code, or another row replaces {add.folded === 1 ? 'it' : 'them'}.</p>}
         {(incoming.sets || []).length > 0 && (
           <p className="eq-note"><b>Sets:</b> {incoming.sets.map((set) => { const n = setSize(set); return `${set.name} (${plural(n.lines, 'accessory', 'accessories')}, ${plural(n.pieces, 'piece')})${sets.some((x) => x.name.toLowerCase() === set.name.toLowerCase()) ? ', replacing the set of that name' : ''}` }).join('; ')}.</p>
         )}

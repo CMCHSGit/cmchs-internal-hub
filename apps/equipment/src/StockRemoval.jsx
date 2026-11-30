@@ -9,7 +9,10 @@
    own code and name are used when it has the number, a near miss is offered as the list's code and marked to check,
    and a number the list hasn't got says so. Once checked against its label, a new one goes on the list with one tap
    ("Add it to the accessory list", here and in Record on the loan): its description as the name, its group guessed
-   from that (model.js newListItems). Never by itself: a misread would put a wrong number on the list. The rules (readLabelText, matchAccessory, addStockItems, stockRows,
+   from that (model.js newListItems). Never by itself: a misread would put a wrong number on the list. One that is
+   another code for a listed accessory (the Mindray P/N on the bag of one sold under a CHS code) is linked to it
+   instead ("It's another code for…"): the list then knows the accessory by both, the form keeps the bag's code, and
+   recording on a loan puts it on the accessory's own line (model.js accessoryByCode, stockOnLoan). The rules (readLabelText, matchAccessory, addStockItems, stockRows,
    stockOnLoan) are in model.js. A misread can't always be told from the photo, so every field is editable.
 
    Reason: Demo (the default) with the loan it is for, chosen by searching the loans, or something else typed.
@@ -24,7 +27,7 @@ import { Camera, Check, Copy, Download, ImagePlus, Minus, PackageMinus, Plus, Tr
 import { Alert, Badge, Button, Dialog, Spinner, Toast, useToast } from '../../../shared/ui/index.jsx'
 import { closeOcr, toCanvas } from '../../../shared/ocr.js'
 import { readLabelPhoto } from './stock-read.js'
-import { STOCK_COLUMNS, addStockItems, fmtDate, isStockDemo, loanDocKey, loanLabel, loanSections, matchAccessory, newListItems, readLabelText, stockLoanChoices, stockOnLoan, stockProblems, stockReasonText, stockRows, toCsv } from './model.js'
+import { STOCK_COLUMNS, accessoryKey, addStockItems, fmtDate, isStockDemo, loanDocKey, loanLabel, loanSections, matchAccessory, newListItems, readLabelText, stockLoanChoices, stockOnLoan, stockProblems, stockReasonText, stockRows, toCsv } from './model.js'
 import { save } from './download.js'
 
 const KEY = 'equipment:stockRemoval'
@@ -72,6 +75,7 @@ export default function StockRemoval({ s }) {
   const [recording, setRecording] = useState(false) // the "Record on the loan" dialog
   const [busy, setBusy] = useState(false)
   const [adding, setAdding] = useState(false) // putting part numbers on the accessory list
+  const [linking, setLinking] = useState(null) // { id: the item's, q: what's typed } while saying which accessory a code is another code for
   const [problem, setProblem] = useState('')
   const [picking, setPicking] = useState(false) // the camera or photo picker is open (the page is in the background)
   const [toast, showToast] = useToast()
@@ -156,6 +160,22 @@ export default function StockRemoval({ s }) {
   const useListed = (i, a) => setItem(i.id, { pn: a.code, desc: a.name || i.desc, check: false, note: '' })
   // Items the accessory list hasn't got, put on it once checked against their labels: the P/N as the code, the
   // description as the name (one without a description waits), the group from it. Marked checked. One audit line.
+  // A part number that's another code for a listed accessory (the Mindray P/N on the bag of one sold under a CHS
+  // code): put on that accessory as one of its other codes. The item keeps the bag's code and takes the list's name.
+  async function linkCode(i, a) {
+    const code = String(i.pn || '').trim()
+    if (!code || !a) return
+    setAdding(true)
+    try {
+      await s.changeAccessoryList((now) => now.map((x) => (accessoryKey(x) === accessoryKey(a) ? { ...x, alts: [...(x.alts || []), code] } : x)),
+        ['accessory_list', 'Accessory list: another code added to an accessory (from the Stock tab)', { codes: 1, from: 'stock' }])
+      setItem(i.id, { desc: a.name || i.desc, check: false, note: '' })
+      setLinking(null)
+      showToast(`${code} is now another code for ${a.code}`)
+    } catch (e) {
+      setNotice({ tone: 'critical', title: 'Not linked', body: e?.message || 'Try again.' })
+    } finally { setAdding(false) }
+  }
   async function addToList(items) {
     const lines = items.map((i) => ({ code: String(i.pn || '').trim(), name: String(i.desc || '').trim(), qty: 1 }))
     const n = newListItems(lines, list).length
@@ -276,17 +296,39 @@ export default function StockRemoval({ s }) {
                     {m && (
                       <div className="eq-stock-match">
                         {m.status === 'exact'
-                          ? <Badge tone="green"><Check size={12} aria-hidden="true" /> On the accessory list</Badge>
+                          ? <Badge tone="green"><Check size={12} aria-hidden="true" /> On the accessory list{m.item && m.code && m.code !== m.item.code ? ` as ${m.item.code}` : ''}</Badge>
                           : <Badge tone="orange">Not on the accessory list</Badge>}
                         {m.status !== 'exact' && m.candidates.map((a) => (
-                          <button key={a.code} type="button" className="btn btn-secondary btn-sm eq-stock-suggest" onClick={() => useListed(i, a)} title={a.name}>Use <span className="eq-mono">{a.code}</span>{a.name ? `: ${a.name}` : ''}</button>
+                          <button key={a.code} type="button" className="btn btn-secondary btn-sm eq-stock-suggest" onClick={() => useListed(i, a)} title={a.name}>Use <span className="eq-mono">{a.code}</span>{a.of ? ` (${a.of})` : ''}{a.name ? `: ${a.name}` : ''}</button>
                         ))}
                         {m.status !== 'exact' && (String(i.desc || '').trim()
                           ? <button type="button" className="btn btn-secondary btn-sm eq-stock-suggest" disabled={adding} onClick={() => addToList([i])}
                               title="Check the part number against the label first">{m.candidates.length ? 'It’s a new one: add it to the list' : 'Add it to the accessory list'}</button>
                           : <span className="eq-small">Give it a description to add it to the accessory list.</span>)}
+                        {m.status !== 'exact' && linking?.id !== i.id && (
+                          <button type="button" className="btn btn-secondary btn-sm eq-stock-suggest" disabled={adding} onClick={() => setLinking({ id: i.id, q: '' })}
+                            title="Such as the Mindray P/N on the bag of an accessory sold under a CHS code">It’s another code for…</button>
+                        )}
                       </div>
                     )}
+                    {m && m.status !== 'exact' && linking?.id === i.id && (() => {
+                      // Which listed accessory this code is another code for: typed, from the list's codes and names.
+                      const words = linking.q.trim().toLowerCase().split(/\s+/).filter(Boolean)
+                      const hits = words.length ? list.filter((a) => words.every((w) => `${a.code} ${(a.alts || []).join(' ')} ${a.name}`.toLowerCase().includes(w))).slice(0, 6) : []
+                      return (
+                        <div className="eq-stock-link">
+                          <input className="input" autoFocus value={linking.q} onChange={(e) => setLinking({ id: i.id, q: e.target.value })}
+                            placeholder="The accessory it’s another code for: its code or name, e.g. CHS100293" aria-label={`Which accessory ${i.pn} is another code for`} />
+                          <Button size="sm" variant="ghost" onClick={() => setLinking(null)}>Cancel</Button>
+                          {hits.map((a) => (
+                            <button key={a.code} type="button" className="btn btn-secondary btn-sm eq-stock-suggest" disabled={adding} onClick={() => linkCode(i, a)}>
+                              <span className="eq-mono">{a.code}</span>{a.name ? `: ${a.name}` : ''}
+                            </button>
+                          ))}
+                          {words.length > 0 && !hits.length && <span className="eq-small">Nothing on the accessory list matches.</span>}
+                        </div>
+                      )
+                    })()}
                     <label className="field"><span className="field-label">Description</span>
                       <input className="input" value={i.desc} onChange={(e) => setItem(i.id, { desc: e.target.value })} /></label>
                     {i.label && i.label !== i.desc && <p className="eq-small eq-stock-label">The label says: {i.label}</p>}
@@ -347,7 +389,7 @@ export default function StockRemoval({ s }) {
             )}
             {plan.problems.length > 0 && (
               <Alert tone="warning" title="Not on the accessory list">
-                {plan.problems.map((p) => p.code).join(', ')} {plan.problems.length === 1 ? 'isn’t' : 'aren’t'} on the accessory list or on this loan, so {plan.problems.length === 1 ? 'it' : 'they'} can’t be recorded yet. It may be a misread: check each against its label. If {plan.problems.length === 1 ? 'it’s' : 'they’re'} right, add {plan.problems.length === 1 ? 'it' : 'them'} to the accessory list; if not, fix the part number.
+                {plan.problems.map((p) => p.code).join(', ')} {plan.problems.length === 1 ? 'isn’t' : 'aren’t'} on the accessory list or on this loan, so {plan.problems.length === 1 ? 'it' : 'they'} can’t be recorded yet. It may be a misread: check each against its label. If {plan.problems.length === 1 ? 'it’s' : 'they’re'} right, add {plan.problems.length === 1 ? 'it' : 'them'} to the accessory list (or, on the item, say which accessory {plan.problems.length === 1 ? 'it’s' : 'each is'} another code for); if not, fix the part number.
                 {(() => {
                   const its = plan.problems.map((p) => form.items.find((i) => String(i.pn || '').trim().toLowerCase() === String(p.code).toLowerCase())).filter(Boolean)
                   const named = its.filter((i) => String(i.desc || '').trim())

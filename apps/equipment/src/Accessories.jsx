@@ -138,7 +138,7 @@ export function AccessoryEditor({ value = [], onChange, s, models = [], notKey =
                       <button key={a.code || a.name} id={`${menuId}-${i}`} type="button" role="option" aria-selected={i === active}
                         className={`eq-acc-opt${i === active ? ' eq-acc-opt-on' : ''}`} onMouseEnter={() => setActive(i)} onClick={() => pick(a)}>
                         <span className="eq-acc-opt-name">{a.name || a.code}</span>
-                        <span className="eq-small">{[a.code, a.models?.length ? 'fits ' + a.models.join(', ') : '', a.uses ? `on ${a.uses} loan${a.uses === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')}</span>
+                        <span className="eq-small">{[a.code, a.alts?.length ? 'also ' + a.alts.join(', ') : '', a.models?.length ? 'fits ' + a.models.join(', ') : '', a.uses ? `on ${a.uses} loan${a.uses === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')}</span>
                       </button>
                     )
                   })}
