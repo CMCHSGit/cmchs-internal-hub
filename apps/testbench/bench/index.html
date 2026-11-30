@@ -1680,6 +1680,7 @@ const GROUPS = [['manual', 'Inspection and checks', 'g-manual'], ['esa', 'Electr
 const groupCls = (t) => GROUPS.find(g => g[0] === TYPES[t].group)[2];
 
 // Extra operator checks: checklists can also ask for typed readings, and simulator steps can ask for several monitor checks.
+TYPES.check.fields.push({ key: 'perProbe', kind: 'toggle', label: 'Repeat for each probe (ultrasound): the tester enters every probe’s model and serial number before starting, and this step is done once for each' });
 TYPES.check.fields.push({ key: 'readings', kind: 'checks', label: 'Readings to enter', numeric: true, hint: 'Values the operator types in, such as a displayed CO2 %. Leave the limits empty to just record the value.' });
 for (const [k, T] of Object.entries(TYPES)) if (T.group === 'ps' && k !== 'ps_stop') T.fields.push({ key: 'extra', kind: 'checks', label: 'More checks on the monitor', hint: 'Each is a pass / fail check, or a number when it has a limit. Lets one step cover several checks with the same simulator setting.' });
 
@@ -3034,8 +3035,9 @@ const Sheet = {
 const Runner = {
   run: null, busy: false, abortFlag: false, recordNow: false, holdTimer: null, holdPaused: false,
 
-  start(tpl, dut, model, attempt) {
+  start(tpl, dut, model, attempt, devices) {
     this.run = { id: uid(), templateId: tpl.id, template: clone(tpl), dut, started: new Date().toISOString(), idx: 0, results: {}, stdSet: false };
+    if (devices && devices.length) this.run.devices = devices;
     if (attempt > 1) this.run.attempt = attempt;   // a rerun: which attempt it is (its files are no longer named for it)
     if (model) {
       const out = this.run.template.steps.filter(s => !stepForModel(s, model));
@@ -3043,6 +3045,8 @@ const Runner = {
       this.run.model = model; this.run.extra = [['Tests for model', model]];
       if (out.length) log('in', 'RUN', `Model ${model}: left out ${out.map(s => `“${s.title}”`).join(', ')}`);
     }
+    const probes = probesOf(this.run);   // an ultrasound's probe steps, once for each probe
+    if (probes.length && usesProbes(this.run.template)) { this.run.template.steps = expandProbeSteps(this.run.template.steps, probes); log('in', 'RUN', `${probes.length} probe${probes.length === 1 ? '' : 's'}: the probe steps are done for each`); }
     for (const s of this.run.template.steps) this.run.results[s.id] = { status: 'pending', rows: [] };
     // "Test another device": the last device's checklist answers come across, for the tester to change where this one differs.
     let kept = 0;
@@ -3060,14 +3064,15 @@ const Runner = {
     if (kept) toast(`Kept ${kept} checklist answer${kept === 1 ? '' : 's'} from the last device. Change any that differ.`, 5000);
   },
   get steps() { return this.run.template.steps; },
-  dutText() { const o = otherDevices(this.run); return Object.entries(this.run.dut).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join('  ·  ') + (o.length ? `  ·  Also in this test: ${o.map(deviceLine).join('; ')}` : ''); },
+  dutText() { const o = otherDevices(this.run), L = deviceLabels(o); return Object.entries(this.run.dut).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join('  ·  ') + (o.length ? `  ·  Also in this test: ${o.map((d, i) => isProbe(d) ? `${L[i]}: ${deviceLine(d)}` : deviceLine(d)).join('; ')}` : ''); },
   async editDetails() {
     const run = this.run; if (!run) return;
     const keys = [...new Set([...(run.template.dut || []), ...Object.keys(run.dut)])];
     const devs = otherDevices(run);
-    const devBox = (d, j) => ['serial', 'model', 'asset'].map(f => `<div class="field"><label for="ex${j}${f}">${f === 'serial' ? `Device ${j + 2} serial number` : f === 'model' ? 'Model' : 'Asset #'}</label><input class="input" id="ex${j}${f}" data-dj="${j}" data-df="${f}" value="${esc(d[f])}"${f === 'model' ? ' list="modelOptions" autocomplete="off"' : ''}></div>`).join('');
+    const exLabels = deviceLabels(devs);   // a device added here is another device, never a probe (its step would not be in the test)
+    const devBox = (d, j) => ['serial', 'model', 'asset'].map(f => `<div class="field"><label for="ex${j}${f}">${f === 'serial' ? `${exLabels[j] || `Device ${j + 2 - devs.filter(isProbe).length}`} serial number` : f === 'model' ? 'Model' : 'Asset #'}</label><input class="input" id="ex${j}${f}" data-dj="${j}" data-df="${f}"${isProbe(d) ? ' data-dk="probe"' : ''} value="${esc(d[f])}"${f === 'model' ? ' list="modelOptions" autocomplete="off"' : ''}></div>`).join('');
     const res = await dialog({ title: 'Device details', body: `<div class="grid2" style="margin-top:4px">${keys.map((k, i) => `<div class="field"><label for="ed${i}">${esc(k)}</label><input class="input" id="ed${i}" data-k="${esc(k)}" value="${esc(run.dut[k] || '')}"${/^model$/i.test(k.trim()) ? ' list="modelOptions" autocomplete="off"' : ''}></div>`).join('')}</div>
-        <div class="xd-head" style="margin-top:14px"${devs.length ? '' : ' hidden'}>Other devices in this test</div><div class="grid3 exDevs" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:6px">${devs.map(devBox).join('')}</div>
+        <div class="xd-head" style="margin-top:14px"${devs.length ? '' : ' hidden'}>${devs.some(isProbe) ? 'Probes and other devices' : 'Other devices'} in this test</div><div class="grid3 exDevs" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:6px">${devs.map(devBox).join('')}</div>
         <p class="hint exClear" style="margin:6px 0 0"${devs.length ? '' : ' hidden'}>Clear a device’s boxes to take it off this test.</p>
         <button type="button" class="btn secondary sm exAdd" style="margin-top:8px">${icon('plus')} Another device in this test</button>
         <p class="hint" style="margin-top:10px">Changes apply to this test’s summary, report and results file.</p>`,
@@ -3080,12 +3085,13 @@ const Runner = {
       }),
       collect: (el) => {
         const devices = $$('input[data-df="serial"]', el).map(() => ({}));
-        $$('input[data-dj]', el).forEach(i => { devices[+i.dataset.dj][i.dataset.df] = i.value.trim(); });
+        $$('input[data-dj]', el).forEach(i => { devices[+i.dataset.dj][i.dataset.df] = i.value.trim(); if (i.dataset.dk) devices[+i.dataset.dj].kind = i.dataset.dk; });
         return { dut: Object.fromEntries($$('input[data-k]', el).map(i => [i.dataset.k, i.value.trim()])), devices };
       }, focus: 'input', enterNext: true });
     if (!res || !res.value) return;
     const before = this.dutText(), nameBefore = ReportPdf.fileName(run); run.dut = res.data.dut;
     const kept = otherDevices({ devices: res.data.devices }); if (kept.length || run.devices) run.devices = kept;
+    retitleProbeSteps(run);   // a probe's model or serial corrected: its probe test step is named for it again
     $('#runDut').textContent = this.dutText();
     if ($('#runSummary').hidden) this.autosave();
     else {
@@ -4101,7 +4107,7 @@ function reportInfo(run) {
     .map(([k, v], i) => [/^chs asset/i.test(k.trim()) ? 'Asset #' : k, String(v ?? '').trim() || '—', rank(k), i])
     .sort((a, b) => a[2] - b[2] || a[3] - b[3]).map(([k, v]) => [k, v]);
   const others = otherDevices(run);
-  if (others.length) { const at = rows.findIndex(([k]) => /^testing/i.test(k.trim())); rows.splice(at < 0 ? rows.length : at, 0, ...others.map((d, i) => [`Device ${i + 2}`, deviceLine(d)])); }
+  if (others.length) { const at = rows.findIndex(([k]) => /^testing/i.test(k.trim())); rows.splice(at < 0 ? rows.length : at, 0, ...others.map((d, i) => [deviceLabels(others)[i], deviceLine(d)])); }
   if (!dut.some(([k]) => /^testing company/i.test(k.trim()))) rows.push(['Testing company', 'CHS']);
   const eqp = run.equipment || {};
   if (eqp.esa) rows.push(['Safety analyser', `${eqp.esa.ident}${eqp.esa.sn ? ` · S/N ${eqp.esa.sn}` : ''}`]);
@@ -4733,7 +4739,7 @@ function buildMtr(run) {
 
   const now = new Date(), fin = new Date(run.finished || run.started || now);
   const o = overallOf(run);
-  const dutKeys = Object.keys(run.dut || {}), others = otherDevices(run).map((d, i) => [`Device ${i + 2}`, deviceLine(d)]).filter(([k]) => !dutKeys.includes(k));
+  const dutKeys = Object.keys(run.dut || {}), others = otherDevices(run).map((d, i, all) => [deviceLabels(all)[i], deviceLine(d)]).filter(([k]) => !dutKeys.includes(k));
   const head = ['<?xml version="1.0" encoding="iso8859-1"?>', '', '<FLUKEFile Type="Record" Version="2.0.2">', `${ind(1)}<Application Name="Ansur" Version="3.1.4">`,
     `${ind(2)}<Kernel Name="CTestExecutive" Version="1.2.0"/>`, `${ind(2)}<Interface Name="XML Parser" Version="2.0.2"/>`, `${ind(2)}<PlugIn Name="AVPI" Version="2.4.11"/>`, `${ind(1)}</Application>`];
   const tplName = `${run.template.name}.mtt`.replace(/[–—]/g, '-').replace(/[\\/:*?"<>|]/g, '-');
@@ -5492,9 +5498,28 @@ window.addEventListener('message', (e) => {
    itself. When shared, every serial goes in the one benchTests `serial` field, joined by " + " (src/bench-tests.js serialsOf). ----- */
 function otherDevices(run) {
   const t = (v) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 120);
-  return (Array.isArray(run && run.devices) ? run.devices : []).map(d => ({ serial: t(d && d.serial), model: t(d && d.model), asset: t(d && d.asset) })).filter(d => d.serial || d.model || d.asset);
+  return (Array.isArray(run && run.devices) ? run.devices : []).map(d => ({ serial: t(d && d.serial), model: t(d && d.model), asset: t(d && d.asset), ...(isProbe(d) ? { kind: 'probe' } : {}) })).filter(d => d.serial || d.model || d.asset);
 }
-function deviceLine(d) { return [d.model || 'Device', d.serial ? `S/N ${d.serial}` : '', d.asset ? `Asset # ${d.asset}` : ''].filter(Boolean).join(' · '); }
+function deviceLine(d) { return [d.model || (isProbe(d) ? 'Probe' : 'Device'), d.serial ? `S/N ${d.serial}` : '', d.asset ? `Asset # ${d.asset}` : ''].filter(Boolean).join(' · '); }
+/* ----- ultrasound probes: a template with a checklist step ticked "Repeat for each probe" (params.perProbe) asks for every probe's model
+   and serial number before the test starts. They are kept with the other devices (kind 'probe'), so they are on the report, in the
+   shared serial line and found by a search; the step is done once for each probe, in the order entered, and named for it. ----- */
+function isProbe(d) { return !!d && d.kind === 'probe'; }
+function usesProbes(t) { return !!(t && Array.isArray(t.steps) && t.steps.some(s => s && s.params && s.params.perProbe)); }
+function probesOf(run) { return otherDevices(run).filter(isProbe); }
+/** What the other devices are called: "Probe 1", "Probe 2"… for probes, "Device 2", "Device 3"… for the rest (the main device is 1). */
+function deviceLabels(devs) { let p = 0, o = 1; return (devs || []).map(d => isProbe(d) ? `Probe ${++p}` : `Device ${++o}`); }
+function probeTitle(base, p, n) { return `${base} – Probe ${n}${p && (p.model || p.serial) ? `: ${[p.model, p.serial ? `S/N ${p.serial}` : ''].filter(Boolean).join(' ')}` : ''}`; }
+/** The per-probe steps, once for each probe (ids "<step id>~p1", "~p2"…) in place of the one step. With no probes, as they are. */
+function expandProbeSteps(steps, probes) {
+  return (steps || []).flatMap(s => !(s.params && s.params.perProbe) || !probes.length ? [s]
+    : probes.map((p, i) => ({ ...JSON.parse(JSON.stringify(s)), id: `${s.id}~p${i + 1}`, probe: i + 1, baseTitle: s.title, title: probeTitle(s.title, p, i + 1) })));
+}
+/** The probes' details changed (Device details): each probe step named again from them. */
+function retitleProbeSteps(run) {
+  const ps = probesOf(run);
+  for (const s of (run && run.template && run.template.steps) || []) if (s.probe) s.title = probeTitle(s.baseTitle || s.title, ps[s.probe - 1], s.probe);
+}
 /** Every serial number of a test, the main device's first, joined as the hub keeps them. */
 function allSerials(run) {
   const dut = (run && run.dut) || {}, k = Object.keys(dut).find(k => /^serial/i.test(k.trim()));
@@ -5552,20 +5577,35 @@ function earlierPasses(serials, local, shared, me) {
 }
 const Extras = {
   list: [],   // the start screen's other devices: [{ serial, model, asset, look }]; look = what the asset list said
-  set(devs) { this.list = (devs || []).map(d => ({ serial: d.serial || '', model: d.model || '', asset: d.asset || '' })); this.render(); },
+  probes: false,   // the picked template has a step done for each probe: the probes are asked for first
+  set(devs) { this.list = (devs || []).map(d => ({ serial: d.serial || '', model: d.model || '', asset: d.asset || '', ...(isProbe(d) ? { kind: 'probe' } : {}) })); this.render(); },
+  /** A template picked: its probe rows (one to start with) when it has probe steps; none when it hasn't. */
+  forTemplate(t) { this.probes = usesProbes(t); if (!this.probes) this.list = this.list.filter(d => !isProbe(d)); this.render(); },
   collect() { return otherDevices({ devices: this.list }); },
+  label(i) { return deviceLabels(this.list)[i] || `Device ${i + 2}`; },
   render() {
     const box = $('#extraDevs'); if (!box) return;
+    if (this.probes && !this.list.some(isProbe)) this.list.unshift({ serial: '', model: '', asset: '', kind: 'probe' });
+    const labels = deviceLabels(this.list), nProbes = this.list.filter(isProbe).length;
     const inp = (i, f, label) => `<div class="field"><label for="xd${i}${f}">${label}</label><input class="input" id="xd${i}${f}" data-xd="${f}" value="${esc(this.list[i][f])}" autocomplete="off"${f === 'model' ? ' list="modelOptions"' : ''}></div>`;
-    box.innerHTML = (this.list.length ? `<div class="xd-head">Other devices in this test</div>` : '')
-      + this.list.map((d, i) => `<div class="xd-row" data-i="${i}">${inp(i, 'serial', `Device ${i + 2} serial number`)}${inp(i, 'model', 'Model')}${inp(i, 'asset', 'Asset #')}
-        <button type="button" class="btn quiet sm" data-xd-del aria-label="Remove device ${i + 2}">Remove</button><div class="xd-note" aria-live="polite"></div></div>`).join('')
+    const row = (d, i) => `<div class="xd-row" data-i="${i}">${isProbe(d) ? inp(i, 'model', `${labels[i]} model`) + inp(i, 'serial', `${labels[i]} serial number`) : inp(i, 'serial', `${labels[i]} serial number`) + inp(i, 'model', 'Model')}${inp(i, 'asset', 'Asset #')}
+        ${isProbe(d) && nProbes < 2 ? '<span></span>' : `<button type="button" class="btn quiet sm" data-xd-del aria-label="Remove ${labels[i].toLowerCase()}">Remove</button>`}<div class="xd-note" aria-live="polite"></div></div>`;
+    const others = this.list.map((d, i) => [d, i]).filter(([d]) => !isProbe(d));
+    box.innerHTML = (this.probes ? `<div class="xd-head">Probes</div><span class="hint">Every probe tested with this device, in the order they are tested: its model and serial number. The probe test is done once for each.</span>`
+        + this.list.map((d, i) => isProbe(d) ? row(d, i) : '').join('') + `<button type="button" class="btn secondary sm" id="xdAddProbe">${icon('plus')} Another probe</button>` : '')
+      + (others.length ? `<div class="xd-head">Other devices in this test</div>` : '')
+      + others.map(([d, i]) => row(d, i)).join('')
       + `<button type="button" class="btn secondary sm" id="xdAdd">${icon('plus')} Another device in this test</button>`
-      + (this.list.length ? '' : `<span class="hint">For a set tested together, such as a monitor with its dock and handle: one report lists every device.</span>`);
+      + (others.length ? '' : `<span class="hint">For a set tested together, such as a monitor with its dock and handle: one report lists every device.</span>`);
     $('#xdAdd', box).addEventListener('click', () => { this.list.push({ serial: '', model: '', asset: '' }); this.render(); Draft.save(); $(`#xd${this.list.length - 1}serial`)?.focus(); });
+    $('#xdAddProbe', box)?.addEventListener('click', () => {
+      const at = this.list.filter(isProbe).length;   // probes stay together, before the other devices
+      this.list.splice(this.list.findIndex(d => !isProbe(d)) < 0 ? this.list.length : this.list.findIndex(d => !isProbe(d)), 0, { serial: '', model: '', asset: '', kind: 'probe' });
+      this.render(); Draft.save(); $(`#xd${at}model`)?.focus();
+    });
     $$('.xd-row', box).forEach(row => {
       const i = +row.dataset.i, d = this.list[i];
-      $('[data-xd-del]', row).addEventListener('click', () => { this.list.splice(i, 1); this.render(); Draft.save(); });
+      $('[data-xd-del]', row)?.addEventListener('click', () => { this.list.splice(i, 1); this.render(); Draft.save(); });
       $$('input[data-xd]', row).forEach(el => {
         let tm;
         el.addEventListener('input', () => { d[el.dataset.xd] = el.value; Draft.save(); clearTimeout(tm); if (el.dataset.xd !== 'model') tm = setTimeout(() => { if (el.value.trim().length >= 4) this.lookup(i, el); }, 800); });
@@ -5588,10 +5628,10 @@ const Extras = {
         if (r['CHS Asset Number']) d.asset = r['CHS Asset Number'];
         if (row) for (const f of ['serial', 'model', 'asset']) $(`[data-xd="${f}"]`, row).value = d[f];
         d.look = { kind: 'found', sheet: r._sheet || '' };
-        log('in', 'SHEET', `Device ${i + 2} found in the spreadsheet`);
+        log('in', 'SHEET', `${this.label(i)} found in the spreadsheet`);
       } else {
         d.look = same.length ? { kind: 'many', n: same.length, q: el.value.trim() } : { kind: 'none', q: el.value.trim() };
-        log('in', 'SHEET', same.length ? `Device ${i + 2}: ${same.length} devices have that number` : `Device ${i + 2}: not in the spreadsheet`);
+        log('in', 'SHEET', same.length ? `${this.label(i)}: ${same.length} devices have that number` : `${this.label(i)}: not in the spreadsheet`);
       }
     }
     this.note(i); Draft.save();
@@ -6039,7 +6079,7 @@ const App = {
     $('#dutFields').innerHTML = (t.dut || []).map((k, i) => `<div class="field"><label for="dut${i}">${esc(k)}</label><input class="input" id="dut${i}" data-k="${esc(k)}" value="${esc(prev[k] && prev[k] !== dutDefault(k, was) ? prev[k] : dutDefault(k, t))}" ${i === 0 ? 'required' : ''}></div>`).join('');
     $$('#dutFields input').filter(i => /^model$/i.test(i.dataset.k.trim())).forEach(i => { i.setAttribute('list', 'modelOptions'); i.autocomplete = 'off'; });
     refreshModelOptions();
-    Extras.render();
+    Extras.forTemplate(t);
     $('#dutCard').hidden = false; delete $('#dutOrder').dataset.touched; BenchOrders.render(); this.updateStartHint(); Draft.save();
     enterToNext($$('#dutFields input'), () => this.startRun());
     $$('#dutFields input').filter(i => /^(serial|chs asset|customer asset)/i.test(i.dataset.k.trim())).forEach(i => { let tm; i.addEventListener('change', () => { clearTimeout(tm); Sheet.onTyped(i); Draft.save(); }); i.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(() => { if (i.value.trim().length >= 4) { Sheet.onTyped(i); Draft.save(); } }, 800); }); });   // (the details the list fills in are kept too)   // in the customer's spreadsheet: fill the rest
@@ -6084,7 +6124,7 @@ const App = {
     this.carry = { templateId: t.id, rows: checklistAnswers(run) };
     const inputs = $$('#dutFields input'), isSerial = (i) => /serial/i.test(i.dataset.k);
     inputs.forEach(i => { i.value = isSerial(i) ? '' : (run.dut && run.dut[i.dataset.k] != null ? run.dut[i.dataset.k] : i.value); });
-    Extras.set(otherDevices(run).map(d => ({ serial: '', model: d.model, asset: '' })));   // the next set: the same kinds of device, new numbers
+    Extras.set(otherDevices(run).map(d => ({ serial: '', model: d.model, asset: '', kind: d.kind })));   // the next set: the same kinds of device, new numbers
     $('#nextName').textContent = t.name; $('#runSetup').classList.add('next-device');
     (inputs.find(isSerial) || inputs.find(i => !i.value) || inputs[0])?.focus();
     window.scrollTo({ top: 0 });
@@ -6132,8 +6172,12 @@ const App = {
     Sheet.cur = null; Sheet.result = null; Sheet.renderAlert();
     const dut = {}; inputs.forEach(i => dut[i.dataset.k] = i.value.trim());
     const order = BenchOrders.chosen();   // the order this test counts toward, or '' for automatic
+    if (usesProbes(t)) {   // an ultrasound: every probe's model and serial number before it starts (the probe test is done for each)
+      const k = Extras.list.findIndex(d => isProbe(d) && (!d.model.trim() || !d.serial.trim()));
+      if (k >= 0) { const d = Extras.list[k]; toast(`Enter ${Extras.label(k).toLowerCase()}’s ${!d.model.trim() && !d.serial.trim() ? 'model and serial number' : !d.model.trim() ? 'model' : 'serial number'}${Extras.list.filter(isProbe).length > 1 ? ', or remove it' : ''}.`, 4500); $(`#xd${k}${d.model.trim() ? 'serial' : 'model'}`)?.focus(); return; }
+    }
     const devices = Extras.collect(), noSerial = devices.findIndex(d => !d.serial);
-    if (noSerial >= 0) { toast(`Enter device ${noSerial + 2}’s serial number, or remove it.`, 4500); $(`#xd${Extras.list.findIndex(d => (d.model || d.asset) && !d.serial.trim())}serial`)?.focus(); return; }
+    if (noSerial >= 0) { toast(`Enter ${deviceLabels(devices)[noSerial].toLowerCase()}’s serial number, or remove it.`, 4500); $(`#xd${Extras.list.findIndex(d => (d.model || d.asset) && !d.serial.trim())}serial`)?.focus(); return; }
     // A device that has passed before: ask, then keep what was answered by hand (the checklists), and (when the new test passes) the new test takes the old one's place instead of sitting beside it.
     // The earlier test's own template can be used again, or the one on screen: answers match across templates by step title and item wording.
     // "Rerun test" on an opened test, then "different template…": the question was answered there, so it is not asked again (only while the serial number is still that test's).
@@ -6198,9 +6242,9 @@ const App = {
         if (!model) return;
         if (mk && !dut[mk]) { dut[mk] = model; const inp = inputs.find(i => i.dataset.k === mk); if (inp) inp.value = model; }
       }
-      go(t, dut, model); return;
+      go(t, dut, model, undefined, devices); return;
     }
-    go(t, dut);
+    go(t, dut, undefined, undefined, devices);
   },
 
   /* ----- devices ----- */

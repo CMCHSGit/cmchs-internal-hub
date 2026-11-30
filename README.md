@@ -262,6 +262,14 @@ list yet, and see which units have been tested.
   device** keeps their models with the numbers blank. Shared, every serial number goes in the one `serial` field joined by " + "
   (the main device first), so New equipment counts the test for each device and Saved reports finds the report by any of them.
   The files are named with every serial, comma separated: "AA3F46248926, AA3D58264234 - N1 Handle 10.11.2026.pdf".
+- **Ultrasound probes** (30 Nov 2026): a checklist step ticked **Repeat for each probe** (`params.perProbe`, in the template editor) makes
+  the start screen ask for **Probes** first: each probe's model and serial number (asset # optional, looked up like the other devices),
+  with **+ Another probe**. Start test won't go until every probe has both. The step is then done once for each probe, in the order
+  entered (ids `<step>~p1`, `~p2`…), titled "Probe test (phantom) – Probe 1: SP5-1s S/N …". Probes are kept with the other devices
+  (`kind: 'probe'`), listed as Probe 1, 2… in the report header and the Ansur record, and in the shared serial line; correcting one
+  under **Device details** renames its step. Every ultrasound template except TE Air and the probe leakage test has a
+  **Probe test (phantom)** step (axial and transverse resolution, detection depth, longitudinal and horizontal geometric accuracy,
+  blackout area), recorded without limits because they are per probe model; the checker allows that only on a per-probe step.
 - **Start-screen defaults:** an empty Manufacturer starts as Mindray, Testing company as CHS, and Testing engineer as the engineer
   signed in to the hub (remembered on the laptop for offline use). The asset list still fills in its own values over them.
 - **Not found? Add to the asset list…** (under the red Not found box, inside the hub): a form with the device's details filled in from the bench (serial, manufacturer, model, CHS asset number, ward; device type and description from another device of the same model in the list; Site ID from the sheet picked) records it as a **pending row** for the customer on the Customers tab (Firestore `pendingAssets`), to be pasted under the asset list's last row or sent through Simpro Asset Sync. Nothing is written into the workbook (writing into the synced file was tried and didn't sync). The customer is the one this file was added to before on this laptop, else the only Customers-tab customer whose name matches the report's customer or the file name, else chosen in the form. A serial already pending isn't added twice; offline, the row waits on the laptop. Bench and hub talk by `chs-bench:pending-customers` / `add-pending` / `pending-reply`; the hub side is `apps/testbench/src/newequip/from-bench.js`.
