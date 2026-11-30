@@ -313,7 +313,7 @@ list yet, and see which units have been tested.
   a Simpro job or in a folder are not touched. Logs one line to the activity log, counts only.
 - **Previous tests are shared.** Inside the hub, each finished test is also kept in Firestore (`benchTests`: one small line per test;
   `benchTestData`: the whole test as one JSON string, about 50-100 KB, no step photos), so every engineer sees everyone's tests under
-  Previous tests ("Shared by …"); opening one fetches it onto that PC. The PDF and the Ansur record (.mtr) aren't stored: the bench
+  Previous tests ("Shared by …"); opening one fetches it onto that PC. Other engineers' tests are hidden until searched for, unless **Show everyone’s tests** (under the table, kept per laptop; **Show only mine** hides them again) is on. The PDF and the Ansur record (.mtr) aren't stored: the bench
   rebuilds them from the test. The hub does the Firestore side (`apps/testbench/src/section.jsx`, `bench-tests*.js`) and talks to the
   bench by `postMessage` (`chs-bench:run`, `…:shared-list`, `…:get-run`, `…:delete-run`). Engineers, Management, Application and admins read; the engineer
   who shared a test, or an admin, changes or removes it (**Remove for everyone**; **Just this PC** keeps the shared copy). Offline, the

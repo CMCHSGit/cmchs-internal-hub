@@ -4356,11 +4356,12 @@ const Records = {
     const q = ($('#prevSearch')?.value || '').trim().toLowerCase();
     const local = await this.list(), have = new Set(local.map(r => r.id));
     // Tests other engineers (or another laptop) have shared, that aren't on this PC yet, are listed after the same fashion; opening one fetches it.
-    // Other engineers' tests stay out of the list until searched for (this engineer's own, from another laptop, are listed).
+    // Other engineers' tests stay out of the list until searched for (this engineer's own, from another laptop, are listed), unless
+    // "Show everyone's tests" is on (kept on this laptop, Prefs prevAll).
     // A test whose record was cleared (size 0, once its files were sent and downloaded) is not listed: drag its file in to open it.
-    const mine = (s) => !s.by || !SharedTests.me || s.by === SharedTests.me, listed = SharedTests.list.filter(s => s.size !== 0);
-    const othersHidden = q || this.only ? 0 : listed.filter(s => !have.has(s.id) && !mine(s)).length;
-    const sharedOnly = listed.filter(s => !have.has(s.id) && (q || this.only || mine(s))).map(s => ({ id: s.id, shared: s, template: { name: s.template }, dut: { 'Serial number': s.serial, Model: s.model, Customer: s.customer }, finished: s.finished, started: s.started }));
+    const mine = (s) => !s.by || !SharedTests.me || s.by === SharedTests.me, listed = SharedTests.list.filter(s => s.size !== 0), all = !!Prefs.get('prevAll');
+    const others = q || this.only ? 0 : listed.filter(s => !have.has(s.id) && !mine(s)).length, othersHidden = all ? 0 : others;
+    const sharedOnly = listed.filter(s => !have.has(s.id) && (all || q || this.only || mine(s))).map(s => ({ id: s.id, shared: s, template: { name: s.template }, dut: { 'Serial number': s.serial, Model: s.model, Customer: s.customer }, finished: s.finished, started: s.started }));
     const when = (r) => String(r.finished || r.saved || r.started);
     // A test is told apart by its start time: the same in this laptop's copy, the shared one and the files saved from it, so it is what the hub ticks and marks sent by.
     const keyOf = (r) => String(r.started || '');
@@ -4389,7 +4390,9 @@ const Records = {
     const clearOnly = $('#prevOnlyClear', box);
     if (clearOnly) clearOnly.addEventListener('click', () => { this.only = null; this.renderList(); if (window.parent !== window) window.parent.postMessage({ type: 'chs-bench:filter-cleared' }, location.origin); });
     this.postTicks();
-    if (othersHidden) box.insertAdjacentHTML('beforeend', `<p class="hint">${othersHidden} test${othersHidden === 1 ? '' : 's'} by other engineers ${othersHidden === 1 ? 'is' : 'are'} hidden. Search by serial, model, customer or engineer to find ${othersHidden === 1 ? 'it' : 'one'}.</p>`);
+    if (othersHidden) box.insertAdjacentHTML('beforeend', `<p class="hint">${othersHidden} test${othersHidden === 1 ? '' : 's'} by other engineers ${othersHidden === 1 ? 'is' : 'are'} hidden. Search by serial, model, customer or engineer to find ${othersHidden === 1 ? 'it' : 'one'}, or <button type="button" class="btn ghost sm" id="prevAllOn">Show everyone’s tests</button></p>`);
+    else if (all && others) box.insertAdjacentHTML('beforeend', `<p class="hint">Showing other engineers’ tests too. <button type="button" class="btn ghost sm" id="prevAllOff">Show only mine</button></p>`);
+    for (const [id, v] of [['#prevAllOn', true], ['#prevAllOff', false]]) $(id, box)?.addEventListener('click', () => { Prefs.set('prevAll', v); this.renderList(); });
     $$('[data-open]', box).forEach(b => b.addEventListener('click', async () => {
       const id = b.dataset.open, r = (await this.list()).find(x => x.id === id);
       if (r) { Runner.open(r); return; }
