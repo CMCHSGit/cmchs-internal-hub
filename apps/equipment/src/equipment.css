@@ -454,6 +454,10 @@ textarea.eq-autotext { overflow-y: hidden; }
 .eq-acclist { min-width: 560px; }
 .eq-acclist td:first-child { width: 20%; }
 .eq-acclist-act { white-space: nowrap; text-align: right; width: 1%; }
+/* An accessory's other codes (a Mindray P/N beside its CHS code), under its code. */
+.eq-acc-alts { display: block; }
+.eq-stock-link { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+.eq-stock-link .input { flex: 1 1 220px; min-width: 0; }
 .eq-acc-view { margin: 4px 0 8px; font-size: 13px; }
 .eq-acc-view td:first-child { width: 28%; }
 @media (max-width: 600px) { .eq-acc-qty { width: 104px; } .eq-acc-table td:first-child { width: 30%; } }

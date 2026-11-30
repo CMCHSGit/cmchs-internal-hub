@@ -1418,20 +1418,40 @@ export function cleanAccessories(list) {
 }
 
 /* The accessory list (Manage › Accessories): what the picker offers, kept in its own Firestore document,
-   settings/equipmentAccessories { items: [{ code, name, group, models }], updatedAt, by }. Codes and names, a
-   group (SpO2, NIBP…) and the monitor models each fits; never prices. */
+   settings/equipmentAccessories { items: [{ code, name, group, models, alts? }], updatedAt, by }. Codes and names, a
+   group (SpO2, NIBP…) and the monitor models each fits; never prices. `alts`: the other codes it goes by, such as
+   the Mindray P/N on the bag of an accessory sold under a CHS code (MoneyWorks: "040-005973-00 … Sell under CODE
+   CHS100293"); a code is matched by its own code or any of these (accessoryByCode). */
 
 export const ACCESSORY_LIST_MAX = 2000
 export const accessoryKey = (a) => (a.code ? accKey(a.code) : 'name:' + String(a.name || '').trim().toLowerCase())
 const cut = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
 
-/** One list item tidied: { code, name, group, models[] }, or null with neither code nor name. models may be "N17, ePM 12M". */
+/** One list item tidied: { code, name, group, models[], alts?[] }, or null with neither code nor name. models may be
+    "N17, ePM 12M", alts "040-005973-00, 101037" (each once, never its own code; left off when there are none). */
 export function cleanAccessoryItem(x) {
   const code = cut(x?.code, 60), name = cut(x?.name, 200)
   if (!code && !name) return null
   const raw = Array.isArray(x?.models) ? x.models : String(x?.models ?? '').split(/[,;/|\n]+/)
   const models = [...new Set(raw.map((m) => cut(m, 40)).filter(Boolean))].slice(0, 20)
-  return { code, name, group: cut(x?.group, 60), models }
+  const out = { code, name, group: cut(x?.group, 60), models }
+  const seen = new Set([accKey(code)].filter(Boolean)), alts = []
+  for (const c of Array.isArray(x?.alts) ? x.alts : String(x?.alts ?? '').split(/[,;|\n]+/)) {
+    const v = cut(c, 60), k = accKey(v)
+    if (v && k && !seen.has(k)) { seen.add(k); alts.push(v) }
+  }
+  if (alts.length && code) out.alts = alts.slice(0, 10)
+  return out
+}
+
+/** Every code an accessory goes by: its own, then its other codes. */
+export const accessoryCodes = (a) => [a?.code, ...(a?.alts || [])].map((c) => String(c || '').trim()).filter(Boolean)
+
+/** The list item a code is (its own code or one of its other codes, dashes and spaces aside), or null. */
+export function accessoryByCode(code, list = []) {
+  const k = accKey(code)
+  if (!k) return null
+  return cleanAccessoryList(list).find((a) => accessoryCodes(a).some((c) => accKey(c) === k)) || null
 }
 
 /** The list tidied: each item once (by code, else by name; a later one wins), by group then name. */
@@ -1450,6 +1470,7 @@ const ACC_HEADINGS = [
   ['models', /^(fits|fits models?|models?|for|for models?|compatible( with)?|monitors?|devices?|used with)$/],
   ['set', /^(set|set name|accessory set|kit|kit name|package|bundle)$/],
   ['qty', /^(qty|quantity|count|how many|amount)$/],
+  ['alts', /^(other codes?|alt(ernative)?( codes?)?|alias(es)?|also known as|aka|old codes?|supplier codes?|replaces)$/],
 ]
 
 /**
@@ -1471,7 +1492,7 @@ export function accessoryListFromRows(rows) {
   const items = [], seen = new Map(), sets = new Map()
   let skipped = 0
   for (const r of rows || []) {
-    const a = cleanAccessoryItem({ code: r?.[col.code], name: r?.[col.name], group: r?.[col.group], models: r?.[col.models] })
+    const a = cleanAccessoryItem({ code: r?.[col.code], name: r?.[col.name], group: r?.[col.group], models: r?.[col.models], alts: r?.[col.alts] })
     if (!a) { skipped++; continue }
     const k = accessoryKey(a)
     if (seen.has(k)) { const was = items[seen.get(k)]; items[seen.get(k)] = fillFrom(a, was) } else { seen.set(k, items.length); items.push(a) }
@@ -1485,7 +1506,45 @@ export function accessoryListFromRows(rows) {
 }
 
 // An imported item with a blank field keeps what the list had there (a sets sheet may have codes and nothing else).
-const fillFrom = (a, old) => (old ? { code: a.code || old.code, name: a.name || old.name, group: a.group || old.group, models: a.models.length ? a.models : old.models || [] } : a)
+const fillFrom = (a, old) => (old ? cleanAccessoryItem({ code: a.code || old.code, name: a.name || old.name, group: a.group || old.group, models: a.models.length ? a.models : old.models || [], alts: a.alts?.length ? a.alts : old.alts || [] }) : a)
+
+// MoneyWorks' notes in a description: this code is sold under another ("-USE CODE CHS101037", "Sell under CODE
+// CHS100293"), or it replaces an older one ("*** Replaces part number : 040-000332-00").
+const USE_CODE = /\b(?:use|sell\s+under|now)\s+code\s*:?\s*([A-Z]{0,4}\d[A-Z0-9-]{3,})/i
+const REPLACES = /\breplaces\s+(?:part\s*(?:number|no\.?|#)?|code)\s*:?\s*([A-Z]{0,4}\d[A-Z0-9-]{3,})/i
+const NOTE_TAIL = /\s*[-*]*\s*(?:-?\s*order\s+under\s+this\s+code\b.*|\b(?:use|sell\s+under|now)\s+code\b.*|\breplaces\s+(?:part|code)\b.*)$/i
+
+/**
+ * The list with MoneyWorks' notes acted on: an item whose description says it's sold under another listed code
+ * becomes one of that item's other codes, and a code an item "replaces" is one of its other codes (that item, if
+ * listed, folded in). The note comes off the name of the item it's folded into. { items, folded: how many items went }
+ */
+export function foldAccessoryCodes(items) {
+  const list = cleanAccessoryList(items).map((a) => ({ ...a, alts: [...(a.alts || [])], grew: false }))
+  const byKey = new Map()
+  list.forEach((a) => { if (a.code) byKey.set(accKey(a.code), a) })
+  const gone = new Set()
+  const fold = (from, into) => {
+    if (!from || !into || from === into || gone.has(from) || gone.has(into)) return
+    into.alts.push(from.code, ...from.alts); into.grew = true
+    gone.add(from)
+  }
+  for (const a of list) {
+    const use = USE_CODE.exec(a.name)
+    const into = use && byKey.get(accKey(use[1]))
+    if (into && into !== a && !USE_CODE.test(into.name)) fold(a, into)
+  }
+  for (const a of list) {
+    if (gone.has(a)) continue
+    const r = REPLACES.exec(a.name)
+    if (!r) continue
+    const old = byKey.get(accKey(r[1]))
+    if (old && old !== a) fold(old, a)
+    else if (!a.alts.some((c) => accKey(c) === accKey(r[1]))) { a.alts.push(r[1]); a.grew = true }
+  }
+  const kept = list.filter((a) => !gone.has(a)).map(({ grew, ...a }) => (grew ? { ...a, name: a.name.replace(NOTE_TAIL, '').trim() || a.name } : a))
+  return { items: cleanAccessoryList(kept), folded: gone.size }
+}
 
 /**
  * An import put into the list: added to it (an item already there by code, or by name if it has no code, is
@@ -1506,7 +1565,8 @@ export function mergeAccessoryList(existing, incoming, { replace = false } = {})
     next.set(k, a)
   }
   const removed = replace ? [...was.keys()].filter((k) => !next.has(k)).length : 0
-  return { items: cleanAccessoryList([...next.values()]), added, updated, unchanged, removed }
+  const { items, folded } = foldAccessoryCodes([...next.values()])
+  return { items, added, updated, unchanged, removed, folded }
 }
 
 /* Accessory sets (Manage › Accessories): a named set of accessories with quantities, such as "ED monitoring"
@@ -1556,14 +1616,14 @@ export function mergeAccessorySets(existing, incoming) {
  * [{ code, name, models, group, uses, listed }]
  */
 export function accessoryCatalogue(loanDocs = {}, list = []) {
-  const by = new Map()
-  for (const a of cleanAccessoryList(list)) by.set(accessoryKey(a), { ...a, uses: 0, listed: true })
+  const by = new Map(), also = new Map() // also: an item's other codes, to the item
+  for (const a of cleanAccessoryList(list)) { const e = { ...a, uses: 0, listed: true }; by.set(accessoryKey(a), e); for (const c of a.alts || []) also.set(accKey(c), e) }
   const docs = Object.values(loanDocs || {}).filter((d) => d && Array.isArray(d.accessories))
     .sort((a, b) => String(a.startDate || '').localeCompare(String(b.startDate || '')))
   for (const d of docs) {
     for (const a of d.accessories) {
       if (!a || !a.code) continue
-      const k = accKey(a.code), cur = by.get(k)
+      const k = accKey(a.code), cur = by.get(k) || also.get(k)
       if (cur) { cur.uses++; if (!cur.listed && a.name) cur.name = a.name }
       else by.set(k, { code: String(a.code).trim(), name: a.name || '', models: [], group: '', uses: 1, listed: false })
     }
@@ -1579,7 +1639,7 @@ export function accessoryCatalogue(loanDocs = {}, list = []) {
 export function accessoryChoices(catalogue, q = '', { models = [] } = {}) {
   const text = String(q || '').trim().toLowerCase(), words = text.split(/\s+/).filter(Boolean), key = accKey(text)
   const fits = (a) => (a.models || []).some((m) => models.some((x) => modelKey(x) === modelKey(m)))
-  const match = (a) => !text || (key && accKey(a.code).includes(key)) || words.every((w) => `${a.name} ${a.group} ${(a.models || []).join(' ')}`.toLowerCase().includes(w))
+  const match = (a) => !text || (key && accessoryCodes(a).some((c) => accKey(c).includes(key))) || words.every((w) => `${a.name} ${a.group} ${(a.models || []).join(' ')}`.toLowerCase().includes(w))
   const byName = (a, b) => (a.name || a.code).localeCompare(b.name || b.code)
   const shown = catalogue.filter(match)
   const sections = []
@@ -1603,7 +1663,7 @@ export function searchAccessories(catalogue, q, { models = [], limit = 8 } = {})
   const words = text.split(/\s+/), key = accKey(text)
   const suits = (a) => (a.models || []).some((m) => models.some((x) => String(x || '').toLowerCase() === String(m || '').toLowerCase()))
   return catalogue
-    .filter((a) => (key && accKey(a.code).includes(key)) || words.every((w) => `${a.name} ${a.group}`.toLowerCase().includes(w)))
+    .filter((a) => (key && accessoryCodes(a).some((c) => accKey(c).includes(key))) || words.every((w) => `${a.name} ${a.group}`.toLowerCase().includes(w)))
     .sort((a, b) => Number(suits(b)) - Number(suits(a)) || (b.uses || 0) - (a.uses || 0) || a.code.localeCompare(b.code))
     .slice(0, limit)
 }
@@ -1619,9 +1679,11 @@ export function accessoryWordsIn(text) {
   return [...seen.values()].slice(0, 6)
 }
 
-/** The list item a loan's accessory line is (by code, else by name), or null: a listed line is shown, not typed. */
+/** The list item a loan's accessory line is (by its code or one of its other codes, else by name), or null: a listed line is shown, not typed. */
 export function listedAccessory(line, list = []) {
-  const k = accessoryKey({ code: String(line?.code || '').trim(), name: line?.name })
+  const code = String(line?.code || '').trim()
+  if (code) return accessoryByCode(code, list)
+  const k = accessoryKey({ code: '', name: line?.name })
   return cleanAccessoryList(list).find((a) => accessoryKey(a) === k) || null
 }
 
@@ -1648,7 +1710,9 @@ export function accessoryGroupFor(name, list = []) {
  * it off the list since, on purpose). Its group is guessed from its name. [{ code, name, group, models: [] }]
  */
 export function newListItems(lines, list = [], before = []) {
-  const known = new Set([...cleanAccessoryList(list), ...cleanAccessories(before).map(cleanAccessoryItem).filter(Boolean)].map(accessoryKey))
+  const listed = cleanAccessoryList(list)
+  const known = new Set([...listed, ...cleanAccessories(before).map(cleanAccessoryItem).filter(Boolean)].map(accessoryKey))
+  for (const a of listed) for (const c of a.alts || []) known.add(accKey(c)) // another code for a listed one isn't new
   const out = new Map()
   for (const l of cleanAccessories(lines)) {
     const a = cleanAccessoryItem({ code: l.code, name: l.name })
@@ -2208,19 +2272,24 @@ function within(a, b, max) {
 }
 
 /**
- * A part number read from a photo, found on the accessory list. `exact`: the list has it (a look-alike character aside).
- * `near`: one list code is one character away (a missing digit, a misread one). `fragment`: what was read is part of exactly
+ * A part number read from a photo, found on the accessory list by any code an item goes by (its own, or another such
+ * as the Mindray P/N of one sold under a CHS code). `exact`: the list has it (a look-alike character aside). `near`:
+ * one list code is one character away (a missing digit, a misread one). `fragment`: what was read is part of exactly
  * one list code ("42731" for 0010-30-42731). `ambiguous`: more than one fits (`candidates`). Otherwise `none`.
- * { status, item, candidates: [the list items that fit, at most 3] }
+ * `code`: the code it matched, as the list writes it (the bag's own code when it's one of an item's other codes);
+ * each candidate is the list item with `code` that code and `of` its own code when that's different.
+ * { status, item, code, candidates: [at most 3] }
  */
 export function matchAccessory(read, list = []) {
   const k = fuzzKey(read)
-  const none = { status: 'none', item: null, candidates: [] }
+  const none = { status: 'none', item: null, code: '', candidates: [] }
   if (k.length < 5) return none
-  const keyed = (list || []).filter((a) => a && a.code).map((a) => ({ a, k: fuzzKey(a.code) }))
+  const keyed = (list || []).filter((a) => a && a.code).flatMap((a) => accessoryCodes(a).map((code) => ({ a, code, k: fuzzKey(code) })))
+  const as = (x) => (x.code === x.a.code ? x.a : { ...x.a, code: x.code, of: x.a.code })
   const exact = keyed.find((x) => x.k === k)
-  if (exact) return { status: 'exact', item: exact.a, candidates: [exact.a] }
-  const pick = (found, status) => (found.length === 1 ? { status, item: found[0].a, candidates: [found[0].a] } : { status: 'ambiguous', item: null, candidates: found.slice(0, 3).map((x) => x.a) })
+  if (exact) return { status: 'exact', item: exact.a, code: exact.code, candidates: [as(exact)] }
+  const one = (found) => found.filter((x, i) => found.findIndex((y) => y.a === x.a) === i)
+  const pick = (found, status) => { found = one(found); return found.length === 1 ? { status, item: found[0].a, code: found[0].code, candidates: [as(found[0])] } : { status: 'ambiguous', item: null, code: '', candidates: found.slice(0, 3).map(as) } }
   if (k.length >= 8) { const near = keyed.filter((x) => within(k, x.k, 1) <= 1); if (near.length) return pick(near, 'near') }
   const frag = keyed.filter((x) => x.k.length > k.length && x.k.includes(k))
   return frag.length ? pick(frag, 'fragment') : none
@@ -2264,7 +2333,7 @@ export function readLabelText(text, list = []) {
     const m = list.length ? matchAccessory(t.raw, list) : { status: 'none' }
     if (!rank[m.status]) continue
     const k = stockKey(m.item.code), was = hits.get(k)
-    if (!was || rank[m.status] > rank[was.match]) hits.set(k, { pn: m.item.code, read: t.raw.trim(), line: t.line, match: m.status, item: m.item, candidates: [m.item], fixed: false, odd: false, labelled: false })
+    if (!was || rank[m.status] > rank[was.match]) hits.set(k, { pn: m.code || m.item.code, read: t.raw.trim(), line: t.line, match: m.status, item: m.item, candidates: m.candidates, fixed: false, odd: false, labelled: false })
   }
   const best = Math.max(0, ...[...hits.values()].map((h) => rank[h.match]))
   for (const h of hits.values()) if (rank[h.match] === best || (best === 3 && rank[h.match] === 2)) take(h)
@@ -2317,11 +2386,12 @@ export function stockItemFrom(read, qty, list = [], id = '') {
   const notes = []
   let pn = read.pn, desc = read.desc
   const found = read.match && read.match !== 'none' ? null : read.pn ? matchAccessory(read.pn, list) : null
-  const m = found ? { match: found.status, item: found.item } : { match: read.match || 'none', item: read.item || null }
-  if (m.match === 'exact' && m.item) { pn = m.item.code; desc = m.item.name || read.desc }
+  const m = found ? { match: found.status, item: found.item, code: found.code } : { match: read.match || 'none', item: read.item || null, code: read.item ? read.pn : '' }
+  // The code the bag has (one of a listed item's other codes stays as it is: stock is held under it).
+  if (m.match === 'exact' && m.item) { pn = m.code || m.item.code; desc = m.item.name || read.desc }
   else if ((m.match === 'near' || m.match === 'fragment') && m.item) {
-    pn = m.item.code; desc = m.item.name || read.desc
-    notes.push(`Read as “${read.read || read.pn}”. The closest accessory-list item is ${m.item.code}: check it against the label.`)
+    pn = m.code || m.item.code; desc = m.item.name || read.desc
+    notes.push(`Read as “${read.read || read.pn}”. The closest accessory-list item is ${pn}${pn !== m.item.code ? ` (${m.item.code})` : ''}: check it against the label.`)
   } else {
     if (list.length) notes.push('Not on the accessory list (Manage › Accessories). Check the part number against the label.')
     if (read.fixed) notes.push('A look-alike character was put right in the part number: check it against the label.')
@@ -2410,12 +2480,14 @@ export function stockLoanChoices(sections, q = '', { limit = Infinity } = {}) {
  */
 export function stockOnLoan(accessories, items, { applied = {}, list = [] } = {}) {
   const lines = cleanAccessories(accessories)
-  const at = new Map(lines.map((a, i) => [accKey(a.code) || 'name:' + a.name.toLowerCase(), i]))
+  // One accessory under two codes (a CHS code and the Mindray P/N on its bag) is one line: keyed by the list's own code.
+  const keyOf = (code) => accKey(accessoryByCode(code, list)?.code || code)
+  const at = new Map(lines.map((a, i) => [(a.code && keyOf(a.code)) || 'name:' + a.name.toLowerCase(), i]))
   const want = new Map()
   for (const i of items || []) {
     const code = String(i?.pn || '').trim()
     if (!code) continue
-    const k = accKey(code), w = want.get(k) || { code, name: String(i.desc || '').trim(), qty: 0 }
+    const k = keyOf(code), w = want.get(k) || { code, name: String(i.desc || '').trim(), qty: 0 }
     w.qty += Math.min(999, Math.max(1, Math.round(Number(i.qty) || 1)))
     want.set(k, w)
   }
