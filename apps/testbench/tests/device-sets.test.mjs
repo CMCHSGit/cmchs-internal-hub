@@ -317,3 +317,27 @@ test('the ultrasound templates have a probe test and patient leakage done for ea
     for (const l of ['Resolution – axial', 'Resolution – transverse', 'Detection depth', 'Geometric accuracy – longitudinal', 'Geometric accuracy – horizontal', 'Blackout area']) assert.ok(labels.includes(l), `${f}: ${l}`)
   }
 })
+
+test('a test started with its probes as plain devices: marking them under Device details adds their probe steps, keeping the results', () => {
+  const a = html.indexOf('function otherDevices('), b = html.indexOf('/** Every serial number of a test')
+  const L = vm.runInNewContext(html.slice(a, b) + '; ({ syncProbeSteps })')
+  const steps = [{ id: 'pat', type: 'esa_pat', title: 'Patient leakage', params: { perProbe: true } }, { id: 'fn', type: 'check', title: 'Functional', params: {} }, { id: 'probe-test', type: 'check', title: 'Probe test (phantom)', params: { perProbe: true, items: ['x'] } }]
+  const run = { template: { steps }, results: { pat: { status: 'pass', rows: [{ result: 'pass' }] }, fn: { status: 'pass', rows: [] }, 'probe-test': { status: 'pending', rows: [] } },
+    devices: [{ serial: 'PA1', model: 'SC6-1s' }, { serial: 'PB2', model: 'L15-3RCs' }, { serial: 'D1', model: 'MUWCR-200' }] }
+  assert.equal(L.syncProbeSteps(run), false, 'no probes marked: as it is')
+  run.devices[0].kind = 'probe'; run.devices[1].kind = 'probe'
+  assert.equal(L.syncProbeSteps(run), true)
+  assert.deepEqual([...run.template.steps.map((s) => s.id)], ['pat~p1', 'pat~p2', 'fn', 'probe-test~p1', 'probe-test~p2'])
+  assert.equal(run.results['pat~p1'].status, 'pass', 'the step not yet split keeps its results as probe 1’s')
+  assert.equal(run.results['pat~p2'].status, 'pending')
+  assert.equal(run.results.pat, undefined)
+  assert.equal(run.template.steps[1].title, 'Patient leakage – Probe 2: L15-3RCs S/N PB2')
+  assert.equal(L.syncProbeSteps(run), false, 'run again: nothing changes')
+  // a probe unmarked: its steps go unless something was recorded on them
+  run.results['probe-test~p2'] = { status: 'pass', rows: [] }; delete run.devices[0].kind
+  L.syncProbeSteps(run)
+  assert.deepEqual([...run.template.steps.map((s) => s.id)], ['pat~p1', 'fn', 'probe-test~p1', 'probe-test~p2'])
+  assert.ok(html.includes("$$('input[data-dprobe]', el).forEach(i => { if (i.checked && devices[+i.dataset.dprobe]) devices[+i.dataset.dprobe].kind = 'probe'; });"), 'Device details has a Probe box on each device')
+  assert.ok(html.includes('stepsChanged = canMark && syncProbeSteps(run)'), 'saving adds the probe steps')
+  assert.ok(html.includes('if (probesOf(run).length && usesProbes(latest)) steps = expandProbeSteps(steps, probesOf(run));'), 'Reload template keeps them split')
+})
