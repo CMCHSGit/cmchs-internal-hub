@@ -335,8 +335,9 @@ dl.kv dt{color:var(--text-muted)} dl.kv dd{margin:0;color:var(--text-strong);fon
 
 /* ---------- dialog & toast ---------- */
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.5);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;z-index:60;padding:16px}
-.dialog{background:#fff;border-radius:var(--radius-lg);box-shadow:var(--shadow-overlay);max-width:540px;width:100%;overflow:hidden}
-.dialog .d-body{padding:20px 22px}
+.dialog{background:#fff;border-radius:var(--radius-lg);box-shadow:var(--shadow-overlay);max-width:540px;width:100%;overflow:hidden;max-height:100%;display:flex;flex-direction:column}   /* taller than the window: its body scrolls, the buttons stay in view */
+.dialog .d-body{padding:20px 22px;overflow:auto;min-height:0;flex:1 1 auto}
+.dialog .card-cap,.dialog .d-foot{flex-shrink:0}
 .dialog .d-foot{padding:14px 22px;background:var(--chs-black-05);display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
 .lightbox img{max-width:min(1100px,94vw);max-height:88vh;border-radius:var(--radius-md);background:#fff}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--chs-black);color:#fff;padding:10px 16px;border-radius:var(--radius-md);box-shadow:var(--shadow-overlay);font-size:14px;z-index:70}
