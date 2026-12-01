@@ -88,6 +88,17 @@
     "visible": true
   },
   {
+    "id": "logreader",
+    "name": "Log Reader",
+    "short": "Log Reader",
+    "description": "Open and search a Mindray device's log export: alarms, and a defibrillator's shock-to-print times. Read in your browser, nothing is uploaded",
+    "link": "/logreader/",
+    "category": "Service",
+    "icon": "file-text",
+    "opens": "here",
+    "visible": true
+  },
+  {
     "id": "simpro",
     "name": "Simpro Asset Sync",
     "short": "Simpro Asset Sync",
