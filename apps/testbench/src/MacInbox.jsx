@@ -3,8 +3,8 @@
    scan another, which replaces it, and it appears here live. Copy takes one value, or all three as lines, to paste where they are wanted. */
 import { useEffect, useMemo, useState } from 'react'
 import { Copy, Smartphone, Trash2 } from 'lucide-react'
-import { Alert, Button, Dialog, Toast, useToast } from '../../../shared/ui/index.jsx'
-import { qrSvg } from '../../qr/src/qr.js'
+import { Alert, Button, Toast, useToast } from '../../../shared/ui/index.jsx'
+import PhoneDialog from './PhoneLink.jsx'
 import { copyText } from './clipboard.js'
 import { inboxRows, readerLink } from './macInbox.js'
 import { clearInbox, watchInbox } from './macInbox-firebase.js'
@@ -69,30 +69,8 @@ export function MacInboxView({ reading, error = '', onRemove }) {
           </div>
         </>
       )}
-      {phoneOpen && <PhoneDialog onClose={() => setPhoneOpen(false)} />}
+      {phoneOpen && <PhoneDialog url={readerLink(location.origin)} title="Open the MAC reader on your phone" steps="On the phone, photograph the device’s Maintenance → Device Location screen. What it reads is sent here at once. Keep patient details out of the photo." onClose={() => setPhoneOpen(false)} />}
       <Toast message={toast} />
     </section>
-  )
-}
-
-/** The QR code (drawn here, nothing sent anywhere) and the link to open this tab on a phone. */
-function PhoneDialog({ onClose }) {
-  const [toast, say] = useToast()
-  const url = useMemo(() => readerLink(location.origin), [])
-  const svg = useMemo(() => { try { return qrSvg(url, { level: 'M', px: 5 }) } catch { return '' } }, [url])
-  return (
-    <Dialog title="Open the MAC reader on your phone" description="Scan this with the phone’s camera, signed in to the hub as you." onClose={onClose} width={420}>
-      <div className="tb-mac-qr">
-        {svg
-          ? <div className="tb-mac-qr-code" role="img" aria-label="QR code that opens the MAC reader on a phone" dangerouslySetInnerHTML={{ __html: svg }} />
-          : <p className="tb-mac-note">The QR code couldn’t be drawn: copy the link instead.</p>}
-        <p className="tb-mac-note">On the phone, photograph the device’s Maintenance → Device Location screen. What it reads is sent here at once. Keep patient details out of the photo.</p>
-        <div className="tb-mac-actions">
-          <Button variant="secondary" iconLeft={<Copy size={14} aria-hidden="true" />} onClick={async () => say((await copyText(url)) ? 'Link copied' : 'Couldn’t copy the link')}>Copy link</Button>
-          <Button onClick={onClose}>Done</Button>
-        </div>
-      </div>
-      <Toast message={toast} />
-    </Dialog>
   )
 }

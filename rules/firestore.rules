@@ -607,6 +607,40 @@ service cloud.firestore {
         && (!('wlanMac' in d) || (d.wlanMac is string && d.wlanMac.matches('^([0-9A-F]{2}:){5}[0-9A-F]{2}$')))
         && d.by == myBenchEmail() && d.at == request.time;
     }
+    // The Test Bench's Photos tab: photos a person took or chose on their phone, waiting in their Photos tab on the PC until
+    // they expire or are removed. Each person's own, under their user id: only they read, send or remove them, and only while on
+    // one of the Bench's teams. A photo is a small first document (`shots/{id}`: what it is, a thumbnail, when it was sent and
+    // when it EXPIRES, at most 31 days on) and its picture in up to 16 base64 parts below it (`shotParts/{0..15}`, at most
+    // 700,000 characters each: the same limit as Asks' files), written before it. Never changed once sent. A Firestore TTL
+    // policy on `expiresAt` (collection groups `shots` and `shotParts`, set in the console) removes what nobody opened again.
+    match /photoInbox/{uid}/shots/{pid} {
+      allow read, delete: if canBench() && request.auth.uid == uid;
+      allow create: if canBench() && request.auth.uid == uid && isShot();
+      match /shotParts/{n} {
+        allow read, delete: if canBench() && request.auth.uid == uid;
+        allow create: if canBench() && request.auth.uid == uid && n.matches('[0-9]|1[0-5]') && isShotPart();
+      }
+    }
+    function isShotExpiry(t) { return t is timestamp && t > request.time && t <= request.time + duration.value(31, 'd'); }
+    function isShot() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['name', 'type', 'w', 'h', 'bytes', 'parts', 'thumb', 'size', 'by', 'createdAt', 'expiresAt'])
+        && d.keys().hasAll(['name', 'type', 'w', 'h', 'bytes', 'parts', 'thumb', 'size', 'by', 'createdAt', 'expiresAt'])
+        && isShortText(d.name, 1, 200)
+        && d.type in ['image/jpeg', 'image/png', 'image/webp']
+        && d.w is int && d.w >= 1 && d.w <= 20000 && d.h is int && d.h >= 1 && d.h <= 20000
+        && d.bytes is int && d.bytes >= 1 && d.bytes <= 8388608
+        && d.parts is int && d.parts >= 1 && d.parts <= 16
+        && d.thumb is string && d.thumb.size() <= 30000 && d.thumb.matches('data:image/jpeg;base64,[A-Za-z0-9+/]+={0,2}')
+        && d.size in ['small', 'medium', 'large', 'original']
+        && d.by == myBenchEmail() && d.createdAt == request.time && isShotExpiry(d.expiresAt);
+    }
+    function isShotPart() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['data', 'expiresAt'])
+        && d.data is string && d.data.size() >= 1 && d.data.size() <= 700000
+        && isShotExpiry(d.expiresAt);
+    }
     match /benchTests/{id} {
       allow read: if canBench();
       allow create: if canBench() && request.resource.data.by == myBenchEmail() && isBenchSummary();

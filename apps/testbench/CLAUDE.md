@@ -43,6 +43,21 @@ serves them in dev; **never precached, never a CDN** (tesseract.js defaults to j
 (the build stops if it doesn't match). B/8 and D/0 can't be told apart in a photo: that is why the values are editable. The camera
 stops when the tab is left; the bench behind it stays loaded.
 
+And the **Photos tab** (1 Dec 2026; `?tab=photos`): photos taken or chosen on a phone, sent to the same person's Photos tab on their PC, kept for a time
+they pick. `src/photoInbox.js` (pure + tested: sizes, keep times, expiry, parts, names), `photoPrep.js` (shrinking, thumbnails and base64, in the browser),
+`photoInbox-firebase.js`, `PhotoSend.jsx` (the phone: Take a photo / Choose photos (many), Small / Medium / Large / Original like Outlook with the real
+total, Keep for, Send) and `PhotoInbox.jsx` (the PC: live thumbnails, a viewer with Copy image / Download / Remove, Download all as a zip with `zip.js`,
+Remove all). **Same shape as the MAC reader's inbox** (own user id, Bench teams only; `PhoneLink.jsx` is the QR dialog they share) **but stored like Asks'
+photos and files, with no Firebase Storage**: `photoInbox/{uid}/shots/{id}` (name, type, w, h, bytes, parts, a thumbnail of at most 30,000 characters, size,
+by, createdAt, `expiresAt`) and `shotParts/{0..15}` (base64, at most 700,000 characters each, `{ data, expiresAt }`), the parts written first and the photo
+last, so one in the list is whole. A photo is at most 8 MB and 20 go in one send; it needs a connection (too big to leave queued on a phone).
+**Expiry:** every photo and part has `expiresAt` (1 to 30 days; the rules allow 31). The PC hides what has expired at once and deletes it when the tab
+opens (`purgeExpired`); a **Firestore TTL policy on `expiresAt` for the collection groups `shots` and `shotParts`** (set once in the console, `rules/README.md`)
+removes what nobody opened again, within about a day. Small, Medium and Large re-encode to JPEG (the camera's location is left behind); Original keeps the
+file's own bytes (a JPEG, PNG or WebP within 8 MB) or becomes a full-size JPEG (a HEIC, or too big). Only JPEG, PNG and WebP are ever stored or shown, never
+SVG or HTML. Rules `photoInbox` in `rules/firestore.rules`, tests `rules/tests/photoinbox-rules.test.mjs`. Logs "Sent N photos to the PC" and "Removed N photos
+from the PC" (counts only). The tab bar scrolls sideways on a phone (five tabs).
+
 ## Where data lives
 
 - **Per laptop:** IndexedDB `chs-test-bench` (templates, runs, kv folder handles; **schema bumps must keep `onblocked`/`onversionchange`**),
