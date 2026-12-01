@@ -52,7 +52,7 @@ photos and files, with no Firebase Storage**: `photoInbox/{uid}/shots/{id}` (nam
 by, createdAt, `expiresAt`) and `shotParts/{0..15}` (base64, at most 700,000 characters each, `{ data, expiresAt }`), the parts written first and the photo
 last, so one in the list is whole. A photo is at most 8 MB and 20 go in one send; it needs a connection (too big to leave queued on a phone).
 **Expiry:** every photo and part has `expiresAt` (1 to 30 days; the rules allow 31). The PC hides what has expired at once and deletes it when the tab
-opens (`purgeExpired`); a **Firestore TTL policy on `expiresAt` for the collection groups `shots` and `shotParts`** (set once in the console, `rules/README.md`)
+opens (`purgeExpired`); a **Firestore TTL policy on `expiresAt` for the collection groups `shots` and `shotParts`** (set once in the **Google Cloud** console, Firestore → Time-to-live, not the Firebase console: `rules/README.md`)
 removes what nobody opened again, within about a day. Small, Medium and Large re-encode to JPEG (the camera's location is left behind); Original keeps the
 file's own bytes (a JPEG, PNG or WebP within 8 MB) or becomes a full-size JPEG (a HEIC, or too big). Only JPEG, PNG and WebP are ever stored or shown, never
 SVG or HTML. Rules `photoInbox` in `rules/firestore.rules`, tests `rules/tests/photoinbox-rules.test.mjs`. Logs "Sent N photos to the PC" and "Removed N photos
