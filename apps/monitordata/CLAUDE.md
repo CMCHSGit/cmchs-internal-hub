@@ -1,0 +1,47 @@
+# Monitor Data Review (`/monitordata/`)
+
+In the Service menu ("Testing and checks"): the `monitordata` card in `tools.json`, its id in `SERVICE_TOOL_IDS` and
+`GROUP_OF` in `apps/hub/src/tools.js`.
+
+Opens a **Mindray uMec** monitor's patient data export (the `PAT` folder it writes to USB; Mindray's PC program
+"Patient Data Management and Review" keeps the same folders in `DATA\PAT`) and reviews it: patient details, trends over
+any time range (Mindray's viewer only draws a fixed 12-hour window), a trend table, NIBP, alarms and arrhythmia events
+with their waveform clips. Built 02-Dec-2026 to do everything Mindray's viewer does plus the adjustable trend range.
+
+**This is patient information (QP33).** It never leaves the tab: no upload, no Firestore, no localStorage / IndexedDB /
+cache, no activity-log line naming a patient. Never commit an export, not even a test patient's: the tests build
+made-up files in code (`tests/fixture.mjs`). Never paste real exports into an AI tool; work from a test patient
+(the person must say it is one).
+
+## The format (worked out from test patients, checked against Mindray's own screens)
+
+Every file starts `EB EC 12 34`, then a version (`0x2009` and `0x200A` seen; both read). Numbers are big-endian.
+Times are seconds on **the monitor's clock**, shown with UTC getters (no time zone applied).
+
+| File | What it holds | Decoder |
+|---|---|---|
+| `xxxDesp` | Descriptor: after 512 bytes, 20-byte rows (field, size, memory offset, file offset, index). Records are packed by it, so **read records through their descriptor**, never by fixed offsets: versions move fields. | `umec/desp.js` |
+| `module` | Modules (count at 0x20C, rows from 0x210: slot, type, instances, offset), each instance's parameters (index, id, type, initial value, scale) and waves. | `umec/modules.js` |
+| `trend_1s/_5s/_1m/_10m` | 36-byte header (record size 0x10, seconds 0x14), records oldest first: seq, time, 1 spare byte, then **the first instance of each module**: a status byte, then each parameter as int16 + status byte (type 2 = int32 + status). Status 3 = alarming. Ends 4 bytes before the record end: if it doesn't, the trend is refused, not guessed. | `umec/trend.js` |
+| `alarm` / `arr` | Slot files (index rows 0x08, slot size 0x0C, first slot 0x18, admit time 0x20 in newer files): seq, record, snapshot (-3 block: [-1, slot] / [index, int32, status], ends -2), waveforms (-2 block: channels of slot, wave index, 12-byte label, rate, version-sized settings, sample bytes, int16 samples padded 0x5555 / 0xCDCD; 16 s centred on the event). Stale slots from an earlier patient are older than admit and dropped. | `umec/events.js` |
+| `nibp` | Slot size 0x10, first slot 0x1C; record fields 80[0..3] = SYS, DIA, MEAN, PR; 81[n] = alarm flags. | `umec/records.js` |
+| `info` | Record at 512: 35 last name, 36 first name, 37 medical ID. Other filled fields are shown by number until matched. | `umec/records.js` |
+| `ecg12`, `wave`/`waveidx`, `OxyEvent` | **Not decoded yet** (no test data had them): the page says when an export holds them. | `umec/export.js` |
+
+Names (`umec/labels.js`) were matched to Mindray's screens for: HR, PVCs, RR, SpO2, PR, T1, T2, Td, NIBP S/M/D, CO2,
+INS, AwRR. ST leads and PI are inferred (marked `*` on the page). Alarm priority 3 = MED is confirmed; others print as
+"Level n". Arrhythmia events are a code (1, 22, 23 seen) until matched. **Never give a parameter a guessed name:** an
+unnamed one shows by number behind "Show values not yet named". To add a name, compare a test patient here with
+Mindray's viewer (installed on a service team PC).
+
+## Files
+
+| File | What it does |
+|---|---|
+| `src/App.jsx` | Open a folder (button or drop), the patient list, tabs, Patient and "not decoded yet" tabs. |
+| `src/TrendView.jsx` | Trend charts: range (From/To to the second, spans, zoom, pan, drag to zoom), resolution, per-chart scale, alarm marks, CSV. |
+| `src/Tables.jsx` | NIBP list, trend table, patient list. |
+| `src/AlarmsView.jsx` | Alarm / arrhythmia list with filters, waveform clip, readings at that moment. |
+| `src/files.js`, `src/format.js` | Reading chosen or dropped files; times, CSV, axis ticks. |
+
+Tests: `npm test --prefix apps/monitordata`. Checked in the dev server with Mindray's test patients (made-up names).

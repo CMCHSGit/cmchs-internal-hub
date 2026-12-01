@@ -99,6 +99,17 @@
     "visible": true
   },
   {
+    "id": "monitordata",
+    "name": "Monitor Data Review",
+    "short": "Monitor data",
+    "description": "Review a Mindray uMec monitor's patient data export: trends over any time range, NIBP, alarms with their waveforms. Read in your browser, nothing is uploaded",
+    "link": "/monitordata/",
+    "category": "Service",
+    "icon": "activity",
+    "opens": "here",
+    "visible": true
+  },
+  {
     "id": "simpro",
     "name": "Simpro Asset Sync",
     "short": "Simpro Asset Sync",

@@ -26,6 +26,7 @@ export const SECTION_SOURCES = {
   'new-equipment': 'apps/testbench/src/newequip/section.jsx',
   'pdf-editor': 'apps/pdf-editor/src/section.jsx',
   logreader: 'apps/logreader/src/section.jsx',
+  monitordata: 'apps/monitordata/src/section.jsx',
   qr: 'apps/qr/src/section.jsx',
   equipment: 'apps/equipment/src/section.jsx',
   schedule: 'apps/schedule/src/section.jsx',
