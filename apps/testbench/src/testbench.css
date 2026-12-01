@@ -179,7 +179,7 @@
 .tb-mac-qr-code svg { width: 100%; height: auto; display: block; }
 @media (pointer: coarse) { .tb-mac-inbox { order: 2; } }
 
-/* The Photos tab (PhotoSend.jsx on the phone, PhotoInbox.jsx on the PC). The panel reuses the MAC reader's card (.tb-mac-inbox). */
+/* The Transfer tab (TransferSend.jsx, TransferInbox.jsx: it began as Photos). The panel reuses the MAC reader's card (.tb-mac-inbox). */
 .tb-photo-send { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; max-width: 760px; }
 .tb-photo-send label.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-align: center; cursor: pointer; }
 .tb-photo-picked, .tb-photo-grid { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
@@ -211,3 +211,13 @@
   .tb-tabs button { flex: 0 0 auto; white-space: nowrap; padding: 9px 12px; }
   .tb-tabs .tb-tabstat { flex: 0 0 auto; margin-left: 8px; }
 }
+
+/* The Transfer tab's text notes and its send box (TransferSend.jsx, TransferInbox.jsx). */
+.tb-photo-send.is-over { border-color: var(--chs-purple); box-shadow: 0 0 0 2px var(--chs-purple); }
+.tb-transfer-sub { margin: 4px 0 0; font: var(--type-body-strong); color: var(--text-strong); }
+.tb-transfer-text { width: 100%; min-height: 84px; resize: vertical; font-family: var(--font-mono); font-size: 14px; }
+.tb-transfer-drop kbd { padding: 1px 5px; border: 1px solid var(--border-subtle); border-radius: 4px; background: var(--surface-subtle); font: 12px var(--font-mono); }
+.tb-note-tile { display: block; padding: 8px 10px; text-align: left; background: var(--surface-card); color: var(--text-body); font: 12px/1.4 var(--font-mono); }
+.tb-note-tile span { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tb-note-full { margin: 0; padding: 12px; max-height: 60vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.5 var(--font-mono); background: var(--surface-subtle); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); color: var(--text-body); user-select: text; }
+.tb-note-full a { color: var(--accent-fg, var(--chs-purple)); text-decoration: underline; }

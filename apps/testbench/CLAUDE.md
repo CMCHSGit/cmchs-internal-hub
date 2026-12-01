@@ -43,20 +43,28 @@ serves them in dev; **never precached, never a CDN** (tesseract.js defaults to j
 (the build stops if it doesn't match). B/8 and D/0 can't be told apart in a photo: that is why the values are editable. The camera
 stops when the tab is left; the bench behind it stays loaded.
 
-And the **Photos tab** (1 Dec 2026; `?tab=photos`): photos taken or chosen on a phone, sent to the same person's Photos tab on their PC, kept for a time
-they pick. `src/photoInbox.js` (pure + tested: sizes, keep times, expiry, parts, names), `photoPrep.js` (shrinking, thumbnails and base64, in the browser),
-`photoInbox-firebase.js`, `PhotoSend.jsx` (the phone: Take a photo / Choose photos (many), Small / Medium / Large / Original like Outlook with the real
-total, Keep for, Send) and `PhotoInbox.jsx` (the PC: live thumbnails, a viewer with Copy image / Download / Remove, Download all as a zip with `zip.js`,
+And the **Transfer tab** (1 Dec 2026, it began as Photos; `?tab=transfer`, and `?tab=photos` still opens it): photos, pasted screenshots and text sent from any of a
+person's devices to their other devices, in both directions (a photo taken on the phone to use on the PC, a screenshot or a link pasted on the PC to open
+on the phone), kept for a time they pick. `src/transfer.js` (pure + tested: sizes, keep times, expiry, parts, names, notes, `linkParts`), `photoPrep.js`
+(shrinking, thumbnails and base64, in the browser), `transfer-firebase.js`, `TransferSend.jsx` (Take a photo (touch screens only) / Choose pictures (many),
+drop files, **Ctrl+V** anywhere on the tab for a copied screenshot or text, a text box; Small / Medium / Large / Original like Outlook with the real total;
+Keep for) and `TransferInbox.jsx` (live cards, newest first, on both devices: a picture opens large with Copy image / Share or save / Download / Remove, a
+note shows its first lines with Copy text and opens whole with its web links tappable, Download all as a zip with the notes as .txt files via `zip.js`,
 Remove all). **Same shape as the MAC reader's inbox** (own user id, Bench teams only; `PhoneLink.jsx` is the QR dialog they share) **but stored like Asks'
-photos and files, with no Firebase Storage**: `photoInbox/{uid}/shots/{id}` (name, type, w, h, bytes, parts, a thumbnail of at most 30,000 characters, size,
-by, createdAt, `expiresAt`) and `shotParts/{0..15}` (base64, at most 700,000 characters each, `{ data, expiresAt }`), the parts written first and the photo
-last, so one in the list is whole. A photo is at most 8 MB and 20 go in one send; it needs a connection (too big to leave queued on a phone).
-**Expiry:** every photo and part has `expiresAt` (1 to 30 days; the rules allow 31). The PC hides what has expired at once and deletes it when the tab
-opens (`purgeExpired`); a **Firestore TTL policy on `expiresAt` for the collection groups `shots` and `shotParts`** (set once in the **Google Cloud** console, Firestore → Time-to-live, not the Firebase console: `rules/README.md`)
-removes what nobody opened again, within about a day. Small, Medium and Large re-encode to JPEG (the camera's location is left behind); Original keeps the
-file's own bytes (a JPEG, PNG or WebP within 8 MB) or becomes a full-size JPEG (a HEIC, or too big). Only JPEG, PNG and WebP are ever stored or shown, never
-SVG or HTML. Rules `photoInbox` in `rules/firestore.rules`, tests `rules/tests/photoinbox-rules.test.mjs`. Logs "Sent N photos to the PC" and "Removed N photos
-from the PC" (counts only). The tab bar scrolls sideways on a phone (five tabs).
+photos and files, with no Firebase Storage**: `photoInbox/{uid}/shots/{id}` is a picture (`kind: 'image'`, or no `kind` for what was sent before notes: name,
+type, w, h, bytes, parts, a thumbnail of at most 30,000 characters, size, by, createdAt, `expiresAt`, `from` 'phone' or 'pc') with its base64 `shotParts/{0..15}`
+(at most 700,000 characters each, `{ data, expiresAt }`), written first and the picture last so one in the list is whole; **or a note** (`kind: 'text'`: `text`
+up to 50,000 characters, by, createdAt, `expiresAt`, from) in one document with no parts. **The data paths keep their Photos names on purpose**, so the Firestore
+TTL policies and the published rules still cover them. A picture is at most 8 MB and 20 go in one send; it needs a connection (too big to leave queued).
+**Expiry:** every item has `expiresAt` (1 to 30 days; the rules allow 31). The page hides what has expired at once and deletes it when the tab opens
+(`purgeExpired`); a **Firestore TTL policy on `expiresAt` for the collection groups `shots` and `shotParts`** (set once in the **Google Cloud** console,
+Firestore → Time-to-live, not the Firebase console: `rules/README.md`) removes what nobody opened again, within about a day. Small, Medium and Large re-encode to
+JPEG (the camera's location is left behind; a pasted PNG screenshot comes out as a `.jpg` named as such: `nameForType`); Original keeps the file's own bytes (a
+JPEG, PNG or WebP within 8 MB) or becomes a full-size JPEG (a HEIC, or too big). Only JPEG, PNG and WebP are ever stored or shown, never SVG or HTML; a note is
+shown as text, and only `http(s)` addresses become links (new tab, no opener). **Rules** `photoInbox` in `rules/firestore.rules` (`isShot`, `isNote`), tests
+`rules/tests/photoinbox-rules.test.mjs`. **A picture is sent in the new shape first and, if the published rules refuse it (the first Photos rules didn't know
+`kind` or `from`), in the old shape**, so photos keep working until the new rules are published; notes need the new rules. Logs "Sent N pictures and N notes to
+the other devices" and "Removed … from the transfer list" (counts only, never a note's words). The tab bar scrolls sideways on a phone (five tabs).
 
 ## Where data lives
 
