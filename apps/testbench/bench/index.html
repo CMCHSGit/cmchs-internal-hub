@@ -3070,10 +3070,14 @@ const Runner = {
     const run = this.run; if (!run) return;
     const keys = [...new Set([...(run.template.dut || []), ...Object.keys(run.dut)])];
     const devs = otherDevices(run);
-    const exLabels = deviceLabels(devs);   // a device added here is another device, never a probe (its step would not be in the test)
-    const devBox = (d, j) => ['serial', 'model', 'asset'].map(f => `<div class="field"><label for="ex${j}${f}">${f === 'serial' ? `${exLabels[j] || `Device ${j + 2 - devs.filter(isProbe).length}`} serial number` : f === 'model' ? 'Model' : 'Asset #'}</label><input class="input" id="ex${j}${f}" data-dj="${j}" data-df="${f}"${isProbe(d) ? ' data-dk="probe"' : ''} value="${esc(d[f])}"${f === 'model' ? ' list="modelOptions" autocomplete="off"' : ''}></div>`).join('');
+    const exLabels = deviceLabels(devs), probeSteps = usesProbes(run.template), finishedRun = !$('#runSummary').hidden;
+    // A test with per-probe steps: each device can be marked a probe here (one started before the bench knew about probes, or entered as
+    // another device), and its probe steps are added on saving. Not on a finished test: its steps stay as they were done.
+    const canMark = probeSteps && !finishedRun;
+    const devBox = (d, j) => ['serial', 'model', 'asset'].map(f => `<div class="field"><label for="ex${j}${f}">${f === 'serial' ? `${exLabels[j] || `Device ${j + 2 - devs.filter(isProbe).length}`} serial number` : f === 'model' ? 'Model' : 'Asset #'}</label><input class="input" id="ex${j}${f}" data-dj="${j}" data-df="${f}"${isProbe(d) && !canMark ? ' data-dk="probe"' : ''} value="${esc(d[f])}"${f === 'model' ? ' list="modelOptions" autocomplete="off"' : ''}></div>`).join('')
+      + (canMark ? `<label class="check" style="align-self:end;margin-bottom:10px"><input type="checkbox" data-dprobe="${j}"${isProbe(d) ? ' checked' : ''}> Probe</label>` : '');
     const res = await dialog({ title: 'Device details', body: `<div class="grid2" style="margin-top:4px">${keys.map((k, i) => `<div class="field"><label for="ed${i}">${esc(k)}</label><input class="input" id="ed${i}" data-k="${esc(k)}" value="${esc(run.dut[k] || '')}"${/^model$/i.test(k.trim()) ? ' list="modelOptions" autocomplete="off"' : ''}></div>`).join('')}</div>
-        <div class="xd-head" style="margin-top:14px"${devs.length ? '' : ' hidden'}>${devs.some(isProbe) ? 'Probes and other devices' : 'Other devices'} in this test</div><div class="grid3 exDevs" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:6px">${devs.map(devBox).join('')}</div>
+        <div class="xd-head" style="margin-top:14px"${devs.length ? '' : ' hidden'}>${devs.some(isProbe) ? 'Probes and other devices' : 'Other devices'} in this test</div>${canMark ? '<p class="hint" style="margin:4px 0 0">Tick <b>Probe</b> for each ultrasound probe: its probe steps are added to the test, once for each probe.</p>' : ''}<div class="grid3 exDevs" style="display:grid;grid-template-columns:${canMark ? 'repeat(3,1fr) auto' : 'repeat(3,1fr)'};gap:10px;margin-top:6px">${devs.map(devBox).join('')}</div>
         <p class="hint exClear" style="margin:6px 0 0"${devs.length ? '' : ' hidden'}>Clear a device’s boxes to take it off this test.</p>
         <button type="button" class="btn secondary sm exAdd" style="margin-top:8px">${icon('plus')} Another device in this test</button>
         <p class="hint" style="margin-top:10px">Changes apply to this test’s summary, report and results file.</p>`,
@@ -3087,12 +3091,19 @@ const Runner = {
       collect: (el) => {
         const devices = $$('input[data-df="serial"]', el).map(() => ({}));
         $$('input[data-dj]', el).forEach(i => { devices[+i.dataset.dj][i.dataset.df] = i.value.trim(); if (i.dataset.dk) devices[+i.dataset.dj].kind = i.dataset.dk; });
+        $$('input[data-dprobe]', el).forEach(i => { if (i.checked && devices[+i.dataset.dprobe]) devices[+i.dataset.dprobe].kind = 'probe'; });
         return { dut: Object.fromEntries($$('input[data-k]', el).map(i => [i.dataset.k, i.value.trim()])), devices };
       }, focus: 'input', enterNext: true });
     if (!res || !res.value) return;
     const before = this.dutText(), nameBefore = ReportPdf.fileName(run); run.dut = res.data.dut;
     const kept = otherDevices({ devices: res.data.devices }); if (kept.length || run.devices) run.devices = kept;
+    const curStep = this.step && this.step.id, stepsChanged = canMark && syncProbeSteps(run);   // probes marked: their steps added (or a probe's model or serial corrected: renamed)
     retitleProbeSteps(run);   // a probe's model or serial corrected: its probe test step is named for it again
+    if (stepsChanged) {
+      const i = this.steps.findIndex(s => s.id === curStep || s.id === `${curStep}~p1`);
+      log('in', 'RUN', `Probes marked under Device details: ${probesOf(run).length} probe${probesOf(run).length === 1 ? '' : 's'}, the probe steps now ${this.steps.filter(s => s.probe).length}`);
+      this.go(i >= 0 ? i : Math.min(run.idx || 0, this.steps.length - 1));
+    }
     $('#runDut').textContent = this.dutText();
     if ($('#runSummary').hidden) this.autosave();
     else {
@@ -3880,6 +3891,7 @@ const Runner = {
     if (!src) { dialog({ title: 'Template not found', body: `<p>“${esc(run.template.name)}” isn’t in the templates on this PC any more, so there’s nothing to reload.</p>` }); return; }
     const latest = clone(src);
     let steps = latest.steps; if (run.model) steps = steps.filter(st => stepForModel(st, run.model));
+    if (probesOf(run).length && usesProbes(latest)) steps = expandProbeSteps(steps, probesOf(run));   // the per-probe steps once for each probe, as at the start
     const norm = (x) => String(x ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
     const old = run.template.steps, used = new Set(), out = {};
     const find = (ns) => old.find(o => !used.has(o.id) && o.id === ns.id && o.type === ns.type)
@@ -5527,6 +5539,33 @@ function expandProbeSteps(steps, probes) {
 function retitleProbeSteps(run) {
   const ps = probesOf(run);
   for (const s of (run && run.template && run.template.steps) || []) if (s.probe) s.title = probeTitle(s.baseTitle || s.title, ps[s.probe - 1], s.probe);
+}
+/** The per-probe steps made to match the test's probes again (probes marked under Device details mid-test, e.g. on a test started before
+    the bench knew about probes): each per-probe step once for each probe, every result already recorded kept (a step not yet split keeps
+    its results as probe 1's). A probe taken off loses its steps unless something was recorded on them. Returns whether the steps changed. */
+function syncProbeSteps(run) {
+  const t = run && run.template; if (!t || !Array.isArray(t.steps)) return false;
+  const probes = probesOf(run), per = (s) => !!(s && s.params && s.params.perProbe), base = (s) => String(s.id).replace(/~p\d+$/, '');
+  if (!probes.length) return false;
+  const res = run.results || (run.results = {}), list = t.steps, out = [], before = list.map(s => s.id).join('|');
+  const recorded = (id) => !!res[id] && (res[id].status !== 'pending' || (res[id].rows || []).some(Boolean));
+  for (let i = 0; i < list.length;) {
+    if (!per(list[i])) { out.push(list[i++]); continue; }
+    let j = i; while (j < list.length && per(list[j])) j++;
+    const group = list.slice(i, j); i = j;
+    const bases = [];
+    for (const s of group) if (!bases.some(b => b.id === base(s))) { const b = JSON.parse(JSON.stringify(s)); b.id = base(s); b.title = s.baseTitle || s.title; delete b.probe; delete b.baseTitle; bases.push(b); }
+    const want = expandProbeSteps(bases, probes);
+    for (const s of want) {
+      const had = group.find(g => g.id === s.id) || (s.probe === 1 ? group.find(g => g.id === base(s)) : null);
+      if (had && had.id !== s.id && res[had.id]) { res[s.id] = res[had.id]; delete res[had.id]; }
+      if (!res[s.id]) res[s.id] = { status: 'pending', rows: [] };
+      out.push(s);
+    }
+    for (const g of group) if (!want.some(s => s.id === g.id)) { if (recorded(g.id)) out.push(g); else delete res[g.id]; }
+  }
+  t.steps = out;
+  return out.map(s => s.id).join('|') !== before;
 }
 /** Every serial number of a test, the main device's first, joined as the hub keeps them. */
 function allSerials(run) {
