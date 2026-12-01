@@ -1,6 +1,6 @@
-/* The browser's part of the Photos tab (the sums are in photoInbox.js): open a photo from the camera or the library, shrink it to the size the
+/* The browser's part of the Transfer tab's pictures (the sums are in transfer.js): open a photo from the camera or the library, shrink it to the size the
    person picked, make its thumbnail, and turn it to and from the base64 the database holds. Nothing here leaves the device. */
-import { MAX_BYTES, MAX_THUMB_CHARS, THUMB_PX, TYPES, fitSize, sizeOf } from './photoInbox.js'
+import { MAX_BYTES, MAX_THUMB_CHARS, THUMB_PX, TYPES, fitSize, nameForType, sizeOf } from './transfer.js'
 
 /** The photo opened as something a canvas can draw: an ImageBitmap (the camera's turn is kept), else an <img>. */
 async function decode(file) {
@@ -54,14 +54,14 @@ export async function preparePhoto(file, sizeId) {
     const { w: sw, h: sh } = sizeOfImage(img)
     const { thumb } = await thumbOf(file)
     if (size.id === 'original' && TYPES.includes(file.type) && file.size > 0 && file.size <= MAX_BYTES) {
-      return { blob: file, type: file.type, w: sw, h: sh, bytes: file.size, thumb, name: file.name || '' }
+      return { blob: file, type: file.type, w: sw, h: sh, bytes: file.size, thumb, name: nameForType(file.name, file.type) }
     }
     let { w, h } = fitSize(sw, sh, size.px)
     for (let tries = 0; tries < 8; tries++) {
       const canvas = draw(img, w, h)
       for (const q of size.px ? [0.82] : [0.92, 0.82, 0.7, 0.6]) {
         const blob = await toBlob(canvas, 'image/jpeg', q)
-        if (blob && blob.size <= MAX_BYTES) return { blob, type: 'image/jpeg', w, h, bytes: blob.size, thumb, name: file.name || '' }
+        if (blob && blob.size <= MAX_BYTES) return { blob, type: 'image/jpeg', w, h, bytes: blob.size, thumb, name: nameForType(file.name, 'image/jpeg') }
       }
       w = Math.max(1, Math.round(w * 0.8)); h = Math.max(1, Math.round(h * 0.8)) // still too big: a little smaller
     }

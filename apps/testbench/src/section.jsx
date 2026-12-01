@@ -25,9 +25,9 @@ import Customers from './newequip/Customers.jsx'
 import MacReader from './MacReader.jsx'
 import MacInbox from './MacInbox.jsx'
 import { sendToPc } from './macInbox-firebase.js'
-import PhotoSend from './PhotoSend.jsx'
-import PhotoInbox from './PhotoInbox.jsx'
-import { sendPhoto } from './photoInbox-firebase.js'
+import TransferSend from './TransferSend.jsx'
+import TransferInbox from './TransferInbox.jsx'
+import { sendPhoto, sendText } from './transfer-firebase.js'
 import { saveOrder, watchOrders } from './orders-firebase.js'
 import { jobClosesOrder, jobNumber, summaryLine } from './orders.js'
 import { splitSerials } from './bench-tests.js'
@@ -88,18 +88,23 @@ function TestBench() {
   // Saved reports is not a tab or a pane any more: the bench's Previous tests table (with the customer and a tick on each test) is the list, and a bar under the
   // bench (this file's Reports in its barOnly form) downloads, prints or attaches the ticked tests. An old ?tab=reports link, Asset Sync's Reports to add and an
   // order's review open that table limited to their devices, all ticked.
-  const [tab, setTab] = useState(() => { const t = new URLSearchParams(location.search).get('tab'); return t === 'customers' || t === 'mac' || t === 'photos' ? t : 'bench' }) // 'bench' | 'orders' | 'customers' | 'mac' | 'photos'
+  const [tab, setTab] = useState(() => { const t = new URLSearchParams(location.search).get('tab'); return t === 'customers' || t === 'mac' ? t : t === 'transfer' || t === 'photos' ? 'transfer' : 'bench' }) // 'bench' | 'orders' | 'customers' | 'mac' | 'transfer' (?tab=photos, its old name, opens it too)
   // The MAC reader sends each read to this person's own inbox, shown at the top of the same tab on their PC (MacInbox.jsx, macInbox.js).
   const sendReading = useCallback(async (values) => {
     const got = await sendToPc(values)
     logActivity(null, 'Sent a MAC reading to the PC', { app: 'testbench' })
     return got
   }, [])
-  // Photos taken or chosen on the phone go to this person's own Photos tab on their PC (PhotoSend.jsx, PhotoInbox.jsx, photoInbox.js); the log gets counts only.
+  // Photos, screenshots and text sent from any of this person's devices go to their own Transfer tab on the others (TransferSend.jsx, TransferInbox.jsx,
+  // transfer.js); the log gets counts only.
   const sendOnePhoto = useCallback((prepared, keepDays) => sendPhoto(prepared, { keepDays }), [])
-  const photosSent = useCallback((n) => logActivity(null, `Sent ${n} photo${n === 1 ? '' : 's'} to the PC`, { app: 'testbench' }), [])
-  const photosChanged = useCallback((what) => logActivity(null, what, { app: 'testbench' }), [])
-  // On a phone the tab bar scrolls sideways (testbench.css): keep the open tab in view, whichever link opened it (?tab=photos from a QR code).
+  const sendOneNote = useCallback((text, keepDays) => sendText(text, { keepDays }), [])
+  const transferSent = useCallback(({ photos, notes }) => {
+    const parts = [photos && `${photos} picture${photos === 1 ? '' : 's'}`, notes && `${notes} note${notes === 1 ? '' : 's'}`].filter(Boolean)
+    if (parts.length) logActivity(null, `Sent ${parts.join(' and ')} to the other devices`, { app: 'testbench' })
+  }, [])
+  const transferChanged = useCallback((what) => logActivity(null, what, { app: 'testbench' }), [])
+  // On a phone the tab bar scrolls sideways (testbench.css): keep the open tab in view, whichever link opened it (?tab=transfer from a QR code).
   useEffect(() => { document.querySelector('.tb-tabs button.is-on')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' }) }, [tab])
   const [benchState, setBenchState] = useState({ testing: false, view: 'run' }) // from the bench: a test is being run, or Templates / Devices / Log is open: the bar gives way then
   const [ticked, setTicked] = useState(() => new Set()) // the tests ticked in the bench's table, by start time
@@ -513,7 +518,7 @@ function TestBench() {
         </button>
         <button type="button" role="tab" aria-selected={tab === 'customers'} className={tab === 'customers' ? 'is-on' : ''} onClick={() => setTab('customers')}>Customers</button>
         <button type="button" role="tab" aria-selected={tab === 'mac'} className={tab === 'mac' ? 'is-on' : ''} onClick={() => setTab('mac')}>MAC reader</button>
-        <button type="button" role="tab" aria-selected={tab === 'photos'} className={tab === 'photos' ? 'is-on' : ''} onClick={() => setTab('photos')}>Photos</button>
+        <button type="button" role="tab" aria-selected={tab === 'transfer'} className={tab === 'transfer' ? 'is-on' : ''} onClick={() => setTab('transfer')}>Transfer</button>
         {/* What needs attention for the tests under the bench (it was on the Saved reports tab). */}
         <span className="tb-tabstat">
           {unsent > 0 && <Badge tone="purple">{unsent} not sent</Badge>}
@@ -564,10 +569,10 @@ function TestBench() {
           <MacReader onSend={user ? sendReading : null} />
         </div>
       )}
-      {tab === 'photos' && (
+      {tab === 'transfer' && (
         <div className="tb-reports">
-          <PhotoInbox user={user} onChanged={photosChanged} />
-          <PhotoSend onSend={user ? sendOnePhoto : null} onDone={photosSent} />
+          <TransferInbox user={user} onChanged={transferChanged} />
+          <TransferSend onSendPhoto={user ? sendOnePhoto : null} onSendText={user ? sendOneNote : null} onDone={transferSent} />
         </div>
       )}
       {tab === 'customers' && (
