@@ -1,0 +1,134 @@
+/* Alarms ("alarm" + "almdesp") and arrhythmia events ("arr" + "arrdesp").
+
+   Both are slot files: header count of index rows at 0x08, slot size at 0x0C,
+   first slot at 0x18 (older versions also keep the patient's admit time at 0x20).
+   A slot is: a sequence number (4 bytes), the record (its descriptor gives the
+   fields), a snapshot of every reading at that moment, and about 16 seconds of
+   waveforms around it. The file is a ring that is reused, so a slot can still
+   hold an event from an earlier patient: those are older than the admit time
+   and are left out.
+
+   Snapshot: -3, three lengths (the third is the block size after its 16-byte
+   header), then rows of [-1, module slot] or [parameter index, 32-bit value,
+   status byte], ended by -2.
+   Waveforms: -2, length, then one channel after another: module slot, wave
+   index, a 12-byte label ("II", "Pleth", "Resp"), samples a second, settings
+   whose size depends on the software version, the sample bytes (16-bit), then
+   16-bit samples padded with 0x5555 (0xCDCD in newer software). */
+import { i16, i32, u16, u32, looksLikeTime, text } from './bin.js'
+import { readRecord } from './desp.js'
+import { paramFor, digitsFor } from './labels.js'
+
+const PAD = new Set([0x5555, 0xcdcd]) // unused sample space: 0x5555 in older software, 0xCDCD in newer
+const LEVELS = { 3: 'MED' } // the only priority Mindray's viewer has shown us yet; others print as their number
+
+export const levelName = (n) => LEVELS[n] || (n == null ? '' : `Level ${n}`)
+
+function slots(b, desp) {
+  const size = i32(b, 0x0c), start = i32(b, 0x18)
+  const admit = u32(b, 0x20)
+  if (!(size > desp.length && start >= 512)) return { list: [], admit: null }
+  const list = []
+  for (let s = start; s + 4 + desp.length <= b.length && list.length < 5000; s += size) list.push(s)
+  return { list, size, admit: looksLikeTime(admit) ? admit : null }
+}
+
+/**
+ * Every event in an alarm or arrhythmia file, oldest first:
+ * `{ kind, seq, t (ms), text, code, level, limit, direction, nibp: [S, M, D], nibpFlags, slot (byte offset) }`.
+ */
+export function parseEvents(b, desp, kind) {
+  if (!b || b.length < 0x200) return []
+  const { list, admit } = slots(b, desp)
+  const out = [], seen = new Set()
+  for (const s of list) {
+    const seq = i32(b, s)
+    if (seq <= 0) continue
+    const r = readRecord(b, s + 4, desp)
+    const t = r.unsigned(1)
+    if (!looksLikeTime(t) || (admit && t < admit - 60)) continue
+    const key = seq + ':' + t
+    if (seen.has(key)) continue
+    seen.add(key)
+    const nibp = [19, 20, 21].map(id => { const v = r.num(id); return v == null || v === -100 || v === -1000 ? null : v })
+    out.push({
+      kind, seq, t: t * 1000,
+      text: kind === 'alarm' ? r.text(16) : '',
+      code: kind === 'arr' ? r.num(60) : r.num(15),
+      level: r.num(2),
+      limit: kind === 'alarm' ? r.num(94) : null,
+      direction: kind === 'alarm' ? ({ 1: 'high', 2: 'low' })[r.num(96)] || '' : '',
+      nibp, nibpFlags: [22, 23, 24].map(id => r.num(id) || 0),
+      slot: s, recordEnd: s + 4 + desp.length,
+    })
+  }
+  return out.sort((a, b2) => a.t - b2.t || a.seq - b2.seq)
+}
+
+/** The readings at the moment of an event: `[{ key, label, value, unit, flag }]`, named ones only, in module order. */
+export function eventSnapshot(b, ev, mods) {
+  let o = ev.recordEnd
+  if (o + 16 > b.length || i32(b, o) !== -3) return { values: [], end: null }
+  const blockSize = i32(b, o + 12)
+  const end = o + 16 + blockSize
+  o += 16
+  const values = []
+  let mod = null
+  const posOf = (m, i) => m.params.findIndex(p => p.i === i)
+  while (o + 8 <= end && o + 8 <= b.length) {
+    const v = i32(b, o)
+    if (v === -2) break
+    if (v === -1) { const slot = i32(b, o + 4); mod = mods.find(m => m.slot === slot && m.inst === 0) || null; o += 8; continue }
+    const value = i32(b, o + 4), flag = b[o + 8]
+    o += 9
+    if (!mod) continue
+    const pos = posOf(mod, v)
+    if (pos < 0) continue
+    const param = mod.params[pos]
+    const known = paramFor(mod.type, param.id, pos)
+    if (!known || known.nibp) continue
+    if (value === param.init || value === -100 || value === -1000 || value === -32768) continue
+    values.push({ key: known.key, label: known.label, unit: known.unit, value: value / param.scale, digits: digitsFor(param.scale), flag })
+  }
+  return { values, end: end <= b.length ? end : null }
+}
+
+/** The waveform clip saved with an event: `[{ label, rate, samples: Int16Array, start (s, from the event) }]`. */
+export function eventWaves(b, ev, snapEnd) {
+  const o = snapEnd
+  if (o == null || o + 8 > b.length || i32(b, o) !== -2) return []
+  const len = i32(b, o + 4)
+  const end = Math.min(b.length, o + 8 + len)
+  const out = []
+  // channel size: the most channels (up to 8) the block divides into evenly, each starting with a small slot
+  // number, a small wave index and a label that begins with a letter
+  const plausible = (h) => h + 21 <= b.length && i32(b, h) >= 0 && i32(b, h) < 256 && i32(b, h + 4) >= 0 && i32(b, h + 4) < 64 && /[A-Za-z]/.test(String.fromCharCode(b[h + 8]))
+  let size = 0
+  for (let n = 8; n >= 1 && !size; n--) {
+    if ((len - 4) % n) continue
+    const c = (len - 4) / n
+    if (c < 64) continue
+    let ok = true
+    for (let k = 0; k < n && ok; k++) ok = plausible(o + 8 + k * c)
+    if (ok) size = c
+  }
+  if (!size) return []
+  for (let h = o + 8; h + size <= end && h + 24 <= b.length; h += size) {
+    const label = text(b, h + 8, 12)
+    const rate = u16(b, h + 22)
+    // the sample bytes sit in the 16-bit field just before the samples; find where that holds
+    let first = -1
+    for (let hdr = 16; hdr <= 96; hdr += 2) {
+      const at = h + 8 + hdr
+      if (at > b.length) break
+      if (u16(b, at - 2) === size - 8 - hdr) { first = at; break }
+    }
+    if (first < 0 || !(rate > 0 && rate <= 2048)) continue
+    let n = Math.floor((h + size - first) / 2)
+    while (n > 0 && PAD.has(u16(b, first + (n - 1) * 2))) n--
+    const samples = new Int16Array(n)
+    for (let k = 0; k < n; k++) samples[k] = i16(b, first + k * 2)
+    out.push({ label: label || 'Wave', rate, samples, start: -(n / rate) / 2 })
+  }
+  return out
+}
