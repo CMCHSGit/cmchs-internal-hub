@@ -513,3 +513,9 @@ logo (from the Cass branding guideline in SharePoint Sales & Marketing, 600 px J
 ## Vet reports: Cass Medical in the footer too (03/12/2026)
 The footer of a vet template's PDF now reads "Cass Medical · printed …" (and the PDF's author, when no engineer is entered, is Cass Medical),
 matching its logo. Other templates, and the Ansur PVT Report Builder (which has no template group), keep "Connected Healthcare Systems".
+
+## Ultrasound: its own group, and the report logo chosen for each test (03/12/2026)
+The 19 templates in "Vet ultrasound" are now in "Ultrasound" (SharePoint and here): an ultrasound can be a vet or a human one. A template in a
+group with "ultrasound" in its name asks on the start screen whose logo and name the report carries (**Report logo**: Connected Healthcare Systems
+or Cass Medical (vet)); Start waits for the choice, the test keeps it (`run.brand`, kept by a rerun), and **Edit details** can change it (a saved
+report is saved again). A test with no choice (an older one) gets CHS; the vet groups always get Cass Medical. (`asksBrand`, `brandOf`, `reportBrand(run)`.)

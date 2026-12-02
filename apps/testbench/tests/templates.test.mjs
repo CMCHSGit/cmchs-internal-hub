@@ -2,6 +2,7 @@
 // SharePoint Templates folder): known step types, stable unique step ids, one ESA612 block, applied parts where the leakage steps need them,
 // model-only steps naming real models, and the AS/NZS 3551:2012+A2 limits the other CHS templates use.
 import { test } from 'node:test'
+import vm from 'node:vm'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 
@@ -123,13 +124,26 @@ test('the Masimo Root with Radical-7 set: the Root’s electrical safety and lim
   assert.ok(!JSON.stringify(set.steps).includes('the device’s mains lead'), 'every set-up names the Root')
 })
 
-test('vet templates are in product groups, and their reports carry the Cass Medical logo', () => {
+test('vet templates are in product groups (ultrasound in its own, for vet and human), and vet reports carry the Cass Medical logo', () => {
   const groups = {}
-  for (const f of files) { const t = JSON.parse(readFileSync(new URL(f, dir), 'utf8')).template; if (/\bvet/i.test(t.category || '')) (groups[t.category] ||= []).push(t.name) }
-  assert.deepEqual(Object.keys(groups).sort(), ['Other vet', 'Vet anaesthesia', 'Vet infusion pumps', 'Vet patient monitors', 'Vet ultrasound'], 'none left in the old single "Vet" group')
-  assert.ok(groups['Vet ultrasound'].length >= 19 && groups['Vet patient monitors'].includes('Mindray uMEC12 Vet Patient Monitor'))
+  for (const f of files) { const t = JSON.parse(readFileSync(new URL(f, dir), 'utf8')).template; if (/\bvet|ultrasound/i.test(t.category || '')) (groups[t.category] ||= []).push(t.name) }
+  assert.deepEqual(Object.keys(groups).sort(), ['Other vet', 'Ultrasound', 'Vet anaesthesia', 'Vet infusion pumps', 'Vet patient monitors'], 'none left in the old single "Vet" group; ultrasound is not only vet')
+  assert.ok(groups.Ultrasound.length >= 19 && groups['Vet patient monitors'].includes('Mindray uMEC12 Vet Patient Monitor'))
   assert.ok(html.includes("const isVetTemplate = (t) => /\\bvet/i.test(String((t && t.category) || ''));"), 'a vet group is told by its name')
   assert.ok(html.includes("const CASS_LOGO = 'data:image/jpeg;base64,/9j/"), 'the Cass logo is in the page')
   assert.ok(html.includes('brand.jpg ? await pdf.embedJpg(logoBytes) : await pdf.embedPng(logoBytes)'), 'the PDF uses it for a vet template')
-  assert.ok(html.includes('alt="${reportBrand(run.template).name}"'), 'so does the printed page')
+  assert.ok(html.includes('alt="${reportBrand(run).name}"'), 'so does the printed page')
+})
+
+test('an ultrasound test asks whose logo its report carries, and keeps the answer', () => {
+  const a = html.indexOf('const isVetTemplate'), b = html.indexOf('/* How each engineer has arranged')
+  const L = vm.runInNewContext(html.slice(a, b) + '; ({ asksBrand, brandOf })', { $: () => ({ src: 'data:image/png;base64,' }) })
+  assert.equal(L.asksBrand({ category: 'Ultrasound' }), true); assert.equal(L.asksBrand({ category: 'Vet patient monitors' }), false)
+  assert.equal(L.brandOf({ template: { category: 'Ultrasound' } }), 'chs', 'not chosen (an older test): CHS')
+  assert.equal(L.brandOf({ template: { category: 'Ultrasound' }, brand: 'cass' }), 'cass')
+  assert.equal(L.brandOf({ template: { category: 'Other vet' } }), 'cass', 'a vet group: Cass without asking')
+  assert.equal(L.brandOf({ template: { category: 'Monitoring' } }), 'chs')
+  assert.ok(html.includes("if (asksBrand(t) && !BRANDS[Extras.brand]) { toast('Choose the report logo first"), 'Start waits for the choice')
+  assert.ok(html.includes('if (asksBrand(tpl) && BRANDS[Extras.brand]) this.run.brand = Extras.brand;') && html.includes('if (prev.brand) r.brand = prev.brand; else delete r.brand;'), 'the test keeps it, and so does a rerun')
+  assert.ok(html.includes('name="exBrand"') && html.includes('if (BRANDS[res.data.brand]) run.brand = res.data.brand;'), 'Device details can change it')
 })
