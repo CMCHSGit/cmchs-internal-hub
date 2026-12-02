@@ -46,6 +46,7 @@ from pytile import async_login
 from pytile.errors import TileError
 
 import hub_firestore
+import tile_arrivals
 
 FIREBASE_URL = os.environ.get(
     "FIREBASE_URL",
@@ -162,8 +163,33 @@ async def main():
         tiles = await api.async_get_tiles()
         print(f"Tile account returned {len(tiles)} tile(s) total")
 
+        # Where is the tracker reading from now? (the cutover switch in the hub's Firestore)
+        info = hub_firestore.credentials_info()
+        hub_token = source = None
+        if info:
+            try:
+                hub_token = hub_firestore.access_token(info)
+                source = await hub_firestore.read_source(session, info["project_id"], hub_token)
+            except Exception as err:  # auto then stays on the old database
+                print(f"  WARNING: could not read the cutover switch: {type(err).__name__}")
+        else:
+            print("  NOTE: FIREBASE_PROJECT_ID / FIREBASE_CLIENT_EMAIL / FIREBASE_PRIVATE_KEY not all set - cannot read the cutover switch.")
+        try:
+            target = hub_firestore.choose_target(TILE_SYNC_TARGET, source)
+        except ValueError as err:
+            print(f"ERROR: {err}")
+            sys.exit(1)
+        print(f"Tracker data source: {source or 'unknown'}; writing to: {target}")
+        if target in ("firestore", "both") and not hub_token:
+            print("ERROR: no access to the hub's Firestore (see the FIREBASE_* secrets), so Firestore can't be written.")
+            sys.exit(1)
+
+        # What each Tile's record said last run (from where the tracker reads), to see what changed.
+        previous = await read_previous(session, target, info, hub_token)
+
         records = {}
         skipped_no_location = 0
+        reused = 0
         # Reverse-geocoded sequentially (never concurrently) to respect
         # Nominatim's 1 request/second usage policy - see the sleep below.
         for tile in tiles.values():
@@ -174,8 +200,13 @@ async def main():
                 skipped_no_location += 1
                 continue
 
-            location = await reverse_geocode(session, tile.latitude, tile.longitude)
-            await asyncio.sleep(1.1)
+            # An address already worked out for where it still is is reused; only a Tile that moved is looked up.
+            location = tile_arrivals.reusable_location(previous.get(tile_no), tile.latitude, tile.longitude)
+            if location:
+                reused += 1
+            else:
+                location = await reverse_geocode(session, tile.latitude, tile.longitude)
+                await asyncio.sleep(1.1)
 
             # pytile's installed release (2024.12.0) doesn't expose a battery
             # property at all, but the raw API response underneath it does -
@@ -219,28 +250,19 @@ async def main():
         print(
             f"Matched {len(records)} numbered tile(s)"
             + (f", {skipped_no_location} with no location yet" if skipped_no_location else "")
+            + (f", {reused} address(es) unchanged" if reused else "")
         )
 
-        # Where is the tracker reading from now? (the cutover switch in the hub's Firestore)
-        info = hub_firestore.credentials_info()
-        hub_token = source = None
-        if info:
-            try:
-                hub_token = hub_firestore.access_token(info)
-                source = await hub_firestore.read_source(session, info["project_id"], hub_token)
-            except Exception as err:  # auto then stays on the old database
-                print(f"  WARNING: could not read the cutover switch: {type(err).__name__}")
-        else:
-            print("  NOTE: FIREBASE_PROJECT_ID / FIREBASE_CLIENT_EMAIL / FIREBASE_PRIVATE_KEY not all set - cannot read the cutover switch.")
-        try:
-            target = hub_firestore.choose_target(TILE_SYNC_TARGET, source)
-        except ValueError as err:
-            print(f"ERROR: {err}")
-            sys.exit(1)
-        print(f"Tracker data source: {source or 'unknown'}; writing to: {target}")
-        if target in ("firestore", "both") and not hub_token:
-            print("ERROR: no access to the hub's Firestore (see the FIREBASE_* secrets), so Firestore can't be written.")
-            sys.exit(1)
+        # Which are newly back at the office: the proxy tells the loan's people (sendTileArrivalNotices).
+        now = datetime.now(timezone.utc)
+        arrivals = tile_arrivals.annotate(
+            records, previous, now, tile_arrivals.office_places(), tile_arrivals.fresh_hours()
+        )
+        print(
+            f"{sum(1 for r in records.values() if r.get('atOffice'))} at the office, "
+            f"{sum(1 for r in records.values() if r.get('atOfficeFresh'))} reporting from there now, {arrivals} newly arrived"
+            + ("" if previous else " (no earlier record to compare with, so none counted)")
+        )
 
         failed = 0
         if target in ("rtdb", "both"):
@@ -257,6 +279,25 @@ async def main():
         print(f"Finished: {datetime.now().strftime('%d/%m/%Y %H:%M:%S')}")
         if failed:
             sys.exit(1)
+
+
+async def read_previous(session, target, info, hub_token):
+    """Last run's records by tile number, from the database the tracker is read from
+    ({} if they can't be read: then nothing counts as an arrival this run)."""
+    try:
+        if target in ("firestore", "both") and hub_token:
+            return await hub_firestore.read_records(session, info["project_id"], hub_token)
+        async with session.get(f"{FIREBASE_URL}/tileLocations.json{firebase_auth_query()}") as resp:
+            if resp.status != 200:
+                print(f"  NOTE: could not read the earlier tile records ({resp.status}).")
+                return {}
+            data = await resp.json()
+    except Exception as err:
+        print(f"  NOTE: could not read the earlier tile records ({type(err).__name__}).")
+        return {}
+    if isinstance(data, list):  # the database hands back a list when the keys are 1, 2, 3...
+        data = {str(i): v for i, v in enumerate(data) if v}
+    return {k: v for k, v in (data or {}).items() if isinstance(v, dict)}
 
 
 async def write_rtdb(session, records):

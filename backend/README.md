@@ -10,7 +10,7 @@ them in (`git log --oneline 0798b65^2` for the proxy).
 | `apps-script/proxy/` | The Apps Script web app every tool calls (`shared/proxy.js`): the demo tracker's database pass (`rtdbToken`), Simpro (`simproSync`, the tracker's job create/update/close), pushes (`notifyHubRequest`, `notifyAsk`, `testPush`), and the demo tracker's reminder timers | Google, as a web app |
 | `apps-script/backup/` | Nightly 3am backup to Google Drive: the demo tracker (a spreadsheet, and its whole database as JSON to restore from), the project tracker, Asks, and the hub's activity log (a spreadsheet a month, and a JSON file a night; kept for good) | Google, on a timer |
 | `apps-script/news-inbox/` | Every 10 minutes: the weekly team update email, saved to a Drive folder by a Power Automate flow, into Manage → News as drafts to check (`newsInbox`) | Google, on a timer |
-| `tile-sync/` | Daily Tile tracker locations into the demo tracker's database | GitHub Actions, `.github/workflows/tile-sync.yml` |
+| `tile-sync/` | Hourly Tile tracker locations into the demo tracker's database, and which devices are newly back at the office | GitHub Actions, `.github/workflows/tile-sync.yml` |
 
 Secrets are never here: the Simpro key and the service-account key are Apps
 Script **Script Properties**; Tile's login and the chs-equipment service account
@@ -165,7 +165,7 @@ file in again:** move it back out of `Imported`.
 
 ## Tile sync
 
-Runs daily at 07:00 NZST once the repository variable `TILE_SYNC_HERE` is
+Runs every hour (at 20 past) once the repository variable `TILE_SYNC_HERE` is
 `true`; a manual run from the Actions tab always works. Needs the secrets
 `TILE_EMAIL`, `TILE_PASSWORD`, `CHS_EQUIPMENT_SERVICE_ACCOUNT` (the
 chs-equipment project's service-account JSON, for the old Realtime Database) and
@@ -181,7 +181,27 @@ A manual run has a `target` choice: `both` fills Firestore ahead of the cutover.
 The Firestore side is `hub_firestore.py` (tests: `python -m unittest test_hub_firestore`
 in this folder, also run by the workflow). The tracker shows the places in the
 Equipment list and an item's record (`readTiles` in `apps/equipment/src/db.js`).
-Logs give counts only.
+Logs give counts only. An address is only looked up again when the Tile has moved, so an
+hourly run is short.
+
+**Back at the office** (`tile_arrivals.py`, tests `test_tile_arrivals` and `test_tile_sync`).
+Each run compares every Tile with its record from the run before and adds `atOffice`
+(its address contains a piece of `TILE_OFFICE_PLACES`, default `Jack Conway`; separate
+several with `;`), `atOfficeFresh` (and it reported in the last `TILE_FRESH_HOURS`, default
+6) and, on the run that first sees it at the office with a new report, `arrivedAt`. A Tile
+last heard of at the office long ago (a flat battery) is never an arrival, and a record from
+before this existed, or a Tile's first sight, only records where it is. Set the two as
+repository variables and pass them to the step if the defaults need changing.
+
+**The notice** is the proxy's `sendTileArrivalNotices` (an Apps Script timer, every 30
+minutes, told between 7am and 7pm NZ time; an arrival not told within 12 hours is
+dropped): for a Tile whose device the tracker has out on a started loan, it pushes the loan's
+account manager and the Service team "Back at the office", once (a record in
+`tileArrivalNotices`), with a link that opens that loan's Return with the device ticked.
+Someone who switched demo reminders off in Settings gets none. Run
+`installTileArrivalTrigger()` once in the Apps Script editor after deploying (as
+`internal@`: check `npx clasp show-authorized-user` first). The Background jobs page lists it
+as "Tile arrival notices".
 
 ## `tracker-migration/`: the demo tracker into Firestore
 

@@ -87,6 +87,21 @@ class Tests(unittest.TestCase):
         self.assertEqual(len(s.posts), 1)
         self.assertEqual(s.gets[1][1]["params"]["pageToken"], "n")
 
+    def test_values_read_back_as_they_were_written(self):
+        rec = {"s": "x", "n": None, "i": 3, "d": 1.5, "b": True, "f": False}
+        self.assertEqual({k: hf.from_value(v) for k, v in hf.to_fields(rec).items()}, rec)
+
+    def test_read_records_by_tile_number_across_pages(self):
+        doc = lambda i, **f: {"name": f"projects/p/databases/(default)/documents/tileLocations/{i}", "fields": hf.to_fields(f)}
+        s = FakeSession(get=[
+            Resp(200, {"documents": [doc("1", location="A", atOffice=True)], "nextPageToken": "n"}),
+            Resp(200, {"documents": [doc("2", location="B", atOffice=False)]}),
+        ])
+        self.assertEqual(run(hf.read_records(s, "p", "t")), {"1": {"location": "A", "atOffice": True}, "2": {"location": "B", "atOffice": False}})
+        self.assertEqual(s.gets[1][1]["params"]["pageToken"], "n")
+        with self.assertRaises(RuntimeError):
+            run(hf.read_records(FakeSession(get=[Resp(403)]), "p", "t"))
+
     def test_failed_commit_is_counted_not_raised(self):
         s = FakeSession(get=[Resp(200, {})], post=[Resp(500)])
         self.assertEqual(run(hf.write_records(s, "p", "t", {"1": {"tileNo": "1"}})), (0, 0, 1))

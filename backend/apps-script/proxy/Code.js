@@ -688,6 +688,107 @@ function loanReturnToken_(loanTo, endDate) {
   return Utilities.base64Encode(encodeURIComponent(loanTo + '|||' + endDate)).replace(/=/g, '');
 }
 
+// ── Tile arrivals — a loaned device's Tile shows it back at the office ─────────
+// Tile sync (backend/tile-sync/tile_arrivals.py, hourly) marks each Tile that has
+// just come back to the office with a new report: tileLocations/{tileNo} gets
+// atOffice and arrivedAt. A Tile that was last heard of at the office long ago
+// (a flat battery) is never marked. This turns an arrival into a push, once, to the
+// loan's account manager and the Service team, for a device the tracker has out on
+// loan, with a link that opens that loan's Return with the device ticked.
+// Run installTileArrivalTrigger() once (from the Apps Script editor) to schedule it.
+const TILE_ARRIVAL_MAX_AGE_MS = 12 * 60 * 60 * 1000; // an arrival not told within this is dropped (it is held overnight)
+const TILE_ARRIVAL_FROM_HOUR = 7, TILE_ARRIVAL_TO_HOUR = 19; // NZ time
+
+function installTileArrivalTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function(t) {
+    if (t.getHandlerFunction() === 'sendTileArrivalNotices') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('sendTileArrivalNotices').timeBased().everyMinutes(30).create();
+  Logger.log('Tile-arrival trigger installed (every 30 minutes, told between 7am and 7pm NZ time).');
+}
+
+function sendTileArrivalNotices() { trackJob_('tile-arrivals', sendTileArrivalNoticesRun_); }
+
+// The recent arrivals in tileLocations (an object by tile number, or the array the
+// old database hands back when the numbers run 1, 2, 3...): [{ no, key }].
+function tileArrivals_(tiles, nowMs) {
+  const out = [];
+  Object.keys(tiles || {}).forEach(function(no) {
+    const t = tiles[no];
+    if (!t || !t.atOffice || !t.arrivedAt) return;
+    const at = Date.parse(t.arrivedAt);
+    if (isNaN(at) || nowMs - at > TILE_ARRIVAL_MAX_AGE_MS || at - nowMs > 5 * 60 * 1000) return;
+    out.push({ no: String(no).trim(), key: String(no).trim() + '_' + t.arrivedAt });
+  });
+  return out;
+}
+
+// The loans those Tiles' devices are out on: [{ loanTo, endDate, batchId, borrowerEmail, items: [{ no, model }] }].
+// Only started loans, never a test loan (as the return reminders).
+function tileArrivalGroups_(arrivals, equipment, todayStr) {
+  const nos = {};
+  arrivals.forEach(function(a) { nos[a.no] = true; });
+  const groups = {}, order = [];
+  equipment.forEach(function(e) {
+    if (!e || !nos[String(e.TileNo === undefined || e.TileNo === null ? '' : e.TileNo).trim()]) return;
+    if (!e.OnLoanTo || e.Returned === 'Yes' || !e.LoanStartDate || e.LoanStartDate > todayStr) return;
+    if (e.BatchID && String(e.BatchID).indexOf('testbatch_') === 0) return;
+    const key = e.OnLoanTo + '|||' + (e.LoanEndDate || '');
+    if (!groups[key]) { groups[key] = { loanTo: e.OnLoanTo, endDate: e.LoanEndDate || '', batchId: e.BatchID || null, borrowerEmail: e.BorrowerEmail || '', items: [] }; order.push(key); }
+    groups[key].items.push({ no: e.CHSAssetNo, model: e.Model || '' });
+  });
+  return order.map(function(k) { return groups[k]; });
+}
+
+function tileArrivalMessage_(g) {
+  const n = g.items.length;
+  const label = function(i) { return i.no + (i.model ? ' ' + i.model : ''); };
+  const shown = g.items.slice(0, 4).map(label).join(', ') + (n > 4 ? ' and ' + (n - 4) + ' more' : '');
+  return {
+    title: 'Back at the office: ' + g.loanTo,
+    body: n === 1 ? 'Its Tile shows ' + shown + ' back at the office. Tap to return it.'
+      : 'Their Tiles show ' + n + ' items back at the office (' + shown + '). Tap to return them.',
+    url: TRACKER_URL + '?return=' + loanReturnToken_(g.loanTo, g.endDate) + '&nos=' + encodeURIComponent(g.items.map(function(i) { return i.no; }).join(','))
+  };
+}
+
+function tileArrivalMarkerPath_(key) { return '/tileArrivalNotices/' + encodeURIComponent(key) + '.json'; }
+
+function sendTileArrivalNoticesRun_() {
+  const hour = Number(Utilities.formatDate(new Date(), 'Pacific/Auckland', 'H'));
+  if (hour < TILE_ARRIVAL_FROM_HOUR || hour >= TILE_ARRIVAL_TO_HOUR) return; // held until morning
+  const arrivals = tileArrivals_(fetchFirebaseJson('/tileLocations.json'), Date.now())
+    .filter(function(a) { return !fetchFirebaseJson(tileArrivalMarkerPath_(a.key)); });
+  if (!arrivals.length) return;
+
+  const equipRaw = fetchFirebaseJson('/data/equipment.json') || [];
+  const equipment = Array.isArray(equipRaw) ? equipRaw : Object.values(equipRaw);
+  const ams = trackerTeam_();
+  const serviceTeam = ams.filter(function(a) { return a && amEffectiveRole_(a) === 'service'; });
+  const groups = tileArrivalGroups_(arrivals, equipment, today());
+
+  let failed = 0, sent = 0;
+  groups.forEach(function(g) {
+    try {
+      const loanDoc = g.batchId ? (fetchFirebaseJson('/loanDocs/' + encodeURIComponent(g.batchId) + '.json') || {}) : {};
+      const am = amFor_(ams, loanDoc.accountManager, g.borrowerEmail);
+      const people = [], seen = {};
+      [am].concat(serviceTeam).forEach(function(p) {
+        const id = p && String(p.email || p.name).toLowerCase();
+        if (id && !seen[id]) { seen[id] = true; people.push(p); }
+      });
+      const m = tileArrivalMessage_(g);
+      people.forEach(function(p) {
+        try { sendPushToPerson_(p, m.title, m.body, m.url); sent++; }
+        catch (err) { failed++; Logger.log('Tile-arrival push failed for ' + p.name + ': ' + err); }
+      });
+    } catch (err) { failed++; Logger.log('Tile-arrival notice failed: ' + err); }
+  });
+  // Told (or nothing was out on it): never again for this arrival. After a failure they stay open, to try next time.
+  if (!failed) arrivals.forEach(function(a) { putFirebaseJson(tileArrivalMarkerPath_(a.key), { sentAt: new Date().toISOString() }); });
+  Logger.log('Tile arrivals: ' + arrivals.length + ' new, ' + groups.length + ' loan(s) with devices out, ' + sent + ' push(es), ' + failed + ' failure(s).');
+}
+
 // ── Push notifications (Firebase Cloud Messaging) ───────────────────────
 // The sole notification channel for the three reminder types above (demo,
 // stuck-loan, return due-soon) since the matching emails were removed
@@ -2613,7 +2714,7 @@ function fsPatch_(path, values, mustExist) {
 }
 
 // Which Firestore place an old database path is (pure: apps/equipment/tests checks it).
-//   { kind: 'equipment' | 'bookings' | 'form' | 'jobId' | 'simproConfig' | 'marker' | 'old', key, mark }
+//   { kind: 'equipment' | 'bookings' | 'form' | 'jobId' | 'simproConfig' | 'tiles' | 'marker' | 'old', key, mark }
 function trackerFsPlace_(path) {
   const parts = String(path).replace(/^\//, '').replace(/\.json$/, '').split('/').map(decodeURIComponent);
   const top = parts[0];
@@ -2622,7 +2723,8 @@ function trackerFsPlace_(path) {
   if (top === 'loanDocs' && parts.length === 2) return { kind: 'form', key: parts[1] };
   if (top === 'loanDocs' && parts.length === 3 && parts[2] === 'simproJobId') return { kind: 'jobId', key: parts[1] };
   if (top === 'simproConfig') return { kind: 'simproConfig' };
-  if (['demoReminders', 'stuckLoanReminders', 'returnDueSoonReminders'].indexOf(top) >= 0 && parts.length === 2) return { kind: 'marker', mark: top, key: parts[1] };
+  if (top === 'tileLocations' && parts.length === 1) return { kind: 'tiles' };
+  if (['demoReminders', 'stuckLoanReminders', 'returnDueSoonReminders', 'tileArrivalNotices'].indexOf(top) >= 0 && parts.length === 2) return { kind: 'marker', mark: top, key: parts[1] };
   return { kind: 'old' };
 }
 // A reminder record's document id: which reminder, and its key (encoded: a key can hold '/').
@@ -2643,6 +2745,7 @@ function trackerFsRead_(path) {
   if (p.kind === 'form') { const l = fsGetDoc_('loans/' + p.key); return { handled: true, value: l && l.form ? l.form : null }; }
   if (p.kind === 'jobId') { const l = fsGetDoc_('loans/' + p.key); return { handled: true, value: l && l.form ? (l.form.simproJobId == null ? null : l.form.simproJobId) : null }; }
   if (p.kind === 'simproConfig') { const s = fsGetDoc_('settings/equipment'); return { handled: true, value: s ? (s.simproConfig || {}) : null }; }
+  if (p.kind === 'tiles') { const out = {}; fsList_('tileLocations').forEach(function(t) { const id = t.__id; delete t.__id; out[id] = t; }); return { handled: true, value: out }; }
   if (p.kind === 'marker') { return { handled: true, value: fsGetDoc_('equipmentReminders/' + trackerMarkerId_(p.mark, p.key)) }; }
   return { handled: false };
 }

@@ -19,7 +19,7 @@ export const JOBS = [
   { id: 'asks-summary',  group: 'github', name: 'Asks morning summary',       does: 'Tells people how many asks are waiting for them.',                when: '08:30 on weekdays',               staleMin: 4 * DAY },
   { id: 'remind',        group: 'github', name: 'Thursday schedule reminder', does: 'Reminds people to fill in next week’s schedule.',                 when: 'Thursday 08:00',                  staleMin: 8 * DAY },
   { id: 'prune-devices', group: 'github', name: 'Device clean-up',            does: 'Removes notification devices that no longer exist.',              when: 'Monday 07:00',                    staleMin: 8 * DAY },
-  { id: 'tile-sync',     group: 'github', name: 'Tile location sync',         does: 'Copies where each Tile tracker is into the demo tracker.',        when: 'Every day 07:00',                 staleMin: 2 * DAY },
+  { id: 'tile-sync',     group: 'github', name: 'Tile location sync',         does: 'Copies where each Tile tracker is into the demo tracker, and marks the ones newly back at the office.',        when: 'Every hour',                       staleMin: 4 * 60 },
 
   { id: 'backup-equipment', group: 'script', name: 'Backup: demo tracker spreadsheet', does: 'Writes a dated spreadsheet of the demo tracker to Drive.',       when: 'Every day 03:00', staleMin: 2 * DAY },
   { id: 'backup-tracker',   group: 'script', name: 'Backup: demo tracker JSON',        does: 'Keeps a full copy of the demo tracker’s data in Drive.',         when: 'Every day 03:00', staleMin: 2 * DAY },
@@ -31,6 +31,7 @@ export const JOBS = [
   { id: 'stuck-loans',      group: 'script', name: 'Stuck loan reminders',             does: 'Chases loans stuck waiting on a test or a booking.',             when: 'Every 4 hours',   staleMin: 12 * 60 },
   { id: 'loan-emails',      group: 'script', name: 'Missed loan emails',               does: 'Emails a new loan’s form to its account manager if the browser never did.', when: 'Every 10 minutes', staleMin: 60 },
   { id: 'news-inbox',       group: 'script', name: 'Team update email',                does: 'Brings the weekly team update email from its Drive folder into Manage → News.', when: 'Every 10 minutes', staleMin: 60 },
+  { id: 'tile-arrivals',   group: 'script', name: 'Tile arrival notices',             does: 'Tells people when a loaned device’s Tile shows it back at the office.', when: 'Every 30 minutes', staleMin: 2 * 60 },
   { id: 'ask-sweep',        group: 'script', name: 'Ask sweep',                        does: 'Sends the push messages for new and changed asks.',              when: 'Every 5 minutes', staleMin: 30 },
 
   { id: 'excel-import',    group: 'pc', name: 'Excel → schedule', does: 'Brings changes made in the Excel schedule into the app.',    when: 'Every 5 minutes', staleMin: 30 },

@@ -2743,7 +2743,7 @@ export function linkTarget(search, sections, upcoming = [], equipment = []) {
     const loans = all.filter((g) => g.kind === 'loan' && g.loanTo === loanTo)
     const g = loans.find((x) => (x.endDate || '') === (endDate || '')) || loans[0]
     if (!g) return { view: 'loans', params: {}, note: `${loanTo}’s loan isn’t out any more: it may already be back.` }
-    return { view: 'loans', params: { open: g.kind + ':' + g.key, act: p.get('return') ? 'return' : (g.longTerm ? '' : 'extend') } }
+    return { view: 'loans', params: { open: g.kind + ':' + g.key, act: p.get('return') ? 'return' : (g.longTerm ? '' : 'extend'), ...(p.get('return') && p.get('nos') ? { nos: p.get('nos') } : {}) } }
   }
   const tab = p.get('tab')
   if (tab) return { view: tabs[tab] || 'overview', params: tab === 'retired' ? { part: 'retired' } : tab === 'settings' ? { part: 'kits' } : {} }

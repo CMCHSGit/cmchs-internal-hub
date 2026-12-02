@@ -1,10 +1,14 @@
-# Daily Tile location sync: where each demo device's Tile tracker last was,
+# Hourly Tile location sync: where each demo device's Tile tracker last was,
 # written to the demo tracker's database (tileLocations): the old Realtime Database
 # until the tracker's cutover, the hub's Firestore after it (it follows
 # settings/equipmentCutover; see backend/tile-sync/tile_sync.py and
 # STEP-5-PLAN.md). Moved here from the chs-equipment repo (INTEGRATION-PLAN.md step 1).
 #
-# The daily run only happens once the repository variable TILE_SYNC_HERE is
+# Hourly so a device that comes back to the office is noticed the same morning: each run
+# marks the Tiles newly back there (tile_arrivals.py), and the proxy's sendTileArrivalNotices
+# tells the loan's people to return them. Only a Tile that moved is looked up again, so a run is short.
+#
+# The timed run only happens once the repository variable TILE_SYNC_HERE is
 # 'true', so it can't run here and in chs-equipment on the same morning. A
 # manual run (Actions -> Tile location sync -> Run workflow) always works, which
 # is how to test it before switching the timer on.
@@ -15,7 +19,7 @@ name: Tile location sync
 
 on:
   schedule:
-    - cron: '0 18 * * *' # 18:00 UTC = 07:00 NZST (06:00 during daylight saving)
+    - cron: '20 * * * *' # every hour, at 20 past
   workflow_dispatch:
     inputs:
       target:
@@ -28,6 +32,10 @@ permissions:
   contents: read
   actions: write
 
+concurrency:
+  group: tile-sync
+  cancel-in-progress: false # a run that is still going finishes before the next starts
+
 jobs:
   tile-sync:
     if: github.event_name == 'workflow_dispatch' || vars.TILE_SYNC_HERE == 'true'
@@ -38,7 +46,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r backend/tile-sync/requirements.txt
-      - run: python -m unittest test_hub_firestore
+      - run: python -m unittest test_hub_firestore test_tile_arrivals test_tile_sync
         working-directory: backend/tile-sync
       - run: python backend/tile-sync/tile_sync.py
         env:

@@ -43,7 +43,7 @@ if (!from) { console.error('Say where from: --from live, or --from <Demo-Tracker
 
 const RTDB_URL = 'https://chs-equipment-default-rtdb.asia-southeast1.firebasedatabase.app'
 // The proxy's sent-reminder records (apps-script/proxy trackerFsPlace_).
-const MARKERS = ['demoReminders', 'stuckLoanReminders', 'returnDueSoonReminders']
+const MARKERS = ['demoReminders', 'stuckLoanReminders', 'returnDueSoonReminders', 'tileArrivalNotices']
 const MOVED = ['data', 'loanMeta', 'loanDocs', 'upcomingLoans', 'retired', 'kitGroups', 'customDemoTypes', 'simproConfig', 'auditLog', 'testReports', 'testReportFiles', ...MARKERS]
 const LEFT = ['config', 'accountManagers', 'tileLocations']
 const list = (v) => (Array.isArray(v) ? v : v && typeof v === 'object' ? Object.values(v) : []).filter((x) => x && typeof x === 'object')

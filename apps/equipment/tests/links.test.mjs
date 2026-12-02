@@ -33,3 +33,9 @@ test('the project tracker’s new loan, and tabs', () => {
   assert.deepEqual(linkTarget('?tab=loans', sections), { view: 'loans', params: {} })
   assert.equal(linkTarget('', sections), null)
 })
+
+test('a return link can name the devices to tick (the tile arrival push)', () => {
+  const t = linkTarget('?return=' + loanToken('Hutt', '2026-10-30') + '&nos=100201,100202', sections, upcoming, equipment)
+  assert.deepEqual(t, { view: 'loans', params: { open: 'loan:b1', act: 'return', nos: '100201,100202' } })
+  assert.equal(linkTarget('?extend=' + loanToken('Hutt', '2026-10-30') + '&nos=1', sections, upcoming, equipment).params.nos, undefined)
+})

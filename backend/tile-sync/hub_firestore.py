@@ -85,6 +85,19 @@ def to_fields(record):
     return {k: to_value(v) for k, v in record.items()}
 
 
+def from_value(v):
+    """A Firestore REST value as a Python value (the ones to_value writes)."""
+    if "nullValue" in v:
+        return None
+    if "booleanValue" in v:
+        return v["booleanValue"]
+    if "integerValue" in v:
+        return int(v["integerValue"])
+    if "doubleValue" in v:
+        return float(v["doubleValue"])
+    return v.get("stringValue", "")
+
+
 def plan_writes(pid, records, existing_ids):
     """The commit's writes: every record set whole, and any tile no longer in
     the sync (a Tile removed from the account) deleted. With no records at all
@@ -134,6 +147,27 @@ async def existing_ids(session, pid, token):
         page = data.get("nextPageToken")
         if not page:
             return ids
+
+
+async def read_records(session, pid, token):
+    """Every tile's record as last written, by tile number: {tileNo: {field: value}}.
+    Raises if the collection can't be read (the caller then has no 'before')."""
+    out, page = {}, None
+    while True:
+        params = {"pageSize": "300"}
+        if page:
+            params["pageToken"] = page
+        async with session.get(
+            f"{DOCS.format(pid=pid)}/{COLLECTION}", params=params, headers={"Authorization": f"Bearer {token}"}
+        ) as resp:
+            if resp.status != 200:
+                raise RuntimeError(f"could not read {COLLECTION} ({resp.status})")
+            data = await resp.json()
+        for d in data.get("documents", []):
+            out[d["name"].rsplit("/", 1)[1]] = {k: from_value(v) for k, v in (d.get("fields") or {}).items()}
+        page = data.get("nextPageToken")
+        if not page:
+            return out
 
 
 async def write_records(session, pid, token, records):
