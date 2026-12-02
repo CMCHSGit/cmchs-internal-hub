@@ -15,9 +15,10 @@ import { itemsFromDrop, itemsFromInput, readItem } from './files.js'
 import { fmtSpan, fmtTime } from './format.js'
 import TrendView, { defaultView } from './TrendView.jsx'
 import AlarmsView from './AlarmsView.jsx'
+import WaveformsView from './WaveformsView.jsx'
 import { NibpView, PatientList, TrendTable } from './Tables.jsx'
 
-const TABS = [['details', 'Patient'], ['trends', 'Trends'], ['table', 'Trend table'], ['nibp', 'NIBP'], ['ecg12', '12-lead'], ['alarms', 'Alarms'], ['waves', 'Full disclosure']]
+const TABS = [['details', 'Patient'], ['trends', 'Trends'], ['table', 'Trend table'], ['nibp', 'NIBP'], ['ecg12', '12-lead'], ['alarms', 'Alarms'], ['clips', 'Waveforms'], ['waves', 'Full disclosure']]
 
 export default function App() {
   const [found, setFound] = useState(null) // { list, label }
@@ -115,6 +116,7 @@ export default function App() {
             {tab === 'table' && <TrendTable x={x} view={view} who={who} />}
             {tab === 'nibp' && <NibpView x={x} who={who} />}
             {tab === 'alarms' && <AlarmsView x={x} who={who} picked={picked} setPicked={setPicked} onShowInTrends={showInTrends} />}
+            {tab === 'clips' && <WaveformsView x={x} who={who} picked={picked} setPicked={setPicked} />}
             {tab === 'ecg12' && <NotYet what="12-lead analysis results" bytes={x.has.ecg12} />}
             {tab === 'waves' && <NotYet what="full-disclosure waveforms" bytes={x.has.waves} />}
           </div>

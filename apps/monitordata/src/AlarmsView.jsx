@@ -8,7 +8,9 @@ import { eventSnapshot, eventWaves, levelName } from './umec/events.js'
 import { csv, download, fileName, fmtTime, fmtVal, niceTicks } from './format.js'
 
 export const eventTitle = (e) => e.kind === 'alarm' ? (e.text || `Alarm (code ${e.code})`) : `Arrhythmia (code ${e.code})`
-const keyOf = (e) => `${e.kind}:${e.seq}:${e.t}`
+export const keyOf = (e) => `${e.kind}:${e.seq}:${e.t}`
+/** The colour class for a channel, by its label ("II", "Pleth", "Resp", "CO2", pressures). */
+export const waveColour = (label) => /pleth|spo2/i.test(label) ? 'spo2' : /resp/i.test(label) ? 'resp' : /co2/i.test(label) ? 'co2' : /art|pa|cvp|ibp|icp/i.test(label) ? 'temp' : 'ecg'
 
 export default function AlarmsView({ x, who, picked, setPicked, onShowInTrends }) {
   const [type, setType] = useState('all')
@@ -127,7 +129,7 @@ function Wave({ w, grid }) {
     d += (c ? 'L' : 'M') + c + ',' + yOf(hi).toFixed(1) + 'L' + c + ',' + yOf(lo).toFixed(1)
   }
   const secs = []; for (let s = Math.ceil(t0); s <= t1; s++) secs.push(s)
-  const colour = /pleth|spo2/i.test(w.label) ? 'spo2' : /resp/i.test(w.label) ? 'resp' : /co2/i.test(w.label) ? 'co2' : /art|pa|cvp|ibp|icp/i.test(w.label) ? 'temp' : 'ecg'
+  const colour = waveColour(w.label)
   return (
     <div className={'md-wave md-c-' + colour} ref={ref}>
       <span className="md-wave-l">{w.label} <i>{w.rate}/s</i></span>

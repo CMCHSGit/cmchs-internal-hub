@@ -42,6 +42,7 @@ Mindray's viewer (installed on a service team PC).
 | `src/TrendView.jsx` | Trend charts: range (From/To to the second, spans, zoom, pan, drag to zoom), resolution, per-chart scale, alarm marks, CSV. |
 | `src/Tables.jsx` | NIBP list, trend table, patient list. |
 | `src/AlarmsView.jsx` | Alarm / arrhythmia list with filters, waveform clip, readings at that moment. |
+| `src/WaveformsView.jsx`, `src/waveclip.js` | The **Waveforms** tab (3 Dec 2026): the clips saved with events as a viewer: channel ticks, time window (all / 8 / 4 / 2 / 1 s) with a slider, amplitude fit or zoom, grid, hover cursor reading every channel, two clicks to measure a time (shown as a rate), print, CSV. `waveclip.js` is the tested arithmetic. Only what the monitor saved with the event: **an event clip holds just the channels that were on the monitor's screen (3 in the test patient, II, Pleth, Resp) although the module file declares many more**; the test exports had no continuous (full-disclosure) wave data: `wave` was 520 bytes or missing, only `wavdesp` / `wavinfodesp`. The Full disclosure tab stays "not decoded yet" until an export with that data exists. |
 | `src/files.js`, `src/format.js` | Reading chosen or dropped files; times, CSV, axis ticks. |
 
 Tests: `npm test --prefix apps/monitordata`. Checked in the dev server with Mindray's test patients (made-up names).

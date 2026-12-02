@@ -119,6 +119,29 @@
 .md-wave-l i { font-style: normal; font-weight: normal; color: var(--text-muted); font-size: 11px; }
 .md-wline { fill: none; stroke: var(--md-c); stroke-width: 1.4; stroke-linejoin: round; }
 .md-zero { stroke: var(--md-alarm); stroke-width: 1; stroke-dasharray: 4 3; }
+/* Waveforms (WaveformsView.jsx): the saved clips as a viewer, one shared time axis */
+.md-wf-tools { flex-wrap: wrap; row-gap: 6px; }
+.md-wf-chans, .md-wf-spans { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.md-wf-spans { gap: 0; }
+.md-wf-chans label { display: inline-flex; align-items: center; gap: 4px; }
+.md-wf-chip { color: var(--md-c); font-weight: var(--weight-semibold); }
+.md-wf-btn { padding: 4px 10px; border: 1px solid var(--border-hairline); background: var(--surface-card); color: var(--text-strong); border-radius: 0; font: inherit; cursor: pointer; }
+.md-wf-btn + .md-wf-btn { margin-left: -1px; }
+.md-wf-btn:first-child { border-radius: 6px 0 0 6px; } .md-wf-btn:last-child { border-radius: 0 6px 6px 0; }
+.md-wf-btn.on { background: var(--surface-brand-tint); border-color: var(--chs-purple); position: relative; }
+.md-wf-zoom select { min-width: 8.5em; }
+.md-wf-pan { gap: 8px; } .md-wf-pan input[type=range] { flex: 1; min-width: 120px; max-width: 520px; accent-color: var(--chs-purple); }
+.md-wf-readout { min-height: 1.6em; margin: 4px 0 2px; color: var(--text-muted); }
+.md-wf-readout b { color: var(--text-strong); font-variant-numeric: tabular-nums; }
+.md-wf-stage { position: relative; cursor: crosshair; user-select: none; }
+.md-wf-stage .md-wave { margin-top: 4px; }
+.md-wf-minor { stroke-opacity: .5; }
+.md-wf-val { font-variant-numeric: tabular-nums; color: var(--md-c); }
+.md-wf-cursor { stroke: var(--text-strong); stroke-width: 1; stroke-opacity: .55; pointer-events: none; }
+.md-wf-mark { stroke: var(--chs-purple); stroke-width: 1.5; pointer-events: none; }
+.md-wf-span { fill: var(--chs-purple); fill-opacity: .12; pointer-events: none; }
+.md-wf-axis { display: block; margin-top: 2px; }
+.md-wf-hovertick { fill: var(--text-strong); font-size: 10px; font-weight: 600; text-anchor: middle; }
 .md-snap { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 14px; margin-top: 12px; padding: 10px 12px; background: var(--surface-subtle); border-radius: 8px; font-variant-numeric: tabular-nums; }
 .md-snap b { color: var(--text-strong); }
 
@@ -145,4 +168,6 @@
   .md-body, .md-trend-main, .md-adetail, .md-table-wrap, .md-alist { overflow: visible !important; height: auto; max-height: none; border: 0; }
   .md-alarms { display: block; }
   .md-alist { display: none; }
+  .md-wf-stage { cursor: auto; }
+  .md-wf-cursor { display: none; }
 }
