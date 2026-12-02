@@ -486,3 +486,12 @@ Patient leakage (and mains on applied parts, where the template has it) is now m
 
 ## Ultrasound probe test for each probe (30/11/2026)
 Ultrasound templates now ask for every probe's model and serial number before the test starts (**Probes** on the start screen, **+ Another probe**), and the probe test is done once for each probe, its step named for the probe. A checklist step becomes per-probe with **Repeat for each probe** in the template editor (`perProbe`). Added a **Probe test (phantom)** step (readings: axial and transverse resolution in mm, detection depth in cm, longitudinal and horizontal geometric accuracy in %, blackout area in mm; items: all targets resolved for axial, transverse and blackout area) to the Chison EBit, ECO 3 and ECO 3 Installation, Mindray MX5, Resona, TE5, TE9, TEX20 and Z60, and Aixplorer templates. The Mindray DP-10, DP-50, DP-50 Vet, M8 and Vetus 80, E3 and E7 templates already had a phantom performance test: it is now per probe, renamed Probe test (phantom), and has the same readings (their instructions said to write the values in the comments). The readings have no limits (they depend on the probe model); the template checker and tests allow that only on a per-probe step. TE Air (the device is the probe) and the Ultrasound probe leakage test are unchanged. Templates updated in SharePoint and the repo.
+
+## Mindray uMEC12 Patient Monitor template (02/12/2026)
+File `Mindray uMEC12 Patient Monitor - Test Bench template.json` (made by `tools/make-umec12-template.mjs`), 27 steps, group Monitoring. From the
+CHS Ansur record KQ-83010416 (04.11.2026), made with the CHS Ansur template "uMEC Series AS-NZS 3551 EST and PVT": visual and power-on; ESA612
+block with five insulation tests, earth leakage 5000/10000 µA (B11.6; the Ansur AS limits are 500/1000), mains to applied parts over 1 Mohm (B9.3),
+CF "SpO2, ECG, Temp, NIBP, IBP" on RA; ProSim ECG 60 ±1 bpm, square wave, lead off, paced; respiration 20 ±2 rpm; SpO2 on a finger (95–100 %);
+NIBP leakage, then accuracy through the ProSim gauge at 0, 50 and 200 mmHg (±3); temperature 37 ±0.1 °C on both channels; IBP zero, 200 ±4 mmHg,
+ART and LV waves on both channels; sidestream CO2 leak and 6.0 ±0.3 %; recorder; network, battery and production test. Laid out as the uMEC12 Vet
+template (same procedure, checked against the service manual); IBP, CO2, a second channel and the recorder are N/A when not fitted.
