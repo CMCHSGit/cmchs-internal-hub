@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
-import { SendError, attachFile, findJobs, jobLabel, listCompanies, makeCall, toBase64 } from '../src/simpro-api.js'
+import { SendError, attachFile, findJobs, updateJob, jobLabel, listCompanies, makeCall, toBase64 } from '../src/simpro-api.js'
 import { drain, enqueue, enqueueReplacing, memoryStore, retryFailed } from '../src/outbox.js'
 
 // A fake of the hub's Simpro service: `answer(method, path, body)` gives { status, data }.
@@ -99,6 +99,7 @@ test('a file Simpro will never take is marked failed and the others go; retrying
   const left = await store.all()
   assert.equal(left.length, 1)
   assert.deepEqual([left[0].status, left[0].error], ['failed', 'Job 5 was not found in Simpro'])
+  assert.deepEqual(r.errors, [{ name: 'bad.pdf', why: 'Job 5 was not found in Simpro' }], 'the reason is kept for the message')
   assert.equal((await drain(store, async () => 'sent')).sent, 0, 'a failed one is not tried again by itself')
   await retryFailed(store)
   assert.equal((await drain(store, async () => 'sent')).sent, 1)
@@ -417,7 +418,7 @@ test('updating a job: notes go to the end of the existing notes (re-read first),
 
 test('Saved reports can update the job (notes, stage, status) and hand the loaded asset list to Simpro Asset Sync after reading it again', () => {
   const ui = readFileSync(new URL('../src/Reports.jsx', import.meta.url), 'utf8')
-  assert.ok(ui.includes('updateJob(sim.call, { companyId: sim.companyId, jobId: job.id, notes, stage, statusId })') && ui.includes('Update the job: notes, stage and status') && ui.includes('JOB_STAGES.map') && ui.includes('statusCodes.map'), 'the panel and what it sends')
+  assert.ok(ui.includes('updateJob(sim.call, { companyId: sim.companyId, jobId: job.id, notes, stage, statusId, onStep:') && ui.includes('Update the job: notes, stage and status') && ui.includes('JOB_STAGES.map') && ui.includes('statusCodes.map'), 'the panel and what it sends')
   assert.ok(ui.includes('disabled={busy || !job || !(attachCount || hasUpdate)}'), 'the job can be updated with nothing to attach')
   assert.ok(ui.includes('Read it again and sync to Simpro…') && ui.includes('Nothing changes in Simpro until you press Apply there'), 'the asset list button')
   const section = readFileSync(new URL('../src/section.jsx', import.meta.url), 'utf8')
@@ -461,4 +462,18 @@ test('Previous tests is the one list (customer, ticks, sent) with a bar at the r
   const tools = JSON.parse(readFileSync(new URL('../../../tools.json', import.meta.url), 'utf8'))
   assert.ok(!tools.some((t) => t.id === 'new-equipment'), 'no New equipment entry')
   assert.ok(readFileSync(new URL('../../hub/src/router.js', import.meta.url), 'utf8').includes("'/new-equipment/'"), '/new-equipment/ is still routed')
+})
+
+test('attaching and updating a job shows a progress bar, then a box under the button with what worked and what did not', async () => {
+  const steps = [], calls = []
+  const call = async (m, p, body) => { calls.push(m); return m === 'GET' ? { status: 200, data: { Notes: '' } } : body.Status ? { status: 422, data: { errors: [{ message: 'locked' }] } } : { status: 200, data: {} } }
+  const r = await updateJob(call, { companyId: 0, jobId: 1, notes: 'water trap replaced', stage: 'Complete', statusId: '7', onStep: (p) => steps.push(p) })
+  assert.deepEqual(steps, ['notes', 'stage', 'status'], 'each part says when it starts')
+  assert.deepEqual(r.done, ['notes', 'stage']); assert.equal(r.failed.length, 1)
+  const ui = readFileSync(new URL('../src/Reports.jsx', import.meta.url), 'utf8')
+  const at = (s) => { const i = ui.indexOf(s); assert.ok(i > 0, s); return i }
+  assert.ok(at('className="tb-attach-result"') > at('className="tb-progress"') && at('className="tb-progress"') > at('Update the job: notes, stage and status'), 'progress and result sit under the attach button and the job update')
+  assert.ok(ui.includes("n = await onAttach(list, job, () => step(sending, 1))") && ui.includes("tone: 'critical', title: `Not done on"), 'a step for each file sent; an error is shown in red')
+  const section = readFileSync(new URL('../src/section.jsx', import.meta.url), 'utf8')
+  assert.ok(section.includes("() => { refreshOutbox(); onItem?.() }") && section.includes('r.errors.map((x) => `${x.name}: ${x.why}`)'), 'the outbox reports each file, and says why one failed')
 })
