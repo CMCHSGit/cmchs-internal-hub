@@ -122,3 +122,14 @@ test('the Masimo Root with Radical-7 set: the Root’s electrical safety and lim
   assert.equal(new Set(set.steps.map((s) => s.id)).size, set.steps.length, 'step ids are unique')
   assert.ok(!JSON.stringify(set.steps).includes('the device’s mains lead'), 'every set-up names the Root')
 })
+
+test('vet templates are in product groups, and their reports carry the Cass Medical logo', () => {
+  const groups = {}
+  for (const f of files) { const t = JSON.parse(readFileSync(new URL(f, dir), 'utf8')).template; if (/\bvet/i.test(t.category || '')) (groups[t.category] ||= []).push(t.name) }
+  assert.deepEqual(Object.keys(groups).sort(), ['Other vet', 'Vet anaesthesia', 'Vet infusion pumps', 'Vet patient monitors', 'Vet ultrasound'], 'none left in the old single "Vet" group')
+  assert.ok(groups['Vet ultrasound'].length >= 19 && groups['Vet patient monitors'].includes('Mindray uMEC12 Vet Patient Monitor'))
+  assert.ok(html.includes("const isVetTemplate = (t) => /\\bvet/i.test(String((t && t.category) || ''));"), 'a vet group is told by its name')
+  assert.ok(html.includes("const CASS_LOGO = 'data:image/jpeg;base64,/9j/"), 'the Cass logo is in the page')
+  assert.ok(html.includes('brand.jpg ? await pdf.embedJpg(logoBytes) : await pdf.embedPng(logoBytes)'), 'the PDF uses it for a vet template')
+  assert.ok(html.includes('alt="${reportBrand(run.template).name}"'), 'so does the printed page')
+})

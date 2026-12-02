@@ -502,3 +502,10 @@ sent, then adding the notes, setting the stage, setting the status), and when it
 with a tick line for each part, orange "Not everything worked" with the failing parts in red and why (Simpro's own message, the file name
 for a PDF that could not be sent), blue when the PDFs only went into the outbox (offline), red "Not done" for an error. Before, the result
 was one small line at the foot of the bar. **Close** clears it. (`Reports.jsx` attach, `updateJob` onStep, `drain` errors.)
+
+## Vet templates: product groups and the Cass Medical logo (03/12/2026)
+The 34 templates in the one "Vet" group (and Vetal 3 in "Vet patient monitors") are now in five groups, in SharePoint and here: Vet patient
+monitors (3), Vet ultrasound (19, with the probe leakage test), Vet anaesthesia (2), Vet infusion pumps (7), Other vet (4: AS/NZS 3760 Class I and II,
+PM-60 Vet charger, Vocera charger). The report (PDF and printed page) of any template whose group has "vet" in its name carries the Cass Medical
+logo (from the Cass branding guideline in SharePoint Sales & Marketing, 600 px JPEG, 15 KB in the page) instead of the CHS logo (`isVetTemplate`,
+`reportBrand`). The footer still reads "Connected Healthcare Systems · printed …", the same as the Ansur PVT Report Builder's PDF.
