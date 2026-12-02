@@ -495,3 +495,10 @@ CF "SpO2, ECG, Temp, NIBP, IBP" on RA; ProSim ECG 60 ±1 bpm, square wave, lead 
 NIBP leakage, then accuracy through the ProSim gauge at 0, 50 and 200 mmHg (±3); temperature 37 ±0.1 °C on both channels; IBP zero, 200 ±4 mmHg,
 ART and LV waves on both channels; sidestream CO2 leak and 6.0 ±0.3 %; recorder; network, battery and production test. Laid out as the uMEC12 Vet
 template (same procedure, checked against the service manual); IBP, CO2, a second channel and the recorder are N/A when not fitted.
+
+## Attach to a Simpro job: progress and a clear result (02/12/2026)
+**Attach N PDFs to #job and update it** in the bar now shows a progress bar under the button while it works (making the reports, each PDF
+sent, then adding the notes, setting the stage, setting the status), and when it ends a coloured box in the same place: green "Done on #job"
+with a tick line for each part, orange "Not everything worked" with the failing parts in red and why (Simpro's own message, the file name
+for a PDF that could not be sent), blue when the PDFs only went into the outbox (offline), red "Not done" for an error. Before, the result
+was one small line at the foot of the bar. **Close** clears it. (`Reports.jsx` attach, `updateJob` onStep, `drain` errors.)

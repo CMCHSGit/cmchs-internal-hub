@@ -96,6 +96,7 @@ export default function Reports({ orders = [], status = {}, onClearShared, repor
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState(null) // { done, total, label } while files are being saved
   const [note, setNote] = useState({ text: '', tone: 'info' })
+  const [attachResult, setAttachResult] = useState(null)   // { tone, title, lines: [{ ok, text }] } after Attach / Update, shown under the button
   const [over, setOver] = useState(false)
   const [adding, setAdding] = useState(false)
   const [addNote, setAddNote] = useState({ text: '', tone: 'info' })
@@ -245,31 +246,53 @@ Their files stay on this laptop and in Simpro, and orders still count them. If y
     } catch (e) { setNote({ text: 'Not printed: ' + (e.message || e), tone: 'warning' }) } finally { setBusy(false) }
   }
 
+  /** Attaches the ticked PDFs and updates the job, with a progress bar step by step, then a box under the button saying what worked and what didn't. */
   async function attach() {
     if (!job || !(attachCount || hasUpdate)) return
-    setBusy(true)
+    const jobNo = job.label.split(' ')[0]
+    const parts = hasUpdate ? [notes.trim() && 'notes', stage && 'stage', statusId && 'status'].filter(Boolean) : []
+    const toMake = attachCount ? attachMake.length + sharedPicked.length : 0
+    let total = (attachCount ? attachCount : 0) + parts.length, done = 0
+    const step = (label, add = 0) => { done = Math.min(total, done + add); setProgress({ done, total, label }) }
+    const partName = { notes: 'Adding the notes to the job', stage: `Setting the stage to ${stage}`, status: 'Setting the status' }
+    setBusy(true); setAttachResult(null); setNote({ text: '', tone: 'info' })
+    step(toMake ? 'Making the reports' : canSimpro ? `Sending to ${jobNo}` : 'Putting the PDFs in the outbox')
+    const lines = []
+    let tone = 'success', n = null, upd = null
     try {
-      let n = null, skipped = 0
+      let skipped = 0
       if (attachCount) {
         const got = await pickedPdfs(); skipped = got.skipped
         const list = got.list
+        total = list.length + parts.length
+        const sending = canSimpro ? `Sending ${list.length} PDF${list.length === 1 ? '' : 's'} to ${jobNo}` : 'Putting the PDFs in the outbox'
+        step(sending)
         if (!list.length && !hasUpdate) throw new Error('There is no PDF to attach.' + skippedNote(skipped))
-        if (list.length) n = await onAttach(list, job)
+        if (list.length) n = await onAttach(list, job, () => step(sending, 1))
+        step(sending, list.length)   // whatever was counted, the files are done (queued, or a send stopped part-way)
+        if (n) { lines.push({ ok: n.queued ? null : n.tone === 'success', text: n.text }); if (n.tone === 'warning') tone = 'warning'; else if (n.queued) tone = 'info' }
+        if (skipped) { lines.push({ ok: false, text: skippedNote(skipped).trim() }); tone = 'warning' }
       }
-      let upd = null
       if (hasUpdate) {
         if (!canSimpro) upd = { done: [], failed: ['updating the job needs a connection and Simpro access, so nothing was changed on it'] }
         else {
-          upd = await updateJob(sim.call, { companyId: sim.companyId, jobId: job.id, notes, stage, statusId })
+          upd = await updateJob(sim.call, { companyId: sim.companyId, jobId: job.id, notes, stage, statusId, onStep: (p) => step(partName[p] || 'Updating the job', p === parts[0] ? 0 : 1) })
           if (upd.done.length) logActivity(null, `Updated a Simpro job from the Test Bench (${upd.done.join(', ')})`, { app: 'testbench' })
           if (!upd.failed.length) { setNotes(''); setStage(''); setStatusId(''); getJob(sim.call, sim.companyId, job.id).then(setJobInfo).catch(() => {}) }
           if (upd.done.includes('stage') && onJobUpdated) onJobUpdated(job.id)   // marked Complete: its order closes
         }
+        step('Job updated', 1)
+        const locked = upd.failed.some((f) => / 422\b/.test(f) && !/already|exist|duplicate|unique/i.test(f)) ? ' If the job is open in Simpro, close it and try again.' : ''
+        const statusName = (statusCodes.find((x) => String(x.ID) === String(statusId)) || {}).Name || statusId
+        if (upd.done.length) lines.push({ ok: true, text: `Job ${jobNo} updated: ${upd.done.map((d) => (d === 'stage' ? `stage ${stage}` : d === 'status' ? `status ${statusName}` : 'notes added')).join(', ')}.` })
+        if (upd.failed.length) { lines.push({ ok: false, text: `Not updated: ${upd.failed.join('; ')}.${locked}` }); tone = 'warning' }
       }
-      const locked = upd && upd.failed.some((f) => / 422\b/.test(f) && !/already|exist|duplicate|unique/i.test(f)) ? ' If the job is open in Simpro, close it and try again.' : ''
-      const text = [n && n.text, upd && upd.done.length ? `Updated job ${job.label.split(' ')[0]}: ${upd.done.join(', ')}.` : '', upd && upd.failed.length ? `Not updated: ${upd.failed.join('; ')}.${locked}` : ''].filter(Boolean).join(' ')
-      setNote({ text: (text || 'Done.') + skippedNote(skipped), tone: (upd && upd.failed.length) || (n && n.tone === 'warning') || skipped ? 'warning' : (n ? n.tone : 'success') })
-    } catch (e) { setNote({ text: 'Not done: ' + (e.message || e), tone: 'warning' }) } finally { setBusy(false) }
+      const bad = lines.filter((l) => l.ok === false).length
+      const what = [n && !n.queued && 'PDFs attached', upd && upd.done.length && 'job updated'].filter(Boolean).join(' and ')
+      setAttachResult({ tone, lines, title: tone === 'success' ? `Done on ${jobNo}${what ? ': ' + what : ''}` : tone === 'info' ? 'Kept in the outbox, not sent yet' : `Not everything worked on ${jobNo}: ${bad} problem${bad === 1 ? '' : 's'}` })
+    } catch (e) {
+      setAttachResult({ tone: 'critical', title: `Not done on ${jobNo}`, lines: [...lines, { ok: false, text: e.message || String(e) }] })
+    } finally { setBusy(false); setProgress(null) }
   }
 
   /** Hands the asset list loaded in the bench, read again first, to Simpro Asset Sync (which previews it; nothing changes until Apply there). */
@@ -484,18 +507,24 @@ Their files stay on this laptop and in Simpro, and orders still count them. If y
                 {!canSimpro && <p className="tb-muted">Needs a connection and Simpro access. Notes, stage and status are done together with the attach, once it can reach Simpro.</p>}
               </details>
             )}
+            {progress && (
+              <div className="tb-progress" role="status" aria-live="polite">
+                <progress max={progress.total || 1} value={progress.done} />
+                <span><strong>{progress.done} of {progress.total}</strong> done{progress.total - progress.done > 0 ? `, ${progress.total - progress.done} left` : ''} · {progress.label}</span>
+              </div>
+            )}
+            {attachResult && !busy && (
+              <Alert tone={attachResult.tone} title={attachResult.title} className="tb-attach-result" icon={attachResult.tone === 'success' ? '✓' : attachResult.tone === 'info' ? 'ℹ' : '⚠'}
+                action={<button type="button" className="tb-link" onClick={() => setAttachResult(null)}>Close</button>}>
+                <ul className="tb-attach-lines">{attachResult.lines.map((l, i) => <li key={i} className={l.ok === false ? 'is-bad' : ''}>{l.ok === false ? '✗ ' : l.ok ? '✓ ' : ''}{l.text}</li>)}</ul>
+              </Alert>
+            )}
             {onSyncSheet && (
               <div className="tb-actionbar-row tb-sheetrow">
                 <span>Asset list:</span>
                 {sheet && sheet.state === 'ready' ? <strong>{sheet.name} <span className="tb-muted">({sheet.devices} devices)</span></strong> : <span className="tb-muted">{sheet && sheet.name ? `${sheet.name} isn’t ready (${sheet.state === 'needs-permission' ? 'the bench needs your OK to read it: click Reconnect on its asset list bar' : sheet.state})` : 'none loaded in the bench (choose one under Device under test)'}</span>}
                 <Button variant="secondary" disabled={busy || syncing || !canSimpro || !sheet || sheet.state !== 'ready'} onClick={syncSheet} title="Reads the asset list again, then opens Simpro Asset Sync with it">{syncing ? 'Opening Asset Sync…' : 'Read it again and sync to Simpro…'}</Button>
                 <span className="tb-muted">Opens Simpro Asset Sync with the list as it is now. Nothing changes in Simpro until you press Apply there.</span>
-              </div>
-            )}
-            {progress && (
-              <div className="tb-progress" role="status" aria-live="polite">
-                <progress max={progress.total || 1} value={progress.done} />
-                <span><strong>{progress.done} of {progress.total}</strong> done{progress.total - progress.done > 0 ? `, ${progress.total - progress.done} left` : ''} · {progress.label}</span>
               </div>
             )}
             {note.text && <p className={`tb-note tb-note-${note.tone}`} role="status">{note.text}</p>}

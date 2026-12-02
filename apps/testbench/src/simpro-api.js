@@ -138,10 +138,11 @@ export const notesHtml = (text) => String(text ?? '').split(/\r?\n/).map(escHtml
  * stage and status. Each is its own request, so one refused doesn't stop the others. Returns { done: [what was done], failed: [why] }.
  * An open job is locked in Simpro and every change to it comes back 422 (the caller says so).
  */
-export async function updateJob(call, { companyId, jobId, notes, stage, statusId }) {
+export async function updateJob(call, { companyId, jobId, notes, stage, statusId, onStep = () => {} }) {   // onStep('notes' | 'stage' | 'status') as each part starts
   const done = [], failed = []
   const patch = (body) => call('PATCH', `/companies/${companyId}/jobs/${jobId}`, body)
   if (String(notes || '').trim()) {
+    onStep('notes')
     const fresh = await call('GET', `/companies/${companyId}/jobs/${jobId}`)
     const existing = ok(fresh) && fresh.data ? String(fresh.data.Notes || '').trim() : ''
     const html = notesHtml(String(notes).trim())
@@ -149,10 +150,12 @@ export async function updateJob(call, { companyId, jobId, notes, stage, statusId
     if (ok(r)) done.push('notes'); else failed.push(`Notes: ${simproErr(r)}`)
   }
   if (stage) {
+    onStep('stage')
     const r = await patch({ Stage: stage })
     if (ok(r)) done.push('stage'); else failed.push(`Stage: ${simproErr(r)}`)
   }
   if (statusId) {
+    onStep('status')
     const id = Number(statusId)
     if (!Number.isFinite(id)) failed.push(`Status: "${statusId}" is not a numeric status id`)
     else { const r = await patch({ Status: id }); if (ok(r)) done.push('status'); else failed.push(`Status: ${simproErr(r)}`) }   // a bare integer: Simpro refuses { Status: { ID } }

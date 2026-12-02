@@ -328,7 +328,7 @@ function TestBench() {
   }, [reportStore, toPdf, refreshReports])
 
   /** Sends what is waiting. Safe to call whenever: one run at a time, and it only stops for a missing connection or sign-in. */
-  const sendWaiting = useCallback(async (quiet = false) => {
+  const sendWaiting = useCallback(async (quiet = false, onItem = null) => {   // onItem(): after each file, sent or not (the attach progress bar)
     if (!outboxStore || draining.current) return null
     draining.current = true
     const byJob = new Map()
@@ -338,14 +338,14 @@ function TestBench() {
         byJob.set(item.jobLabel, (byJob.get(item.jobLabel) || 0) + 1)
         if (reportStore) await markSent(reportStore, item.name, item.jobLabel.split(' ')[0]).catch(() => {})
         return res
-      }, refreshOutbox)
+      }, () => { refreshOutbox(); onItem?.() })
       for (const [label, n] of byJob) logActivity(null, `Sent ${n} test file${n === 1 ? '' : 's'} to Simpro job ${label.split(' ')[0]}`, { app: 'testbench' })
       const said = []
       if (r.sent) said.push(`${r.sent} sent to Simpro`)
       if (r.duplicate) said.push(`${r.duplicate} already on the job`)
-      if (r.failed) said.push(`${r.failed} could not be sent`)
+      if (r.failed) said.push(`${r.failed} could not be sent (${r.errors.map((x) => `${x.name}: ${x.why}`).join('; ')}); ${r.failed === 1 ? 'it is' : 'they are'} kept in the outbox to try again`)
       if (r.stopped && !quiet) said.push(`${r.stopped}; the rest wait in the outbox`)
-      return said.length ? { text: said.join(', ') + '.', tone: r.failed || r.stopped ? 'warning' : 'success' } : null
+      return said.length ? { text: said.join(', ') + '.', tone: r.failed || r.stopped ? 'warning' : 'success', sent: r.sent, duplicate: r.duplicate, failed: r.failed, stopped: r.stopped } : null
     } finally {
       draining.current = false
       refreshOutbox(); refreshReports()
@@ -369,17 +369,17 @@ function TestBench() {
   }, [online, user, call]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Puts the files in the outbox for the job and, if it can, sends them now. Returns the note to show. */
-  const attach = useCallback(async (files, job) => {
+  const attach = useCallback(async (files, job, onItem) => {
     await enqueueReplacing(outboxStore, {
       companyId, jobId: job.id, jobLabel: job.label, by: user?.email || '',
       files: files.map((f) => ({ name: f.name, mime: f.mime, buffer: f.buffer })),
     })
     await refreshOutbox()
     if (online && user) {
-      const done = await sendWaiting()
+      const done = await sendWaiting(false, onItem)
       if (done) return done
     }
-    return { text: `${files.length} file${files.length === 1 ? '' : 's'} kept in the outbox. They go to Simpro by themselves when this laptop is online and signed in to the hub.`, tone: 'info' }
+    return { text: `${files.length} file${files.length === 1 ? '' : 's'} kept in the outbox. They go to Simpro by themselves when this laptop is online and signed in to the hub.`, tone: 'info', queued: true }
   }, [outboxStore, companyId, user, online, refreshOutbox, sendWaiting])
 
   /** Files someone adds in Saved reports: kept like the bench's own (an Ansur record is read for its serial, model, customer and date). */

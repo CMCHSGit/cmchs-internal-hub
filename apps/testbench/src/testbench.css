@@ -98,6 +98,11 @@
 .tb-totals .num { text-align: right; font-variant-numeric: tabular-nums; }
 .tb-totals tr.is-first td { border-top: 1px solid var(--border-hairline); }
 .tb-progress { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.tb-attach-result .alert-title { font-size: 1.05em; }
+.tb-attach-result .alert-icon { font-size: 1.3em; font-weight: 700; }
+.tb-attach-result .alert-text { overflow-wrap: anywhere; }
+.tb-attach-lines { margin: 4px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.tb-attach-lines .is-bad { color: var(--status-critical); font-weight: 600; }
 .tb-progress progress { flex: 1 1 220px; height: 14px; accent-color: var(--chs-purple); }
 
 .tb-orderform { display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--surface-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); max-width: 760px; }

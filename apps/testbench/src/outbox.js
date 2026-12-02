@@ -67,7 +67,7 @@ export async function enqueue(store, { companyId, jobId, jobLabel, by, files }, 
  * Returns { sent, duplicate, failed, stopped }; `stopped` is the reason sending stopped early, or ''.
  */
 export async function drain(store, send, onChange = () => {}) {
-  const out = { sent: 0, duplicate: 0, failed: 0, stopped: '' }
+  const out = { sent: 0, duplicate: 0, failed: 0, stopped: '', errors: [] }   // errors: { name, why } for each file that failed
   const waiting = (await store.all()).filter((x) => x.status === 'waiting').sort((a, b) => a.queuedAt - b.queuedAt)
   for (const item of waiting) {
     try {
@@ -83,6 +83,7 @@ export async function drain(store, send, onChange = () => {}) {
       }
       await store.update(item.id, { status: 'failed', error: e?.message || String(e) })
       out.failed++
+      out.errors.push({ name: item.name, why: e?.message || String(e) })
     }
     onChange()
   }
