@@ -219,7 +219,7 @@ test('the PDF report keeps the bench\'s layout, with Performance Verification Te
   const pdf = html.slice(html.indexOf('const ReportPdf = {'), html.indexOf('/* ======================= results folder'))
   assert.ok(pdf.includes("wrap('Performance Verification Test Report', FB, 16, CW - LW - 14)"), 'the title')
   assert.ok(!pdf.includes('wrap(run.template.name, FB, 16'), 'not the template\'s name')
-  for (const part of ["'TEST RECORD'", "'TEST PASSED'", 'reportInfo(run)', 'reportSections(run)', "['Item', 'Result', 'Limit', 'Status']", 'Connected Healthcare Systems · printed'])
+  for (const part of ["'TEST RECORD'", "'TEST PASSED'", 'reportInfo(run)', 'reportSections(run)', "['Item', 'Result', 'Limit', 'Status']", '${brand.name} · printed'])
     assert.ok(pdf.includes(part), 'still has ' + part)
 })
 
@@ -326,7 +326,6 @@ test('the Ansur PVT Report Builder and the Test Bench make the same PDF: the lay
     "const title = `${i + 1}. ${secTitle}`, tl = wrap(title, FB, 10.5, CW - 70);",
     "const headH = tl.length * 13 + 6;",
     "p.drawLine({ start: { x: ML, y: MB - 4 }, end: { x: ML + CW, y: MB - 4 }, thickness: 0.5, color: C.line });",
-    "const made = `Connected Healthcare Systems · printed ${new Date().toLocaleDateString('en-NZ')}`;",
     "p.drawText(clean(made), { x: ML, y: MB - 23, size: 6.5, font: FR, color: C.muted });",
   ]
   for (const line of same) { assert.ok(bPdf.includes(line), 'bench has: ' + line.slice(0, 70)); assert.ok(aPdf.includes(line), 'Ansur has: ' + line.slice(0, 70)) }
@@ -348,4 +347,12 @@ test('the device form is kept as it is typed and put back after a refresh, then 
   assert.ok(html.includes('Runner.offerRestore();\n    if (!Draft.restore()) setTimeout(() => Draft.restore(), 3000);') || /Runner\.offerRestore\(\);\s*\n\s*if \(!Draft\.restore\(\)\) setTimeout\(\(\) => Draft\.restore\(\), 3000\)/.test(html), 'restored when the page opens, again if the templates were still loading')
   assert.ok(/Runner\.run\.order = order;[\s\S]*?Draft\.clear\(\);\s*\};/.test(html) && /\$\('#dutCard'\)\.hidden = true; Extras\.set\(\[\]\); Draft\.clear\(\);/.test(html), 'dropped when the test starts, or the form is closed')
   assert.ok(html.includes('if (this.done || Runner.run || !$(\'#runActive\').hidden) return false;'), 'not on top of a test in progress')
+})
+
+test('the report footer names the brand: Cass Medical on a vet template, CHS on the rest and in the Ansur PVT Report Builder', () => {
+  const bench = readFileSync(new URL('../bench/index.html', import.meta.url), 'utf8')
+  const ansur = readFileSync(new URL('../../ansurtopdf/builder.js', import.meta.url), 'utf8')
+  assert.ok(bench.includes("const made = `${brand.name} · printed ${new Date().toLocaleDateString('en-NZ')}`;") && bench.includes('pdf.setAuthor(pick(/engineer/i) || brand.name)'), 'the bench: the brand of the template')
+  assert.ok(bench.includes("{ src: CASS_LOGO, name: 'Cass Medical', jpg: true }") && bench.includes("name: 'Connected Healthcare Systems', jpg: false }"), 'Cass Medical for vet, CHS otherwise')
+  assert.ok(ansur.includes("const made = `Connected Healthcare Systems · printed ${new Date().toLocaleDateString('en-NZ')}`;"), 'the Ansur builder keeps the CHS footer')
 })

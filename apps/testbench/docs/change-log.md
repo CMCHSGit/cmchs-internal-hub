@@ -509,3 +509,7 @@ monitors (3), Vet ultrasound (19, with the probe leakage test), Vet anaesthesia 
 PM-60 Vet charger, Vocera charger). The report (PDF and printed page) of any template whose group has "vet" in its name carries the Cass Medical
 logo (from the Cass branding guideline in SharePoint Sales & Marketing, 600 px JPEG, 15 KB in the page) instead of the CHS logo (`isVetTemplate`,
 `reportBrand`). The footer still reads "Connected Healthcare Systems · printed …", the same as the Ansur PVT Report Builder's PDF.
+
+## Vet reports: Cass Medical in the footer too (03/12/2026)
+The footer of a vet template's PDF now reads "Cass Medical · printed …" (and the PDF's author, when no engineer is entered, is Cass Medical),
+matching its logo. Other templates, and the Ansur PVT Report Builder (which has no template group), keep "Connected Healthcare Systems".
