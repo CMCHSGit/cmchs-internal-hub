@@ -43,7 +43,7 @@ text, UTF-8, 67 columns, 3,948 products. The columns a stock take needs:
 
 1. **Before (accounts):** in MoneyWorks, Start Stocktake (it takes a snapshot), then export the products as above.
    Agree that no stock goes in or out until the count is finished, or note what does.
-2. **Set up (stock admin):** Stock › New stock take, then upload the export. A preview shows what's in the file: products,
+2. **Set up (stock admin):** Service › Stock take › New stock take, then upload the export. A preview shows what's in the file: products,
    how many are stocked, how many have stock, negatives, total value, which columns were found, and anything wrong
    (e.g. an export taken before the snapshot). Pick the scope (everything stocked, or some categories) and the areas,
    then start counting.
@@ -75,6 +75,20 @@ A new section of the hub's one app: **Stock** (`apps/stock`, at `/stock/`), adde
 It doesn't go in the Demo tracker, because the stock take covers the whole store (spares, consumables, X-ray, IT),
 not demo devices.
 
+**It's listed in the Service menu** (decided 03-Dec-2026), in the "Orders and planning" group beside Service Orders,
+Maintenance and On-call, as **Stock take**. Most of the store is service stock, and the people counting already use
+that menu. A tool used once or twice a year doesn't get its own tab in the top bar. It is still its own section at
+`/stock/`; being in the menu only means:
+- `tools.json`: an entry with `"category": "Service"`, `"link": "/stock/"`, `"opens": "here"`.
+- `apps/hub/src/tools.js`: `stock` in `SERVICE_TOOL_IDS`, and `stock: 'orders'` in `GROUP_OF`.
+- `apps/hub/src/App.jsx`: `stock` in `SERVICE_TOOLS`, so the Service tab is lit while it's open.
+- `apps/hub/src/service-dense.css`: `[data-section="stock"]` in the list, so Review and Sign off fit more rows on a
+  desktop. Phones keep the full-size controls (the layer only applies with a mouse on a wide screen).
+
+Service tools aren't on the home page grid. People from outside service (the approver, accounts) get there from the
+link in their notification, or by searching (Ctrl+K). If Form 39 stock removal moves in (see Later), the sales team
+would use it too, and it should then get its own tab.
+
 ## Data (Firestore, the staff schedule's project)
 
 | Path | What | Who |
@@ -104,9 +118,9 @@ console.**
 ## Build steps (one PR each)
 
 0. **Answers to the decisions below.**
-1. **Section and import:** `apps/stock` with `src/model.js` (pure: read the export, check it, scope it, total it) and
-   tests on made-up rows; New stock take with its preview; the Firestore shape and rules with their tests (the rules
-   need publishing).
+1. **Section and import:** `apps/stock`, listed in the Service menu (above), with `src/model.js` (pure: read the
+   export, check it, scope it, total it) and tests on made-up rows; New stock take with its preview; the Firestore
+   shape and rules with their tests (the rules need publishing).
 2. **Counting on phones:** areas, scan / search / type, quantities, My counts with undo, not on the list, learned
    barcodes, poor signal. Check the phone layout and dark mode.
 3. **Review and sign-off:** progress, differences by value, recounts, items not counted, the sign-off lock, and the two
