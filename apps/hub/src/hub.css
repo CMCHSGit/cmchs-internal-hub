@@ -505,6 +505,7 @@ a.menu-item { color: inherit; text-decoration: none; }
 /* Service menu: each tool's icon and left edge take its group's colour (SERVICE_GROUPS in tools.js). */
 .svc-item { border-left: 3px solid var(--grp); border-radius: 0 var(--radius-md, 8px) var(--radius-md, 8px) 0; }
 .svc-item svg { color: var(--grp); }
+.svc-item.svc-start { margin-top: 6px; }
 :root[data-theme="dark"] .svc-item { border-left-color: var(--grp-dark); }
 :root[data-theme="dark"] .svc-item svg { color: var(--grp-dark); }
 .person-link { color: inherit; }

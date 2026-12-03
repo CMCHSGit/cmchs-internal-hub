@@ -44,9 +44,16 @@ export const serviceGroupOf = id => SERVICE_GROUPS[GROUP_OF[id]] || SERVICE_GROU
 /** Inline custom properties the CSS reads for a tool's colour. */
 export const groupStyle = id => { const g = serviceGroupOf(id); return { '--grp': g.color, '--grp-dark': g.dark } }
 
-/** Alphabetical by the name shown in the menu, so a new tool lands in the right place without anyone ordering it. */
+const GROUP_KEYS = Object.keys(SERVICE_GROUPS)
+const groupRank = id => GROUP_KEYS.indexOf(GROUP_OF[id] in SERVICE_GROUPS ? GROUP_OF[id] : 'other')
+/** Sorts service tools by colour: grouped in SERVICE_GROUPS' order (the order of the Service page's key), then
+    alphabetical by `name(tool)` within a group, so a new tool lands in the right place without anyone ordering it. */
+export const byGroupThen = name => (a, b) =>
+  groupRank(a.id) - groupRank(b.id) || name(a).localeCompare(name(b), 'en', { sensitivity: 'base' })
+
+/** The menu's order: by colour group, then by the name shown in the menu. */
 export const serviceTools = SERVICE_TOOL_IDS.map(id => tools.find(t => t.id === id)).filter(Boolean)
-  .sort((a, b) => (a.short || a.name).localeCompare(b.short || b.name, 'en', { sensitivity: 'base' }))
+  .sort(byGroupThen(t => t.short || t.name))
 
 export function toolGroups() {
   const known = CATEGORIES.map(([name, c1, c2]) => ({ name, c1, c2 }))
