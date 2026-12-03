@@ -116,22 +116,27 @@ export function fmtDate(s) {
 }
 
 /**
- * An item's stored date (MfgDate, PurchaseDate) as YYYY-MM-DD, a year typed alone as YYYY, or '' when there's
- * none ("TBA", "N/A", "-", blank). Old imports stored them several ways: as that, DD/MM/YYYY, or an Excel day
- * number (counted from 30 Dec 1899, as importDate does).
+ * An item's stored date (MfgDate, PurchaseDate, Counted) as YYYY-MM-DD, a year typed alone as YYYY, or '' when
+ * there's none ("TBA", "N/A", "-", blank, a count from the old spreadsheet). Old imports stored them several ways:
+ * as that, DD/MM/YYYY, or an Excel day number (counted from 30 Dec 1899, as importDate does); a count is
+ * "Counted DD/MM/YYYY" (countItem).
  */
 export function storedDate(v) {
-  const s = String(v ?? '').trim()
+  const s = String(v ?? '').trim().replace(/^counted\s+/i, '')
   if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10)
-  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s)
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})\b/.exec(s)
   if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`
   if (/^\d{5}$/.test(s)) return new Date(Date.UTC(1899, 11, 30 + Number(s))).toISOString().slice(0, 10)
   if (/^(19|20)\d{2}$/.test(s)) return s
   return ''
 }
 
-/** The dates the Equipment tab filters by: the hash's `date=` value, the item's field, its label. */
-export const DATE_FILTERS = [['made', 'MfgDate', 'Manufactured'], ['bought', 'PurchaseDate', 'Purchased']]
+/** The dates the Equipment tab filters by: the hash's `date=` value, the item's field, its label, and its chip with any date or none. */
+export const DATE_FILTERS = [
+  ['made', 'MfgDate', 'Manufactured', 'Has a manufacture date', 'No manufacture date'],
+  ['bought', 'PurchaseDate', 'Purchased', 'Has a purchase date', 'No purchase date'],
+  ['counted', 'Counted', 'Last counted', 'Has a count date', 'No count date'],
+]
 
 /**
  * The Equipment tab's date filter from its hash (`date=made&from=2015-01-01&to=2019-12-31`, or `none=1` for the ones
@@ -140,8 +145,8 @@ export const DATE_FILTERS = [['made', 'MfgDate', 'Manufactured'], ['bought', 'Pu
 export function dateFilterOf(params = {}) {
   const f = DATE_FILTERS.find(([k]) => k === params.date)
   const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '')
-  if (!f) return { key: '', field: '', label: '', from: '', to: '', none: false }
-  return { key: f[0], field: f[1], label: f[2], from: day(params.from), to: day(params.to), none: params.none === '1' }
+  if (!f) return { key: '', field: '', label: '', has: '', hasNot: '', from: '', to: '', none: false }
+  return { key: f[0], field: f[1], label: f[2], has: f[3], hasNot: f[4], from: day(params.from), to: day(params.to), none: params.none === '1' }
 }
 
 /**
@@ -155,6 +160,54 @@ export function matchesDate(e, { field, from = '', to = '', none = false } = {})
   if (!d) return false
   const first = d.length === 4 ? `${d}-01-01` : d, last = d.length === 4 ? `${d}-12-31` : d
   return (!from || last >= from) && (!to || first <= to)
+}
+
+/**
+ * The Equipment tab's Filters (beside the status chips) from its hash: model, at (the hospital or customer it's on
+ * loan or booked to), shelf, tile ('yes' | 'no': has a Tile number or not) and the date filter (dateFilterOf).
+ */
+export function equipmentFilterOf(params = {}) {
+  const tile = params.tile === 'yes' || params.tile === 'no' ? params.tile : ''
+  return { model: String(params.model || '').trim(), at: String(params.at || '').trim(), shelf: String(params.shelf || '').trim(), tile, dates: dateFilterOf(params) }
+}
+
+const sameText = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase()
+
+/** Whether an item, with its status (statusOf), passes the Filters. Case and spacing at the ends don't matter. */
+export function matchesFilters(e, st, f) {
+  if (!e) return false
+  if (f.model && !sameText(e.Model, f.model)) return false
+  if (f.at && !sameText(st?.loanTo, f.at)) return false
+  if (f.shelf && !sameText(e.ShelfLocation, f.shelf)) return false
+  if (f.tile && (f.tile === 'yes') !== !!String(e.TileNo || '').trim()) return false
+  return matchesDate(e, f.dates || {})
+}
+
+/** What the pickers offer, from the list ([{ e, st }]): every model, hospital (on loan or booked to) and shelf, each once, sorted. */
+export function filterChoices(rows = []) {
+  const uniq = (vals) => {
+    const seen = new Map()
+    for (const v of vals) { const t = String(v || '').trim(); if (t && !seen.has(t.toLowerCase())) seen.set(t.toLowerCase(), t) }
+    return [...seen.values()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
+  }
+  return { models: uniq(rows.map((x) => x.e?.Model)), places: uniq(rows.map((x) => x.st?.loanTo)), shelves: uniq(rows.map((x) => x.e?.ShelfLocation)) }
+}
+
+/** The Filters that are on, as chips: the words, and the hash values that take each off. */
+export function filterChips(f) {
+  const out = []
+  if (f.model) out.push({ key: 'model', label: `Model: ${f.model}`, clear: { model: undefined } })
+  if (f.at) out.push({ key: 'at', label: `At: ${f.at}`, clear: { at: undefined } })
+  if (f.shelf) out.push({ key: 'shelf', label: `Shelf: ${f.shelf}`, clear: { shelf: undefined } })
+  if (f.tile) out.push({ key: 'tile', label: f.tile === 'yes' ? 'Has a Tile' : 'No Tile', clear: { tile: undefined } })
+  const d = f.dates || {}
+  if (d.field) {
+    const label = d.none ? d.hasNot
+      : d.from && d.to ? `${d.label} ${fmtDate(d.from)} to ${fmtDate(d.to)}`
+        : d.from ? `${d.label} from ${fmtDate(d.from)}` : d.to ? `${d.label} up to ${fmtDate(d.to)}` : d.has
+    out.push({ key: 'date', label, clear: { date: undefined, from: undefined, to: undefined, none: undefined } })
+  }
+  return out
 }
 
 /** Every field an item has, in the old tracker's order (old: MF), with its label. */
