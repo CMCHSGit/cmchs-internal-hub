@@ -9,7 +9,19 @@
 .eq-count { margin-left: 4px; color: var(--text-muted); font-weight: 400; }
 .tag-selected .eq-count { color: inherit; }
 .eq-search { max-width: 520px; }
-/* The Equipment tab's date filter: which date, from, to, Not recorded, Clear (App.jsx Equipment). */
+/* The Equipment tab's Filters (App.jsx Equipment): a button at the end of the status chips opens a panel (model,
+   hospital, shelf, Tile, then the date: which, from, to, Not recorded); closed, the filters that are on show as chips. */
+.eq-filterbar { display: flex; align-items: flex-start; gap: 8px; }
+.eq-filterbar .eq-filters { flex: 1 1 auto; min-width: 0; }
+.eq-filter-btn { flex: none; margin-left: auto; color: var(--accent-fg); font-weight: 600; border-color: var(--accent-fg); }
+.eq-filter-btn[aria-expanded="true"] { background: var(--surface-subtle); }
+.eq-filter-n { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--chs-purple); color: var(--text-inverse); font-size: 12px; line-height: 1; }
+.eq-filter-panel { display: flex; flex-direction: column; gap: 14px; padding: 14px 16px; }
+.eq-filter-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 12px; }
+.eq-filter-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border-hairline); }
+.eq-filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+@media (max-width: 759px) { .eq-filterbar .eq-filters { margin-right: 0; padding-right: 0; } .eq-filter-grid { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 519px) { .eq-filter-grid { grid-template-columns: 1fr; } }
 .eq-datefilter { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
 .eq-datefilter .field { flex: 0 1 180px; min-width: 140px; }
 .eq-datefilter .tag, .eq-datefilter .btn { margin-bottom: 6px; }

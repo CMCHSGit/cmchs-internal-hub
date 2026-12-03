@@ -17,7 +17,7 @@ import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import { Boxes, CalendarDays, History as HistoryIcon, LayoutDashboard, MapPin, MoreHorizontal, PackageMinus, PlusCircle, ScanLine, SlidersHorizontal, Truck } from 'lucide-react'
 import { Alert, Badge, Button, Dialog, Loading, Toast, useConfirm, useToast } from '../../../shared/ui/index.jsx'
 import { StoreProvider, useStore } from './store.jsx'
-import { DATE_FILTERS, FIELDS, STATUSES, actionCount, dateFilterOf, findByIdOrNo, fmtDate, historyFor, isLoanLongTerm, isOut, linkTarget, loanSections, matchesDate, overviewOf, searchEquipment, statusOf, storedDate, tileSeen, upcomingFor } from './model.js'
+import { DATE_FILTERS, FIELDS, STATUSES, actionCount, equipmentFilterOf, filterChips, filterChoices, findByIdOrNo, fmtDate, historyFor, isLoanLongTerm, isOut, linkTarget, loanSections, matchesFilters, overviewOf, searchEquipment, statusOf, storedDate, tileSeen, upcomingFor } from './model.js'
 import { badgeText, setBadge } from '../../../shared/badges.js'
 import { isLocal, readTiles } from './db.js'
 import Loans from './Loans.jsx'
@@ -166,8 +166,10 @@ function Equipment({ s, params, setParams, go, onDone }) {
   const [busy, setBusy] = useState(false)
   const [confirmDialog, confirm] = useConfirm()
   const filter = STATUSES.some((x) => x.key === params.show) ? params.show : 'all'
-  // By manufacture or purchase date (#/equipment?date=made&from=…&to=…, or none=1): that date shows as a column, oldest first.
-  const dates = dateFilterOf(params)
+  // Filters, behind the button beside the status chips (#/equipment?model=…&at=…&shelf=…&tile=yes|no, and
+  // date=made|bought|counted&from=…&to=… or none=1): while a date is chosen it shows as a column, oldest first.
+  const fx = equipmentFilterOf(params), dates = fx.dates
+  const [panel, setPanel] = useState(false)
   const [sort, setSort] = useState(() => ({ key: dates.field ? 'date' : 'CHSAssetNo', dir: 1, auto: true }))
   const sortKey = sort.key === 'date' && !dates.field ? 'CHSAssetNo' : sort.key
   // Tile sync's last-seen places, by Tile number (old: _tileLocationCache): the old database before the cutover, Firestore after it (db.js readTiles).
@@ -194,21 +196,36 @@ function Equipment({ s, params, setParams, go, onDone }) {
     const hits = searchEquipment(withStatus.map((x) => x.e), q), found = new Set(hits)
     const byRank = q.trim() && sort.auto // searching: best matches first, until a column heading is clicked
     const place = new Map(hits.map((e, i) => [e, i]))
-    return withStatus.filter((x) => found.has(x.e) && (filter === 'all' || x.st.key === filter) && matchesDate(x.e, dates)).sort((a, b) => {
+    return withStatus.filter((x) => found.has(x.e) && (filter === 'all' || x.st.key === filter) && matchesFilters(x.e, x.st, fx)).sort((a, b) => {
       if (byRank) return place.get(a.e) - place.get(b.e)
       const k = sortKey
       const val = (x) => (k === 'status' ? x.st.key : k === 'tile' ? tileOf(x.e)?.location || '' : k === 'date' ? storedDate(x.e[dates.field]) : String(x.e[k] ?? ''))
       const av = val(a), bv = val(b)
       return av.localeCompare(bv, undefined, { numeric: true }) * sort.dir
     })
-  }, [withStatus, q, filter, sort, tiles, dates.field, dates.from, dates.to, dates.none]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [withStatus, q, filter, sort, tiles, fx.model, fx.at, fx.shelf, fx.tile, dates.field, dates.from, dates.to, dates.none]) // eslint-disable-line react-hooks/exhaustive-deps
   const undated = useMemo(() => (dates.field ? withStatus.filter((x) => !storedDate(x.e[dates.field])).length : 0), [withStatus, dates.field])
+  const choices = useMemo(() => filterChoices(withStatus), [withStatus])
+  // A picker's value as its list spells it (a link may have typed "whanganui hospital").
+  const valueIn = (list, cur) => list.find((x) => x.toLowerCase() === cur.toLowerCase()) || cur
+  const chips = filterChips({ ...fx, model: valueIn(choices.models, fx.model), at: valueIn(choices.places, fx.at), shelf: valueIn(choices.shelves, fx.shelf) })
 
   const pick = (k) => setParams({ ...params, show: k === 'all' ? '' : k })
   const pickDate = (k) => {
     setParams({ ...params, date: k || undefined, ...(k ? {} : { from: undefined, to: undefined, none: undefined }) })
     if (k) setSort({ key: 'date', dir: 1, auto: true })
   }
+  const clearFilters = () => setParams({ ...params, model: undefined, at: undefined, shelf: undefined, tile: undefined, date: undefined, from: undefined, to: undefined, none: undefined })
+  // A picker's list, with the value a link chose even if nothing on the list has it now.
+  const listWith = (list, cur) => (cur && !list.some((x) => x.toLowerCase() === cur.toLowerCase()) ? [cur, ...list] : list)
+  const picker = (key, label, any, list) => (
+    <label className="field"><span className="field-label">{label}</span>
+      <select value={valueIn(list, fx[key])} onChange={(ev) => setParams({ ...params, [key]: ev.target.value || undefined })}>
+        <option value="">{any}</option>
+        {listWith(list, fx[key]).map((v) => <option key={v} value={v}>{v}</option>)}
+      </select>
+    </label>
+  )
   const item = open && findByIdOrNo(s.equipment || [], open) // ?item= is an id (a loan's row) or an asset number (a label's QR)
 
   const ticked = (s.equipment || []).filter((e) => e && sel.has(e.id))
@@ -252,36 +269,72 @@ function Equipment({ s, params, setParams, go, onDone }) {
 
   return (
     <>
-      <nav className="eq-filters" aria-label="Show">
-        {[['all', 'All'], ...STATUSES.map((x) => [x.key, x.label])].map(([k, label]) => (
-          <button key={k} type="button" className={`tag${filter === k ? ' tag-selected' : ''}`} aria-pressed={filter === k} onClick={() => pick(k)}>
-            {label} <span className="eq-count">{counts[k] || 0}</span>
-          </button>
-        ))}
-      </nav>
+      <div className="eq-filterbar">
+        <nav className="eq-filters" aria-label="Show">
+          {[['all', 'All'], ...STATUSES.map((x) => [x.key, x.label])].map(([k, label]) => (
+            <button key={k} type="button" className={`tag${filter === k ? ' tag-selected' : ''}`} aria-pressed={filter === k} onClick={() => pick(k)}>
+              {label} <span className="eq-count">{counts[k] || 0}</span>
+            </button>
+          ))}
+        </nav>
+        <button type="button" className={`tag eq-filter-btn${chips.length ? ' eq-filter-on' : ''}`} aria-expanded={panel} aria-controls="eq-filter-panel" onClick={() => setPanel((x) => !x)}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M3 6h11M18 6h3M3 12h4M11 12h10M3 18h13M20 18h1" /><circle cx="16" cy="6" r="2" /><circle cx="9" cy="12" r="2" /><circle cx="18" cy="18" r="2" />
+          </svg>
+          Filters{chips.length > 0 && <span className="eq-filter-n">{chips.length}</span>}
+        </button>
+      </div>
+      {panel && (
+        <section id="eq-filter-panel" className="card eq-filter-panel" aria-label="Filters">
+          <div className="eq-filter-grid">
+            {picker('model', 'Model', 'Any model', choices.models)}
+            {picker('at', 'Hospital or customer', 'Anywhere', choices.places)}
+            {picker('shelf', 'Shelf', 'Any shelf', choices.shelves)}
+            <label className="field"><span className="field-label">Tile</span>
+              <select value={fx.tile} onChange={(ev) => setParams({ ...params, tile: ev.target.value || undefined })}>
+                <option value="">With or without</option><option value="yes">Has a Tile</option><option value="no">No Tile</option>
+              </select>
+            </label>
+          </div>
+          <div className="eq-datefilter" role="group" aria-label="Filter by date">
+            <label className="field"><span className="field-label">Date</span>
+              <select value={dates.key} onChange={(ev) => pickDate(ev.target.value)}>
+                <option value="">Any date</option>
+                {DATE_FILTERS.map(([k, , label]) => <option key={k} value={k}>{label}</option>)}
+              </select>
+            </label>
+            {dates.field && (<>
+              <label className="field"><span className="field-label">From</span>
+                <input className="input" type="date" value={dates.from} max={dates.to || undefined} disabled={dates.none} onChange={(ev) => setParams({ ...params, from: ev.target.value || undefined })} />
+              </label>
+              <label className="field"><span className="field-label">To</span>
+                <input className="input" type="date" value={dates.to} min={dates.from || undefined} disabled={dates.none} onChange={(ev) => setParams({ ...params, to: ev.target.value || undefined })} />
+              </label>
+              <button type="button" className={`tag${dates.none ? ' tag-selected' : ''}`} aria-pressed={dates.none} onClick={() => setParams({ ...params, none: dates.none ? undefined : '1' })}>
+                Not recorded <span className="eq-count">{undated}</span>
+              </button>
+            </>)}
+          </div>
+          <div className="eq-filter-foot">
+            <span className="text-sm text-muted eq-grow">{rows.length} of {withStatus.length} shown</span>
+            <button type="button" className="btn btn-ghost btn-sm" disabled={!chips.length} onClick={clearFilters}>Clear all</button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => setPanel(false)}>Done</button>
+          </div>
+        </section>
+      )}
+      {!panel && chips.length > 0 && (
+        <div className="eq-filter-chips" role="group" aria-label="Filters on">
+          {chips.map((c) => (
+            <button key={c.key} type="button" className="tag tag-selected" aria-label={`Take off the filter ${c.label}`} onClick={() => setParams({ ...params, ...c.clear })}>
+              {c.label} <span aria-hidden="true">×</span>
+            </button>
+          ))}
+          <button type="button" className="btn btn-ghost btn-sm" onClick={clearFilters}>Clear all</button>
+        </div>
+      )}
       <label className="field eq-search"><span className="visually-hidden">Search equipment</span>
         <input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Asset no., model, serial, hospital, shelf or notes" autoComplete="off" />
       </label>
-      <div className="eq-datefilter" role="group" aria-label="Filter by date">
-        <label className="field"><span className="field-label">Date</span>
-          <select value={dates.key} onChange={(ev) => pickDate(ev.target.value)}>
-            <option value="">Any date</option>
-            {DATE_FILTERS.map(([k, , label]) => <option key={k} value={k}>{label}</option>)}
-          </select>
-        </label>
-        {dates.field && (<>
-          <label className="field"><span className="field-label">From</span>
-            <input className="input" type="date" value={dates.from} max={dates.to || undefined} disabled={dates.none} onChange={(ev) => setParams({ ...params, from: ev.target.value || undefined })} />
-          </label>
-          <label className="field"><span className="field-label">To</span>
-            <input className="input" type="date" value={dates.to} min={dates.from || undefined} disabled={dates.none} onChange={(ev) => setParams({ ...params, to: ev.target.value || undefined })} />
-          </label>
-          <button type="button" className={`tag${dates.none ? ' tag-selected' : ''}`} aria-pressed={dates.none} onClick={() => setParams({ ...params, none: dates.none ? undefined : '1' })}>
-            Not recorded <span className="eq-count">{undated}</span>
-          </button>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => pickDate('')}>Clear</button>
-        </>)}
-      </div>
       <div className="eq-actions-row eq-shown">
         <p className="text-sm text-muted eq-grow">{rows.length} of {withStatus.length} {withStatus.length === 1 ? 'item' : 'items'}</p>
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => go('labels')}>QR labels</button>
