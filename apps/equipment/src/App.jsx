@@ -17,7 +17,7 @@ import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import { Boxes, CalendarDays, History as HistoryIcon, LayoutDashboard, MapPin, MoreHorizontal, PackageMinus, PlusCircle, ScanLine, SlidersHorizontal, Truck } from 'lucide-react'
 import { Alert, Badge, Button, Dialog, Loading, Toast, useConfirm, useToast } from '../../../shared/ui/index.jsx'
 import { StoreProvider, useStore } from './store.jsx'
-import { FIELDS, STATUSES, actionCount, findByIdOrNo, fmtDate, historyFor, isLoanLongTerm, isOut, linkTarget, loanSections, overviewOf, searchEquipment, statusOf, tileSeen, upcomingFor } from './model.js'
+import { DATE_FILTERS, FIELDS, STATUSES, actionCount, dateFilterOf, findByIdOrNo, fmtDate, historyFor, isLoanLongTerm, isOut, linkTarget, loanSections, matchesDate, overviewOf, searchEquipment, statusOf, storedDate, tileSeen, upcomingFor } from './model.js'
 import { badgeText, setBadge } from '../../../shared/badges.js'
 import { isLocal, readTiles } from './db.js'
 import Loans from './Loans.jsx'
@@ -166,7 +166,10 @@ function Equipment({ s, params, setParams, go, onDone }) {
   const [busy, setBusy] = useState(false)
   const [confirmDialog, confirm] = useConfirm()
   const filter = STATUSES.some((x) => x.key === params.show) ? params.show : 'all'
-  const [sort, setSort] = useState({ key: 'CHSAssetNo', dir: 1, auto: true })
+  // By manufacture or purchase date (#/equipment?date=made&from=…&to=…, or none=1): that date shows as a column, oldest first.
+  const dates = dateFilterOf(params)
+  const [sort, setSort] = useState(() => ({ key: dates.field ? 'date' : 'CHSAssetNo', dir: 1, auto: true }))
+  const sortKey = sort.key === 'date' && !dates.field ? 'CHSAssetNo' : sort.key
   // Tile sync's last-seen places, by Tile number (old: _tileLocationCache): the old database before the cutover, Firestore after it (db.js readTiles).
   const [tiles, setTiles] = useState(null)
   useEffect(() => { readTiles().then(setTiles) }, [])
@@ -191,16 +194,21 @@ function Equipment({ s, params, setParams, go, onDone }) {
     const hits = searchEquipment(withStatus.map((x) => x.e), q), found = new Set(hits)
     const byRank = q.trim() && sort.auto // searching: best matches first, until a column heading is clicked
     const place = new Map(hits.map((e, i) => [e, i]))
-    return withStatus.filter((x) => found.has(x.e) && (filter === 'all' || x.st.key === filter)).sort((a, b) => {
+    return withStatus.filter((x) => found.has(x.e) && (filter === 'all' || x.st.key === filter) && matchesDate(x.e, dates)).sort((a, b) => {
       if (byRank) return place.get(a.e) - place.get(b.e)
-      const k = sort.key
-      const val = (x) => (k === 'status' ? x.st.key : k === 'tile' ? tileOf(x.e)?.location || '' : String(x.e[k] ?? ''))
+      const k = sortKey
+      const val = (x) => (k === 'status' ? x.st.key : k === 'tile' ? tileOf(x.e)?.location || '' : k === 'date' ? storedDate(x.e[dates.field]) : String(x.e[k] ?? ''))
       const av = val(a), bv = val(b)
       return av.localeCompare(bv, undefined, { numeric: true }) * sort.dir
     })
-  }, [withStatus, q, filter, sort, tiles]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [withStatus, q, filter, sort, tiles, dates.field, dates.from, dates.to, dates.none]) // eslint-disable-line react-hooks/exhaustive-deps
+  const undated = useMemo(() => (dates.field ? withStatus.filter((x) => !storedDate(x.e[dates.field])).length : 0), [withStatus, dates.field])
 
   const pick = (k) => setParams({ ...params, show: k === 'all' ? '' : k })
+  const pickDate = (k) => {
+    setParams({ ...params, date: k || undefined, ...(k ? {} : { from: undefined, to: undefined, none: undefined }) })
+    if (k) setSort({ key: 'date', dir: 1, auto: true })
+  }
   const item = open && findByIdOrNo(s.equipment || [], open) // ?item= is an id (a loan's row) or an asset number (a label's QR)
 
   const ticked = (s.equipment || []).filter((e) => e && sel.has(e.id))
@@ -239,7 +247,8 @@ function Equipment({ s, params, setParams, go, onDone }) {
     setSel(new Set())
     onDone?.(`${plural(ticked.length, 'device')} counted${back ? `, ${back} marked as returned` : ''}.`)
   })
-  const COLUMNS = [['CHSAssetNo', 'Asset no.'], ['Model', 'Model'], ['SerialNo', 'Serial no.'], ['status', 'Status'], ['Location', 'Location'], ['ShelfLocation', 'Shelf'], ['tile', 'Tile']]
+  const COLUMNS = [['CHSAssetNo', 'Asset no.'], ['Model', 'Model'], ['SerialNo', 'Serial no.'], ...(dates.field ? [['date', dates.label]] : []),
+    ['status', 'Status'], ['Location', 'Location'], ['ShelfLocation', 'Shelf'], ['tile', 'Tile']]
 
   return (
     <>
@@ -253,6 +262,26 @@ function Equipment({ s, params, setParams, go, onDone }) {
       <label className="field eq-search"><span className="visually-hidden">Search equipment</span>
         <input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Asset no., model, serial, hospital, shelf or notes" autoComplete="off" />
       </label>
+      <div className="eq-datefilter" role="group" aria-label="Filter by date">
+        <label className="field"><span className="field-label">Date</span>
+          <select value={dates.key} onChange={(ev) => pickDate(ev.target.value)}>
+            <option value="">Any date</option>
+            {DATE_FILTERS.map(([k, , label]) => <option key={k} value={k}>{label}</option>)}
+          </select>
+        </label>
+        {dates.field && (<>
+          <label className="field"><span className="field-label">From</span>
+            <input className="input" type="date" value={dates.from} max={dates.to || undefined} disabled={dates.none} onChange={(ev) => setParams({ ...params, from: ev.target.value || undefined })} />
+          </label>
+          <label className="field"><span className="field-label">To</span>
+            <input className="input" type="date" value={dates.to} min={dates.from || undefined} disabled={dates.none} onChange={(ev) => setParams({ ...params, to: ev.target.value || undefined })} />
+          </label>
+          <button type="button" className={`tag${dates.none ? ' tag-selected' : ''}`} aria-pressed={dates.none} onClick={() => setParams({ ...params, none: dates.none ? undefined : '1' })}>
+            Not recorded <span className="eq-count">{undated}</span>
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => pickDate('')}>Clear</button>
+        </>)}
+      </div>
       <div className="eq-actions-row eq-shown">
         <p className="text-sm text-muted eq-grow">{rows.length} of {withStatus.length} {withStatus.length === 1 ? 'item' : 'items'}</p>
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => go('labels')}>QR labels</button>
@@ -282,9 +311,9 @@ function Equipment({ s, params, setParams, go, onDone }) {
           <thead><tr>
             <th className="eq-browse-tick"><input type="checkbox" checked={allShown} disabled={!rows.length} onChange={toggleShown} aria-label="Tick all shown" title="Tick all shown" /></th>
             {COLUMNS.map(([k, label]) => (
-            <th key={k} aria-sort={sort.key === k ? (sort.dir > 0 ? 'ascending' : 'descending') : undefined}>
+            <th key={k} aria-sort={sortKey === k ? (sort.dir > 0 ? 'ascending' : 'descending') : undefined}>
               <button type="button" className="data-table-sort" onClick={() => setSort((x) => ({ key: k, dir: x.key === k && !x.auto ? -x.dir : 1 }))}>
-                {label}{sort.key === k && <span aria-hidden="true">{sort.dir > 0 ? '▲' : '▼'}</span>}
+                {label}{sortKey === k && <span aria-hidden="true">{sort.dir > 0 ? '▲' : '▼'}</span>}
               </button>
             </th>
           ))}</tr></thead>
@@ -297,6 +326,7 @@ function Equipment({ s, params, setParams, go, onDone }) {
                 <td data-label="Asset no."><span className="eq-strong">{e.CHSAssetNo}</span></td>
                 <td data-label="Model"><div>{e.Model}{e.Description && <span className="eq-small">{e.Description}</span>}</div></td>
                 <td data-label="Serial no." className="eq-mono">{e.SerialNo}</td>
+                {dates.field && <td data-label={dates.label}>{storedDate(e[dates.field]) ? fmtDate(storedDate(e[dates.field])) : e[dates.field] || ''}</td>}
                 <td data-label="Status"><Status st={st} /></td>
                 <td data-label="Location">{isOut(e) ? e.Location : ''}</td>
                 <td data-label="Shelf">{e.ShelfLocation}</td>
