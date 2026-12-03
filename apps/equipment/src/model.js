@@ -115,6 +115,48 @@ export function fmtDate(s) {
   return m ? `${Number(m[3])}-${MONTHS[Number(m[2]) - 1]}-${m[1]}` : String(s || '')
 }
 
+/**
+ * An item's stored date (MfgDate, PurchaseDate) as YYYY-MM-DD, a year typed alone as YYYY, or '' when there's
+ * none ("TBA", "N/A", "-", blank). Old imports stored them several ways: as that, DD/MM/YYYY, or an Excel day
+ * number (counted from 30 Dec 1899, as importDate does).
+ */
+export function storedDate(v) {
+  const s = String(v ?? '').trim()
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10)
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s)
+  if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`
+  if (/^\d{5}$/.test(s)) return new Date(Date.UTC(1899, 11, 30 + Number(s))).toISOString().slice(0, 10)
+  if (/^(19|20)\d{2}$/.test(s)) return s
+  return ''
+}
+
+/** The dates the Equipment tab filters by: the hash's `date=` value, the item's field, its label. */
+export const DATE_FILTERS = [['made', 'MfgDate', 'Manufactured'], ['bought', 'PurchaseDate', 'Purchased']]
+
+/**
+ * The Equipment tab's date filter from its hash (`date=made&from=2015-01-01&to=2019-12-31`, or `none=1` for the ones
+ * with no date): { key, field, label, from, to, none }, field '' when there's none. Dates that aren't YYYY-MM-DD are ignored.
+ */
+export function dateFilterOf(params = {}) {
+  const f = DATE_FILTERS.find(([k]) => k === params.date)
+  const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '')
+  if (!f) return { key: '', field: '', label: '', from: '', to: '', none: false }
+  return { key: f[0], field: f[1], label: f[2], from: day(params.from), to: day(params.to), none: params.none === '1' }
+}
+
+/**
+ * Whether an item passes the date filter. No field: everything does. `none`: only items without that date. Otherwise
+ * items with it, between from and to (each optional, both days included); a year alone passes if any of it is in range.
+ */
+export function matchesDate(e, { field, from = '', to = '', none = false } = {}) {
+  if (!field) return true
+  const d = storedDate(e?.[field])
+  if (none) return !d
+  if (!d) return false
+  const first = d.length === 4 ? `${d}-01-01` : d, last = d.length === 4 ? `${d}-12-31` : d
+  return (!from || last >= from) && (!to || first <= to)
+}
+
 /** Every field an item has, in the old tracker's order (old: MF), with its label. */
 export const FIELDS = [
   ['CHSAssetNo', 'CHS asset no.'], ['Model', 'Model'], ['Description', 'Description'], ['SerialNo', 'Serial no.'],

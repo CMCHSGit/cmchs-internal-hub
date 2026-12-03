@@ -9,6 +9,11 @@
 .eq-count { margin-left: 4px; color: var(--text-muted); font-weight: 400; }
 .tag-selected .eq-count { color: inherit; }
 .eq-search { max-width: 520px; }
+/* The Equipment tab's date filter: which date, from, to, Not recorded, Clear (App.jsx Equipment). */
+.eq-datefilter { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
+.eq-datefilter .field { flex: 0 1 180px; min-width: 140px; }
+.eq-datefilter .tag, .eq-datefilter .btn { margin-bottom: 6px; }
+@media (max-width: 519px) { .eq-datefilter .field { flex: 1 1 40%; } .eq-datefilter .field:first-child { flex-basis: 100%; } }
 .eq-shown { margin: -4px 0 0; }
 .eq-strong { font-weight: 600; color: var(--text-strong); }
 .eq-small { display: block; margin-top: 2px; font: var(--type-caption); color: var(--text-muted); }
