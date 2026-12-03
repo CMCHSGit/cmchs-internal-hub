@@ -121,8 +121,9 @@ function ServiceMenu({ on }) {
           <a className="menu-item" role="menuitem" href="/service/" onClick={() => setOpen(false)}>
             <Icon name="wrench" size={16} /> All service tools
           </a>
-          {serviceTools.map(t => (
-            <a key={t.id} className="menu-item svc-item" role="menuitem" href={t.link} style={groupStyle(t.id)} title={serviceGroupOf(t.id).name} onClick={() => setOpen(false)}>
+          {serviceTools.map((t, i) => (
+            // In colour groups (tools.js): the first tool of each group has a little space above it.
+            <a key={t.id} className={`menu-item svc-item${i && serviceGroupOf(t.id) !== serviceGroupOf(serviceTools[i - 1].id) ? ' svc-start' : ''}`} role="menuitem" href={t.link} style={groupStyle(t.id)} title={serviceGroupOf(t.id).name} onClick={() => setOpen(false)}>
               <Icon name={t.icon} size={16} /> {t.short || t.name}
             </a>
           ))}
