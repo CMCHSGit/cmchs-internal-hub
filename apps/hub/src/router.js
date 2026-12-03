@@ -30,6 +30,7 @@ export const SECTIONS = [
   { id: 'logreader', prefix: '/logreader/' },
   { id: 'monitordata', prefix: '/monitordata/' },
   { id: 'qr', prefix: '/qr/' },
+  { id: 'stock', prefix: '/stock/' },
   // The rebuilt demo tracker while it's built (INTEGRATION-PLAN.md step 4).
   { id: 'equipment', prefix: '/equipment/' },
   // These two route on real paths inside (/schedule/my, /settings/people),

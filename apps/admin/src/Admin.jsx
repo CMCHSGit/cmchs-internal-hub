@@ -8,6 +8,7 @@ import { TEAMS, teamLabel } from '../../schedule/src/utils/teams'
 import { logActivity } from '../../schedule/src/utils/activityLog'
 import { Badge, Button, Loading, Switch } from '../../schedule/src/components/ui'
 import { TRACKER_ROLES, setMemberRole, trackerRoleLabel } from './tracker'
+import { STOCK_ROLES } from '../../../shared/can.js'
 
 /*
  * People and access, and everyone's notifications: two pages of the one
@@ -64,6 +65,11 @@ export function UsersTab() {
     showToast('Saved.')
     if (field === 'kbEditor') {
       logActivity(user, value ? `Made ${name} a knowledge base editor in Settings.` : `Took away ${name}'s knowledge base editor switch in Settings.`)
+      return
+    }
+    if (field === 'stockRole') {
+      const role = STOCK_ROLES.find(r => r.id === value)?.label.toLowerCase()
+      logActivity(user, role ? `Made ${name} a stock take ${role} in Settings.` : `Took away ${name}'s stock take role in Settings.`)
       return
     }
     if (field === 'simproAccess') {
@@ -132,6 +138,13 @@ export function UsersTab() {
         Service Orders job lookup. Admins always have it. Deleting assets in Simpro stays admins only.
       </p>
 
+      <h2 className="admin-side-title">Stock take role</h2>
+      <p className="text-sm text-muted">
+        Who can use <a href="/stock/">Stock take</a>. A counter counts on their phone. A stock admin sets stock takes up
+        from the MoneyWorks export, reviews them and asks for recounts. An approver signs them off. Only stock admins and
+        approvers see MoneyWorks’ quantities and costs. Admins can always do all three.
+      </p>
+
       <h2 className="admin-side-title">Demo tracker role</h2>
       <p className="text-sm text-muted">
         Account managers get reminders for their own loans; Service &amp; Projects get the ones they handle.
@@ -167,7 +180,7 @@ export function UsersTab() {
       {loading ? <Loading /> : (
         <div className="card admin-list admin-people">
           <div className="admin-item admin-people-head" aria-hidden="true">
-            <span>Name</span><span>Team</span><span>Role</span><span>Simpro</span><span>Knowledge</span><span>Demo tracker</span>
+            <span>Name</span><span>Team</span><span>Role</span><span>Simpro</span><span>Knowledge</span><span>Stock take</span><span>Demo tracker</span>
           </div>
           {users.map(u => (
             <div key={u.uid} className="admin-item">
@@ -203,6 +216,7 @@ export function UsersTab() {
                 </select>
                 <SimproAccess person={u} onChange={on => updateUser(u.uid, 'simproAccess', on)} />
                 <KbEditor person={u} onChange={on => updateUser(u.uid, 'kbEditor', on)} />
+                <StockRole person={u} onChange={role => updateUser(u.uid, 'stockRole', role || null)} />
                 <TrackerRole person={u} onChange={role => setTrackerRole(u, role)} />
                 {u.pending && (
                   <Button variant="ghost" size="sm" className="admin-remove" style={{ color: 'var(--status-critical)' }} onClick={() => removePerson(u)}>Remove</Button>
@@ -216,6 +230,28 @@ export function UsersTab() {
 
       <Toast message={toast} />
     </div>
+  )
+}
+
+/**
+ * users/{uid}.stockRole: the stock take (apps/stock, shared/can.js). Counter counts; Stock admin sets up and reviews stock
+ * takes; Approver signs them off. Admins can always do all three. Only an admin can set it (rules/firestore.rules).
+ */
+function StockRole({ person, onChange }) {
+  if (person.role === 'admin') {
+    return <span className="admin-simpro text-sm text-muted" title="Admins can always count, set up and sign off stock takes"><span className="admin-simpro-key">Stock take: </span>Always (admin)</span>
+  }
+  if (person.pending) {
+    return <span className="admin-simpro text-sm text-muted"><span className="admin-simpro-key">Stock take: </span>After they sign in</span>
+  }
+  return (
+    <label className="admin-tracker">
+      <span className="admin-simpro-key">Stock take: </span>
+      <select value={STOCK_ROLES.some(r => r.id === person.stockRole) ? person.stockRole : ''} onChange={e => onChange(e.target.value)} aria-label="Stock take role">
+        <option value="">No role</option>
+        {STOCK_ROLES.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}
+      </select>
+    </label>
   )
 }
 

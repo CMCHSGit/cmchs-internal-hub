@@ -44,6 +44,17 @@
     "visible": true
   },
   {
+    "id": "stock",
+    "name": "Stock take",
+    "short": "Stock take",
+    "description": "Count the store on your phone; the hub adds up the counts and lists the differences to type into MoneyWorks",
+    "link": "/stock/",
+    "category": "Service",
+    "icon": "package",
+    "opens": "here",
+    "visible": false
+  },
+  {
     "id": "service-orders",
     "name": "Service Orders",
     "short": "Service orders",
