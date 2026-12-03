@@ -17,7 +17,20 @@ const ACTIONS = {
   // admins, and anyone an admin marks as a tester (users.trackerTester), in
   // place of the two names written into the tracker.
   'equipment.testMode': (p) => p.role === 'admin' || p.trackerTester === true,
+  // Stock take (apps/stock, STOCKTAKE-PLAN.md): hub admins, plus users.stockRole, which only an admin sets
+  // (Settings › People and access). 'counter' counts; 'admin' runs stock takes (sets up, reviews, asks for recounts)
+  // and counts; 'approver' signs off and counts. Only stock admins and approvers see what MoneyWorks expects, and costs.
+  'stock.count': (p) => p.role === 'admin' || ['counter', 'admin', 'approver'].includes(p.stockRole),
+  'stock.manage': (p) => p.role === 'admin' || p.stockRole === 'admin',
+  'stock.signoff': (p) => p.role === 'admin' || p.stockRole === 'approver',
 }
+
+/** The stock take roles an admin can give someone (users/{uid}.stockRole), in Settings › People and access. */
+export const STOCK_ROLES = [
+  { id: 'counter', label: 'Counter' },
+  { id: 'admin', label: 'Stock admin' },
+  { id: 'approver', label: 'Approver' },
+]
 
 /** Whether the person with this hub record may do it. No record, or one not finished signing in: no. */
 export function can(profile, action) {

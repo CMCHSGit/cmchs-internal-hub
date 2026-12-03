@@ -40,6 +40,7 @@ const PdfEditorSection = lazy(() => loadSection('pdf-editor'))
 const LogReaderSection = lazy(() => loadSection('logreader'))
 const MonitorDataSection = lazy(() => loadSection('monitordata'))
 const QrSection = lazy(() => loadSection('qr'))
+const StockSection = lazy(() => loadSection('stock'))
 const EquipmentSection = lazy(() => loadSection('equipment'))
 const ScheduleSection = lazy(() => loadSection('schedule'))
 
@@ -106,7 +107,7 @@ function hubRouteOf() {
   return { page: 'home' }
 }
 
-const SERVICE_TOOLS = ['service', 'service-orders', 'maintenance', 'oncall', 'checklists', 'knowledge', 'simprosync', 'simprosearch', 'simprojobs', 'ansurtopdf', 'testbench', 'new-equipment', 'pdf-editor', 'logreader', 'monitordata', 'qr']
+const SERVICE_TOOLS = ['service', 'service-orders', 'maintenance', 'oncall', 'checklists', 'knowledge', 'simprosync', 'simprosearch', 'simprojobs', 'ansurtopdf', 'testbench', 'new-equipment', 'pdf-editor', 'logreader', 'monitordata', 'qr', 'stock']
 
 export default function App() {
   // undefined = still checking the saved session, null = signed out
@@ -199,6 +200,7 @@ export default function App() {
               {section === 'logreader' && <LogReaderSection />}
               {section === 'monitordata' && <MonitorDataSection />}
               {section === 'qr' && <QrSection />}
+              {section === 'stock' && <StockSection />}
               {section === 'equipment' && <EquipmentSection />}
               {section === 'schedule' && <ScheduleSection />}
             </Suspense>
