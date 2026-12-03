@@ -2561,19 +2561,18 @@ const COL_MAP = {
   'shelf location': 'ShelfLocation', notes: 'Notes', 'device id': 'DeviceID', deviceid: 'DeviceID', 'lan mac': 'LanMAC', 'lan mac address': 'LanMAC',
   'wlan mac': 'WlanMAC', 'wlan mac address': 'WlanMAC', 'wifi mac': 'WlanMAC', 'old chs #': 'OldCHS', 'old chs': 'OldCHS', 'old chs number': 'OldCHS', 'tile type': 'TileType',
 }
-/** A spreadsheet date as YYYY-MM-DD: already that, DD/MM/YYYY, or an Excel day number (old: normaliseDate). */
+/**
+ * A spreadsheet date as YYYY-MM-DD: already that, DD/MM/YYYY, or an Excel day number (old: normaliseDate).
+ * A day number counts from 30 Dec 1899, as Excel's do (45580 is 15-Oct-2024; the old tracker's sum made it a
+ * day early). Only five digits are a day number (1927 to 2173): four are a year typed alone ("2024"), kept.
+ */
 export function importDate(v) {
   const s = String(v ?? '').trim()
   if (!s) return ''
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s
   const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s)
   if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`
-  const n = Number(s)
-  if (/^\d{4,6}$/.test(s) && n >= 1000 && n <= 99999) {
-    const d = new Date(Date.UTC(1900, 0, n - 1))
-    if (n >= 60) d.setUTCDate(d.getUTCDate() - 1)
-    return d.toISOString().slice(0, 10)
-  }
+  if (/^\d{5}$/.test(s)) return new Date(Date.UTC(1899, 11, 30 + Number(s))).toISOString().slice(0, 10)
   return s
 }
 /** A spreadsheet row as an item's fields, by its column names (old: mapRow). */

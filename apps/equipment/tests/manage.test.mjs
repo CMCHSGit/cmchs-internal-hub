@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { applyImport, filterRetired, importRow, itemProblem, kitFor, loansMissingJobs, restoreRetired, retireEquipment, saveItemEquipment, toCsv } from '../src/model.js'
+import { applyImport, filterRetired, importDate, importRow,itemProblem, kitFor, loansMissingJobs, restoreRetired, retireEquipment, saveItemEquipment, toCsv } from '../src/model.js'
 
 const item = (id, o) => ({ id, CHSAssetNo: 'A' + id, Model: 'M', Returned: 'Yes', OnLoanTo: '', ...o })
 
@@ -27,7 +27,9 @@ test('retire and bring back', () => {
 })
 
 test('import: column names, dates, update or add; export as quoted CSV', () => {
-  assert.deepEqual(importRow({ 'CHS Asset Number': 'A1', 'Serial No': 'S', 'Purchase date': '5/3/2026', 'Mfg Date': '45580', Junk: 'x' }), { CHSAssetNo: 'A1', SerialNo: 'S', PurchaseDate: '2026-03-05', MfgDate: '2024-10-14' })
+  assert.deepEqual(importRow({ 'CHS Asset Number': 'A1', 'Serial No': 'S', 'Purchase date': '5/3/2026', 'Mfg Date': '45580', Junk: 'x' }), { CHSAssetNo: 'A1', SerialNo: 'S', PurchaseDate: '2026-03-05', MfgDate: '2024-10-15' })
+  // Excel's day numbers, as Excel shows them: 1-Jun-2020, 29-Feb-2024, 31-Dec-2026; a year alone stays a year
+  assert.deepEqual(['43983', '45351', 46387, ' 2024 ', '2024-05-01', 'TBA', ''].map(importDate), ['2020-06-01', '2024-02-29', '2026-12-31', '2024', '2024-05-01', 'TBA', ''])
   const r = applyImport([item('1')], [{ 'asset no': 'a1', model: 'New' }, { 'asset no': 'B7' }, { model: 'no number' }])
   assert.deepEqual([r.added, r.updated, r.equipment.find((e) => e.id === '1').Model, r.equipment[0].CHSAssetNo], [1, 1, 'New', 'B7'])
   assert.equal(toCsv([{ a: 'x"y', b: 1 }], [['a', 'A'], ['b', 'B']]), 'A,B\n"x""y","1"')
