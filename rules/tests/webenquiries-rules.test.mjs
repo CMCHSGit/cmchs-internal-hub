@@ -1,0 +1,75 @@
+// Firestore rules tests for website enquiries (Manage → Website enquiries):
+// what the contact form on the public site saves through the web-enquiries Apps
+// Script (a service account, which rules don't apply to), and who may read and
+// change it in the hub. Runs the REAL rules engine (the emulator). Needs Java;
+// `npm test` in rules/ runs it with the other files (rules/README.md).
+import { readFileSync } from 'node:fs'
+import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing'
+import { doc, getDoc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore'
+
+const env = await initializeTestEnvironment({
+  projectId: 'rules-test',
+  firestore: { rules: readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8'), host: '127.0.0.1', port: 8085 },
+})
+
+const enquiry = { name: 'Pat Customer', email: 'pat@example.nz', topic: 'Sales enquiry', message: 'Hello', status: 'new', note: '', fileCount: 1 }
+async function seed() {
+  await env.clearFirestore()
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore()
+    await setDoc(doc(db, 'users/admin1'), { displayName: 'Ann Admin', role: 'admin', team: 'Admin' })
+    await setDoc(doc(db, 'users/sam'), { displayName: 'Sam Sales', role: 'user', team: 'Sales' })
+    await setDoc(doc(db, 'users/mia'), { displayName: 'Mia Manager', role: 'user', team: 'Management' })
+    await setDoc(doc(db, 'users/bob'), { displayName: 'Bob Engineer', role: 'user', team: 'Engineers' })
+    await setDoc(doc(db, 'webEnquiries/e1'), enquiry)
+    await setDoc(doc(db, 'webEnquiries/e1/files/0'), { name: 'a.pdf', type: 'application/pdf', bytes: 3, parts: 1 })
+    await setDoc(doc(db, 'webEnquiries/e1/files/0/parts/0'), { data: 'QUJD' })
+  })
+}
+
+const as = (uid) => env.authenticatedContext(uid, { email: uid + '@cass.co.nz', firebase: { sign_in_provider: 'microsoft.com' } }).firestore()
+const anon = env.unauthenticatedContext().firestore()
+let pass = 0, fail = 0
+async function check(label, expectAllowed, fn) {
+  await seed()
+  try {
+    await (expectAllowed ? assertSucceeds(fn()) : assertFails(fn()))
+    pass++; console.log(`  ok    ${expectAllowed ? 'allow' : 'deny '}  ${label}`)
+  } catch (e) {
+    fail++; console.log(`  FAIL  expected ${expectAllowed ? 'allow' : 'deny'}: ${label}\n        ${String(e.message).split('\n')[0]}`)
+  }
+}
+const e1 = (db) => doc(db, 'webEnquiries/e1')
+
+console.log('\nWho reads')
+await check('Sales reads an enquiry', true, () => getDoc(e1(as('sam'))))
+await check('Management reads one', true, () => getDoc(e1(as('mia'))))
+await check('an admin reads one', true, () => getDoc(e1(as('admin1'))))
+await check('Sales reads its attachment', true, () => getDoc(doc(as('sam'), 'webEnquiries/e1/files/0/parts/0')))
+await check('an engineer does not', false, () => getDoc(e1(as('bob'))))
+await check('an engineer does not read an attachment', false, () => getDoc(doc(as('bob'), 'webEnquiries/e1/files/0/parts/0')))
+await check('nobody signed out does', false, () => getDoc(e1(anon)))
+
+console.log('\nNobody creates one from a browser')
+await check('Sales cannot create an enquiry', false, () => setDoc(doc(as('sam'), 'webEnquiries/e2'), enquiry))
+await check('an admin cannot either', false, () => setDoc(doc(as('admin1'), 'webEnquiries/e2'), enquiry))
+await check('nor an attachment', false, () => setDoc(doc(as('sam'), 'webEnquiries/e1/files/1'), { name: 'b.pdf' }))
+await check('nor a signed-out visitor', false, () => setDoc(doc(anon, 'webEnquiries/e2'), enquiry))
+
+console.log('\nWorking an enquiry')
+await check('Sales picks it up', true, () => updateDoc(e1(as('sam')), { status: 'picked', handledBy: 'Sam Sales', handledByUid: 'sam', updatedAt: 1 }))
+await check('Management marks it done with a note', true, () => updateDoc(e1(as('mia')), { status: 'done', note: 'Quoted on 5-Dec' }))
+await check('not a made-up status', false, () => updateDoc(e1(as('sam')), { status: 'spam' }))
+await check('not a note over 2000 characters', false, () => updateDoc(e1(as('sam')), { note: 'x'.repeat(2001) }))
+await check('not the customer\'s message', false, () => updateDoc(e1(as('sam')), { message: 'Changed' }))
+await check('not the customer\'s email', false, () => updateDoc(e1(as('sam')), { email: 'me@example.nz' }))
+await check('an engineer cannot change one', false, () => updateDoc(e1(as('bob')), { status: 'done' }))
+
+console.log('\nDeleting')
+await check('an admin deletes one', true, () => deleteDoc(e1(as('admin1'))))
+await check('an admin deletes its attachment', true, () => deleteDoc(doc(as('admin1'), 'webEnquiries/e1/files/0/parts/0')))
+await check('Sales cannot delete one', false, () => deleteDoc(e1(as('sam'))))
+
+console.log(`\n${pass} passed, ${fail} failed`)
+await env.cleanup()
+process.exit(fail ? 1 : 0)
