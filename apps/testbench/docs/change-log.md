@@ -528,3 +528,12 @@ Every template's electrical safety steps are now in the order that keeps the sam
 - Vetus 80: its two protective earth steps (added in SharePoint 04/12/2026) are titled "probe connection" and "earth terminal".
 - Not synced from SharePoint, because the engineers' edits there break the repo's checks (left for whoever made them): `Mindray Microstream CO2 Module` (highlighted, but modules aren't) and `Patient monitor.json` (renamed VS600/VS900, IBP zero step gone). Their repo copies have only the lead changes.
 - The method (lead placement and order) still needs Jonathan's confirmation.
+
+## PMV checklist items added to the ultrasound and Veta 3 templates (04/12/2026)
+The Word PMV checklists in `Service\Customer Data\Templates\PMV` were compared with the bench templates. Items the templates did not cover were added in a new last step, **PMV checklist: cleaning, software and handover** (id `pmv-checklist`), so rows already recorded keep their places. Each template's `desc` notes it.
+- **Mindray MX5, Resona, TE5, TE9, TEX20, Z60** (16 items, from the Resona and TEX20 checklists): overall condition and wipe-down, dust filters, display and touch screen, trackball, probes and holders, handle/control panel/supports, system diagnostics, Test Main Monitor, touch accuracy, gel warmer, ECG module, network and DICOM, export logs, back up presets, software revision, customer advised.
+- **Mindray DP-10, DP-50, DP-50 Vet, M8, Vetus 80, E3, E7** (11–13 items): the same list without what their service-manual steps already have (mechanical checks, monitor test, DICOM; ECG on the M8 and Vetus; touch screen on the Vetus 80 and E7).
+- **Chison ECO 3 and EBit** (7 items, from the Chison checklists): case, display and probes cleaned, trolley and docking bay, software revision, presets backed up, customer advised.
+- **Mindray Veta 3**: soda lime tank cover assembly (end of PM kit and cleaning) and a **Final checks and handover** step (customer told of any issues).
+- Already covered, not changed: Veta 5 (the v2 checklist matches the template), the pump templates (the Mindray pump testing sheet's test points). **For Jonathan:** that sheet tests the BeneFusion SP3 with 5, 10, 20, 30 and 50 mL syringes (and occlusion for each), the template only 10, 20 and 50 mL from the service manual; no limits were added.
+- No bench template for the X-ray, CR, NX/SE, VetiPad, Vetix, Sedecal, dental, theatre light and Chison Sonobook checklists.
