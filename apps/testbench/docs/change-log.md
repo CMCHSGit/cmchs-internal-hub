@@ -519,3 +519,21 @@ The 19 templates in "Vet ultrasound" are now in "Ultrasound" (SharePoint and her
 group with "ultrasound" in its name asks on the start screen whose logo and name the report carries (**Report logo**: Connected Healthcare Systems
 or Cass Medical (vet)); Start waits for the choice, the test keeps it (`run.brand`, kept by a rerun), and **Edit details** can change it (a saved
 report is saved again). A test with no choice (an older one) gets CHS; the vet groups always get Cass Medical. (`asksBrand`, `brandOf`, `reportBrand(run)`.)
+
+## Mindray BeneHeart C / S Series AED: run as SOP30 has it (04-Dec-2026)
+Peter's decision: SOP30 and the AED Device List's Device Config sheet are right, and the ESA612 leakage steps stay
+(`docs/aed-workflow.md`, "Decisions").
+- **AED step.** The unit is tested in its delivered configuration on the Fluke Impulse 7000DP: Child 100 / 100 / 200 J,
+  then Adult 200 / 360 / 360 J. The limits are ±10%: 90–110 J, 180–220 J and 324–396 J.
+- **What it replaces.** The step used to follow Service Manual 4.4: rewrite the energies to 200 / 300 / 360 J and test
+  adult only.
+- **Order.** Configuration, visual, battery loading, the three ESA612 steps, AED, user and power-on, boxing up. The
+  workshop test battery goes in from the visual inspection to the AED step; the customer battery goes back in for the
+  user test.
+- **New steps.** `config` checks the standard configuration (energies, CPR 30:2, English, self-test 03:00 weekly, ECG
+  trace as ordered, 4G off unless ordered). `boxing` checks that the serials match the box, the stickers and screws,
+  the English Quick Guide and the rescue kit.
+- **What carries over.** Step ids are kept, so a test started on the old version keeps its results under **Reload
+  template**. The AED step's readings went from three to six.
+- **Where it's built.** `tools/make-beneheart-templates.mjs`. Before the change the SharePoint copy was identical to
+  the repo's; it has to be copied there again to be used.

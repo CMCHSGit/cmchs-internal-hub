@@ -1,8 +1,8 @@
 # AED workflow (Mindray BeneHeart) — context for bringing it into the hub
 
 Written 04-Dec-2026 from SOP30 (BeneHeart AED procedure), the two AED checklists, the AED Device List workbook and this
-repo's code. **Nothing here is built yet.** Read this before building any part of the AED flow; tick items under
-"Plan" as they land, with the PR.
+repo's code. The first quick wins landed the same day (see "Plan"). Read this before building any part of the AED flow;
+tick items under "Plan" as they land, with the PR.
 
 **This repo is public.** Keep customer names, staff names, serial numbers, fleet sizes and any password out of this
 file, commits and logs. Roles only ("the AED account manager", "a workshop engineer").
@@ -142,34 +142,46 @@ Good enough to **pre-fill** the field for a person to confirm, and End of Warran
 |---|---|---|---|
 | Record the unit | Typed into Excel | **Test Bench:** reads an asset list and says Found / Not found for a serial. **Customers tab:** pending rows, **Copy rows** in the sheet's own column order (`src/newequip/`). | Pending rows have no fields for battery serial or expiry, pads, customer name, admin username or supplier (`FIELDS` in `pending.js`, and the `isPendingAsset` rule). The AED list holds every customer, but the Customers tab expects one list per customer. |
 | Configure | AED Tools, screenshots into Word | — | No check of the configuration in the test record |
-| Test | Ansur + Impulse 7000DP | **Test Bench template "Mindray BeneHeart C / S Series AED"**: visual, battery-load test, user and power-on test, ESA612 enclosure and patient leakage and MAP, AED energies typed in | The template doesn't match SOP30 (decisions 1 and 2). The Impulse isn't driven, so readings are typed. No boxing checklist. |
+| Test | Ansur + Impulse 7000DP | **Test Bench template "Mindray BeneHeart C / S Series AED"**, in SOP30's order since 04-Dec-2026: configuration check, visual, battery-load test, ESA612 enclosure and patient leakage and MAP, AED (Child 100/100/200 J, Adult 200/360/360 J, typed in), user and power-on test, boxing up | The Impulse isn't driven, so readings are typed. |
 | Report | Ansur PDF, signed by hand, printed | Bench PDF and `.mtr`, print, Saved reports, zip | No signature on the bench PDF |
-| Asset into Simpro | Simpro CSV import | **Simpro Asset Sync:** Preview, then Apply. Creates or updates on Serial Number within Site ID; "only these serials" box. | The type defaults to "Mindray", so **AEDs** must be picked by hand. Other sheets with a serial column may get ticked. |
-| Close the job | By hand in Simpro | **Asset Sync:** a **Simpro Job** column attaches the units, appends a note (model and serial), and sets Complete / Job : Completed. **Saved reports:** attach the PDFs, add notes, set stage and status (outbox). | **The battery serial goes in the note only when a "Device Type" column says "defib"** (`isDefib` in `apps/simprosync/core.js`). The AED list has no such column, so AED notes leave it out. The job must be on the assets' own site or Asset Sync leaves it alone. Reports have to be attached before Asset Sync closes the job. |
+| Asset into Simpro | Simpro CSV import | **Simpro Asset Sync:** Preview, then Apply. Creates or updates on Serial Number within Site ID; "only these serials" box. Since 04-Dec-2026 the "AED Device List" tab is ticked by itself and starts on the **AEDs** type (`sheetTicked`, `sheetTypeNames` in `core.js`). | A column goes to the Simpro custom field of the **same name**. If the AEDs type has fields called Email, Username or Password, those columns would be copied too: check Preview's columns before the first Apply. |
+| Close the job | By hand in Simpro | **Asset Sync:** a **Simpro Job** column attaches the units, appends a note (model and serial), and sets Complete / Job : Completed. **Saved reports:** attach the PDFs, add notes, set stage and status (outbox). | The battery serial in the note was fixed on 04-Dec-2026: a row with no device type (as in the AED list), or one typed AED, gets it. The job must be on the assets' own site or Asset Sync leaves it alone (open decision 2). Reports have to be attached before Asset Sync closes the job. |
 | Tell the account manager | Email from admin | — | No notification |
 | Battery or pads due | Nobody is reminded | — | The expiry dates are in the list but unused |
 
+## Decisions
+
+Made by Peter on 04-Dec-2026:
+
+1. **Test energies: SOP30 and the Device Config sheet are right.** Test in the delivered configuration: Child
+   100/100/200 J, then Adult 200/360/360 J, each ±10%.
+   - `AED Checklist.docx` (paediatric 100/100/100 J, adult 200/200/360 J) is out of date.
+   - The bench template no longer follows Service Manual 4.4, which rewrites the configuration to 200/300/360 J.
+2. **Electrical safety: keep the ESA612 leakage steps** (enclosure, patient, MAP), even though SOP30's Ansur reports
+   were visual + PVT only. The C & S series service manual's report sheet includes them.
+
 ## Open decisions (Jonathan / Peter)
 
-1. **Test energies.** Three sources disagree:
-   - SOP30 and Device Config: paediatric 100/100/200 J, adult 200/360/360 J, at the delivered configuration.
-   - `AED Checklist.docx`: paediatric 100/100/100 J, adult 200/200/360 J.
-   - The bench template follows Service Manual 4.4: rewrite the configuration to 200/300/360 J and test adult only.
-
-   Pick one and the template follows. Never change a limit silently (Test Bench `CLAUDE.md`).
-2. **Electrical safety.** The bench template runs the ESA612 leakage tests (enclosure, patient, MAP), but SOP30's
-   reports are visual + PVT only. Keep the leakage steps for new units?
-3. **Where the master list lives.**
+1. **Where the master list lives.**
    - Excel stays the master: the hub reads it and gives rows to paste.
    - Or the hub becomes the master (Firestore) and exports the workbook and CSV.
 
    The second removes the Excel step and makes expiry reminders possible. It also changes who edits the list.
-4. **Which site the workshop job is on.** Asset Sync only attaches and closes a job on the same site as the units.
-   Is the verification job raised on the customer's site?
-5. **Signatures.** Is a typed "Tested by <name>, <date>" on the bench PDF enough, or must the PDF carry a signature
+2. **Which site the workshop job is on.** In Simpro every asset sits on one customer site, and the list's Site ID is
+   that site. A job belongs to one site too.
+
+   Before Asset Sync touches a job from the **Simpro Job** column, it checks that every unit's Site ID is the job's
+   site (`apps/simprosync/app.js`, the `wrong` check in the job plan). If even one differs, the whole job is left
+   alone: nothing attached, no note, not closed. The preview says why.
+   - **Job raised on the end customer's site:** one Apply attaches the units, writes the note and closes the job.
+   - **Job raised on a workshop, stock or reseller site**, while the rows carry the end customer's Site ID: Asset Sync
+     skips it, so attaching and closing stay manual.
+
+   Which way are AED verification jobs raised?
+3. **Signatures.** Is a typed "Tested by <name>, <date>" on the bench PDF enough, or must the PDF carry a signature
    image?
 
-## Plan (proposed 04-Dec-2026, nothing agreed yet)
+## Plan (proposed 04-Dec-2026; the quick wins were chosen first)
 
 There are no new tools (`INTEGRATION-PLAN.md`, decision 4). The flow lives in the **Test Bench**: its template, Orders
 and the Customers tab. Simpro writes still go only through **Asset Sync's Preview + Apply**, and reports through the
@@ -177,16 +189,25 @@ Saved reports outbox.
 
 **Quick wins (small, low risk)**
 
-- [ ] Asset Sync: an AED's job note carries its battery serial whenever the row has one. Either drop the `isDefib`
-      condition, or count "AED" / "BeneHeart C" models as defibrillators. Change `core.js` and add a test.
-- [ ] Asset Sync: a sheet named "AED Device List" defaults to the **AEDs** asset type. Only that sheet is ticked by
-      default; Retired, recall and demo sheets are not.
+- [x] Asset Sync: an AED's job note carries its battery serial.
+      - `isDefib` in `core.js` now also counts a row with no device type (the AED list) and a row typed AED.
+      - A row typed as something else still leaves the battery out.
+      - Tests: `apps/hub/tests/simpro-notes.test.mjs`, with the AED list's real headers.
+- [x] Asset Sync: the "AED Device List" tab is ticked by itself and starts on the **AEDs** asset type.
+      - If the company has no AEDs type, it falls back to the default type.
+      - The workbook's other tabs stay unticked.
+      - Tests: `apps/hub/tests/simpro-sheet-defaults.test.mjs`.
+      - Checked live only once someone opens the list in `/simprosync/`.
 - [ ] SOP30: fill in the workbook's **Simpro Job** column when the row is recorded. One Apply in Asset Sync, with the
       day's serials in "only", then creates the assets, attaches them, writes the note and closes the job.
-- [ ] Test Bench AED template: once decisions 1 and 2 are made, add these steps:
-      - a configuration check: energies, CPR, self-test, language, 4G and ECG;
-      - the two test-battery swaps;
-      - a boxing checklist: serials match the box, English guide, rescue kit, Tested sticker, screws.
+- [x] Test Bench AED template (`tools/make-beneheart-templates.mjs`), following decisions 1 and 2:
+      - a new configuration check (`config`): energies, CPR, self-test, language, ECG, 4G;
+      - the test battery from the visual inspection to the AED test, then the customer battery back in for the user test;
+      - the AED step at SOP30's six energies on the Impulse 7000DP;
+      - a new boxing checklist (`boxing`): serials match the box, stickers, screws, English guide, rescue kit.
+
+      Engineers only get it once the regenerated file is copied into the SharePoint `Templates` folder. The SharePoint
+      copy was identical to the repo copy on 04-Dec-2026.
 
 **The AED flow (medium)**
 
@@ -206,7 +227,7 @@ Saved reports outbox.
 - [ ] When the job closes, tell the AED account manager: serial, battery serial and job. Use a hub notification or
       email with its own switch (`apps/settings/CLAUDE.md`). This replaces admin's email.
 
-**Later (bigger, needs decision 3)**
+**Later (bigger, needs open decision 1)**
 
 - [ ] The AED list in the hub. The workbook and Simpro CSV become exports.
 - [ ] Battery and pads expiry reminders to the account manager, 60 days ahead.

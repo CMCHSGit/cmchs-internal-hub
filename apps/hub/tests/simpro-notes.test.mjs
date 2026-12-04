@@ -52,6 +52,13 @@ test('a defibrillator shows its battery serial; a device with no model shows jus
   assert.doesNotMatch(b.html, /<b>/)
 })
 
+test('an AED shows its battery serial: typed as an AED, or with no device type at all (the AED Device List has no such column)', () => {
+  const b = C.jobNoteBlock(jp([dev('E1', { deviceType: 'AED', batterySerial: 'BAT-3' }), dev('E2', { deviceType: 'AEDs', batterySerial: 'BAT-4' }),
+    dev('E3', { deviceType: '', batterySerial: 'BAT-5' }), dev('E4', { deviceType: '' }), dev('M3', { deviceType: 'Monitor', batterySerial: 'BAT-6' })]), W([], false), STAMP)
+  assert.deepEqual(text(b.lines), ['Model-E1 — SN:E1 (Battery SN:BAT-3)', 'Model-E2 — SN:E2 (Battery SN:BAT-4)', 'Model-E3 — SN:E3 (Battery SN:BAT-5)',
+    'Model-E4 — SN:E4', 'Model-M3 — SN:M3'])   // no battery recorded: nothing added; a monitor: still no battery
+})
+
 test('a job with no assets has no list, only the date line', () => {
   const b = C.jobNoteBlock(jp([]), W(['A1']), STAMP)
   assert.deepEqual(b.lines, [])
@@ -168,4 +175,18 @@ test('from a sheet: model, device type and battery ride along, and Extended Warr
   ])
   const s = C.summariseNotes([v], w)
   assert.deepEqual(s.nearMiss, [{ value: 'Y', rows: 1 }])
+})
+
+test('from the AED Device List: its own headers (no Device Type column), and the battery serial reaches the note', () => {
+  // The workbook's real headers, line breaks and all; the values are made up. The login columns stay empty here.
+  const header = ['Site ID', 'Serial Number', 'Device Model', 'Customer Name\n(Required Field - select from list)', 'Date Installed\n(Required Field)',
+    'Asset Number', 'Asset Owner', 'Device Admin Username\n(Required Field)', 'Manufacturing Date', 'Battery Serial Number', 'Battery Expiry Date',
+    'Pads Shelf Life', 'Email', 'Username', 'Password', 'Supplier', 'Manufacturer', 'Description/Notes', 'End of Warranty Date', 'Simpro Job']
+  const row = (ser, model, bat, job) => ['100', ser, model, 'Test Customer', '1/12/2026', '9001', '', '', '1/10/2025', bat, '1/04/2031', '1/03/2028',
+    '', '', '', 'Mindray', 'Mindray', '', '1/10/2030', job]
+  const { recs } = C.toRecords([header, row('aed1', 'BeneHeart C1A', 'BAT-1', '601'), row('aed2', 'BeneHeart C2', '', '601'), row('aed3', 'BeneHeart C1A', 'BAT-3', '')])
+  const res = C.compare(recs, {}, new Map(), null)
+  assert.deepEqual([...res.jobs.keys()], ['601'])   // no job number: not on a job
+  const v = C.jobNotePreview(jp(res.jobs.get('601')), C.warrantyScan([{ header, recs }]), STAMP)
+  assert.deepEqual(text(v.lines), ['BeneHeart C1A — SN:AED1 (Battery SN:BAT-1)', 'BeneHeart C2 — SN:AED2'])
 })
