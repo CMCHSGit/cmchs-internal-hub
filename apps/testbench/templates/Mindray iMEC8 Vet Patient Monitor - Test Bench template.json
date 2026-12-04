@@ -73,7 +73,7 @@
     "id": "insulation-mains-to-protective-earth",
     "type": "esa_ins",
     "title": "Insulation: mains to protective earth",
-    "instructions": "Connect the monitor’s mains lead to the ESA612 equipment outlet and switch the monitor on. Don’t touch the monitor during the test.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the monitor’s mains lead to the ESA612 equipment outlet and switch the monitor on. Don’t touch the monitor during the test.",
     "images": [],
     "hold": 0,
     "params": {
@@ -86,7 +86,7 @@
     "id": "insulation-applied-parts-to-protective-e",
     "type": "esa_ins",
     "title": "Insulation: applied parts to protective earth",
-    "instructions": "Connect the monitor’s mains lead to the ESA612 equipment outlet and switch the monitor on. Don’t touch the monitor during the test. Recorded only.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the monitor’s mains lead to the ESA612 equipment outlet and switch the monitor on. Don’t touch the monitor during the test. Recorded only.",
     "images": [],
     "hold": 0,
     "params": {
@@ -99,7 +99,7 @@
     "id": "insulation-mains-to-applied-parts",
     "type": "esa_ins",
     "title": "Insulation: mains to applied parts",
-    "instructions": "Connect the monitor’s mains lead to the ESA612 equipment outlet and switch the monitor on. Don’t touch the monitor during the test. Must be over 1 MΩ.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the monitor’s mains lead to the ESA612 equipment outlet and switch the monitor on. Don’t touch the monitor during the test. Must be over 1 MΩ.",
     "images": [],
     "hold": 0,
     "params": {
@@ -112,7 +112,7 @@
     "id": "insulation-mains-to-non-earth-accessible",
     "type": "esa_ins",
     "title": "Insulation: mains to non-earth accessible conductive part",
-    "instructions": "Connect the monitor’s mains lead to the ESA612 equipment outlet and switch the monitor on. Don’t touch the monitor during the test.",
+    "instructions": "Red test lead: on a metal part that isn’t earthed or, on a plastic case, on foil (about 10 × 20 cm) held firmly against the case where a hand would touch it. Never on an earthed part: that reads near 0.\nConnect the monitor’s mains lead to the ESA612 equipment outlet and switch the monitor on. Don’t touch the monitor during the test.",
     "images": [],
     "hold": 0,
     "params": {
@@ -125,7 +125,7 @@
     "id": "insulation-applied-parts-to-non-earth-ac",
     "type": "esa_ins",
     "title": "Insulation: applied parts to non-earth accessible conductive part",
-    "instructions": "Connect the monitor’s mains lead to the ESA612 equipment outlet and switch the monitor on. Don’t touch the monitor during the test. Recorded only.",
+    "instructions": "Red test lead: on a metal part that isn’t earthed or, on a plastic case, on foil (about 10 × 20 cm) held firmly against the case where a hand would touch it. Never on an earthed part: that reads near 0.\nConnect the monitor’s mains lead to the ESA612 equipment outlet and switch the monitor on. Don’t touch the monitor during the test. Recorded only.",
     "images": [],
     "hold": 0,
     "params": {
@@ -138,7 +138,7 @@
     "id": "enclosure-leakage",
     "type": "esa_encl",
     "title": "Enclosure leakage",
-    "instructions": "Connect the red test lead to a conductive non-earthed exposed part on the monitor.\nNote: only a representative sample of conductive non-earthed exposed parts need to be tested.",
+    "instructions": "Red test lead: on a metal part that isn’t earthed or, on a plastic case, on foil (about 10 × 20 cm) held firmly against the case where a hand would touch it. Never on an earthed part: that reads near 0.\nConnect the red test lead to a conductive non-earthed exposed part on the monitor.\nNote: only a representative sample of conductive non-earthed exposed parts need to be tested.",
     "images": [],
     "hold": 0,
     "params": {
@@ -162,7 +162,7 @@
     "id": "earth-leakage",
     "type": "esa_earthl",
     "title": "Earth leakage",
-    "instructions": "Connect the monitor’s mains lead to the ESA612 equipment outlet. The monitor will be switched on and off between conditions.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the monitor’s mains lead to the ESA612 equipment outlet. The monitor will be switched on and off between conditions.",
     "images": [],
     "hold": 0,
     "params": {
@@ -182,7 +182,7 @@
     "id": "patient-leakage",
     "type": "esa_pat",
     "title": "Patient leakage",
-    "instructions": "Connect the applied parts (ECG leads tied together, SpO2 sensor and the other patient cables, wrapped in foil) to the ESA612 RA post.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the applied parts (ECG leads tied together, SpO2 sensor and the other patient cables, wrapped in foil) to the ESA612 RA post.",
     "images": [],
     "hold": 0,
     "params": {
@@ -204,7 +204,7 @@
     "id": "mains-on-applied-parts",
     "type": "esa_map",
     "title": "Mains on applied parts",
-    "instructions": "Keep the applied parts connected to the ESA612 RA post.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nKeep the applied parts connected to the ESA612 RA post.",
     "images": [],
     "hold": 0,
     "params": {
@@ -584,6 +584,7 @@
      "readings": []
     }
    }
-  ]
+  ],
+  "updated": 1796363542536
  }
 }

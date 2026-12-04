@@ -60,7 +60,7 @@
    {
     "type": "esa_ins",
     "title": "Insulation: mains to protective earth",
-    "instructions": "Mains pins (live and neutral linked by the ESA612) to the earth pin of the supply. The PC must be disconnected.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nMains pins (live and neutral linked by the ESA612) to the earth pin of the supply. The PC must be disconnected.",
     "params": {
      "target": "MINS",
      "volts": "HIGH",
@@ -101,7 +101,7 @@
    {
     "type": "esa_earthl",
     "title": "Earth leakage",
-    "instructions": "Mark this step skipped if your procedure doesn’t require it. Limits: 5000 µA normal, 10000 µA neutral open (AS/NZS 3551:2012+A2 B11.6).",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nMark this step skipped if your procedure doesn’t require it. Limits: 5000 µA normal, 10000 µA neutral open (AS/NZS 3551:2012+A2 B11.6).",
     "params": {
      "conds": [
       {
@@ -115,6 +115,7 @@
      ]
     }
    }
-  ]
+  ],
+  "updated": 1796363542507
  }
 }

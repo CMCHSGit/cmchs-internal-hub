@@ -2,20 +2,20 @@
  "format": "chs-test-bench-template",
  "version": 1,
  "template": {
-  "id": "nijbhop5kuu3",
+  "id": "u5d8lpcys7sf",
   "name": "TM80 Central Charger",
   "desc": "From the CHS Ansur record “HHB77008707- Central Charger Visual + EST AS-NZS 3551 CL1 10.01.2023.mtr”. Electrical safety to AS/NZS 3551:2012+A2. Changed from Ansur: earth leakage NC 5000, ON 10000 µA (B11.6) (Ansur: NC 500, ON 1000 µA).",
   "category": "Monitoring",
   "highlight": true,
   "manufacturer": "Mindray",
   "color": "green",
-  "updated": 1795386196785,
+  "updated": 1796363542541,
   "showNA": false,
   "esaAuto": true,
   "esaHalt": true,
   "appliedParts": [
    {
-    "id": "qdml6y5tkuu3",
+    "id": "hxi9sawtwsqw",
     "name": "Applied parts",
     "apclass": "CF",
     "leads": [
@@ -40,7 +40,7 @@
   ],
   "steps": [
    {
-    "id": "952b1t1okuu3",
+    "id": "dnq1ftxawsqw",
     "type": "check",
     "title": "Visual Inspection",
     "instructions": "",
@@ -58,7 +58,7 @@
     }
    },
    {
-    "id": "247s1uwykuu3",
+    "id": "qf0vw8exwsqw",
     "type": "esa_mains",
     "title": "Mains voltage",
     "instructions": "Plug the ESA612 into the mains supply you are testing from.",
@@ -70,7 +70,7 @@
     }
    },
    {
-    "id": "k2sksfefkuu3",
+    "id": "hlzz9ifiwsqw",
     "type": "esa_pe",
     "title": "Protective earth resistance",
     "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet. Clip the red test lead to an exposed earthed metal part, such as a rear-panel screw.",
@@ -81,10 +81,10 @@
     }
    },
    {
-    "id": "9s5z3kq5kuu3",
+    "id": "yvq97yduwsqw",
     "type": "esa_ins",
     "title": "Insulation: mains to protective earth",
-    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test.",
     "images": [],
     "hold": 0,
     "params": {
@@ -94,66 +94,10 @@
     }
    },
    {
-    "id": "e8vwucsgkuu3",
-    "type": "esa_earthl",
-    "title": "Earth leakage",
-    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet. The device will be switched on and off between conditions.",
-    "images": [],
-    "hold": 0,
-    "params": {
-     "conds": [
-      {
-       "c": "NC",
-       "hi": 5000
-      },
-      {
-       "c": "ON",
-       "hi": 10000
-      }
-     ]
-    }
-   },
-   {
-    "id": "rp9bdichkuu3",
-    "type": "esa_pat",
-    "title": "Patient leakage",
-    "instructions": "Connect each applied part (patient cable, sensor) to its ESA612 posts. Connect the device’s mains lead to the ESA612 equipment outlet.",
-    "images": [],
-    "hold": 0,
-    "params": {
-     "mode": "together",
-     "conds": [
-      {
-       "c": "NC"
-      },
-      {
-       "c": "ON"
-      },
-      {
-       "c": "OE"
-      }
-     ]
-    }
-   },
-   {
-    "id": "7rukb9oxkuu3",
-    "type": "esa_map",
-    "title": "Mains on applied parts",
-    "instructions": "Connect each applied part (patient cable, sensor) to its ESA612 posts. Connect the device’s mains lead to the ESA612 equipment outlet.",
-    "images": [],
-    "hold": 0,
-    "params": {
-     "mode": "together",
-     "pols": [
-      "NORM"
-     ]
-    }
-   },
-   {
-    "id": "qckx8fcnkuu3",
+    "id": "1xj9v2uawsqw",
     "type": "esa_encl",
     "title": "Enclosure leakage",
-    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet. Clip the red test lead to an unearthed part of the enclosure.",
+    "instructions": "Red test lead: on a metal part that isn’t earthed or, on a plastic case, on foil (about 10 × 20 cm) held firmly against the case where a hand would touch it. Never on an earthed part: that reads near 0.\nConnect the device’s mains lead to the ESA612 equipment outlet.",
     "images": [],
     "hold": 0,
     "params": {
@@ -169,6 +113,26 @@
       {
        "c": "OE",
        "hi": 500
+      }
+     ]
+    }
+   },
+   {
+    "id": "tzkkzf10wsqw",
+    "type": "esa_earthl",
+    "title": "Earth leakage",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the device’s mains lead to the ESA612 equipment outlet. The device will be switched on and off between conditions.",
+    "images": [],
+    "hold": 0,
+    "params": {
+     "conds": [
+      {
+       "c": "NC",
+       "hi": 5000
+      },
+      {
+       "c": "ON",
+       "hi": 10000
       }
      ]
     }

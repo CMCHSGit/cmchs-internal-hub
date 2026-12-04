@@ -51,7 +51,7 @@
     "id": "insulation-mains-to-protective-earth",
     "type": "esa_ins",
     "title": "Insulation: mains to protective earth",
-    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test.",
     "images": [],
     "hold": 0,
     "params": {
@@ -61,30 +61,10 @@
     }
    },
    {
-    "id": "earth-leakage",
-    "type": "esa_earthl",
-    "title": "Earth leakage",
-    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet. The device will be switched on and off between conditions.",
-    "images": [],
-    "hold": 0,
-    "params": {
-     "conds": [
-      {
-       "c": "NC",
-       "hi": 5000
-      },
-      {
-       "c": "ON",
-       "hi": 10000
-      }
-     ]
-    }
-   },
-   {
     "id": "enclosure-leakage",
     "type": "esa_encl",
     "title": "Enclosure leakage",
-    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet. Clip the red test lead to an unearthed part of the enclosure.",
+    "instructions": "Red test lead: on a metal part that isn’t earthed or, on a plastic case, on foil (about 10 × 20 cm) held firmly against the case where a hand would touch it. Never on an earthed part: that reads near 0.\nConnect the device’s mains lead to the ESA612 equipment outlet.",
     "images": [],
     "hold": 0,
     "params": {
@@ -105,10 +85,30 @@
     }
    },
    {
+    "id": "earth-leakage",
+    "type": "esa_earthl",
+    "title": "Earth leakage",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the device’s mains lead to the ESA612 equipment outlet. The device will be switched on and off between conditions.",
+    "images": [],
+    "hold": 0,
+    "params": {
+     "conds": [
+      {
+       "c": "NC",
+       "hi": 5000
+      },
+      {
+       "c": "ON",
+       "hi": 10000
+      }
+     ]
+    }
+   },
+   {
     "id": "patient-leakage",
     "type": "esa_pat",
     "title": "Patient leakage",
-    "instructions": "Connect the probe named above to the unit, wrap its head in aluminium foil and clip the ESA612 applied-part lead (RA) to the foil. This test is done once for each probe.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the probe named above to the unit, wrap its head in aluminium foil and clip the ESA612 applied-part lead (RA) to the foil. This test is done once for each probe.",
     "images": [],
     "hold": 0,
     "params": {
@@ -206,6 +206,7 @@
   ],
   "category": "Ultrasound",
   "manufacturer": "Chison",
-  "models": []
+  "models": [],
+  "updated": 1796363542500
  }
 }

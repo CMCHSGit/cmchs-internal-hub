@@ -5,10 +5,11 @@
   "id": "ivssu49xhjqi",
   "name": "Masimo Rad-G Pulse Oximeter",
   "desc": "Masimo Rad-G handheld pulse oximeter, tested on its charger as Class II (the Ansur template is “AS/NZS 3551 - CL2”): no protective earth or earth leakage. From the CHS Ansur template “Masimo Rad-G AS-NZS 3551 EST and PVT”. Electrical safety to AS/NZS 3551:2012+A2: insulation mains–accessible parts over 1 Mohm, enclosure 100/500/500 µA. Applied parts type BF on RA, as the Ansur records measured them (patient leakage 100/500 µA, mains on applied parts 5000 µA); the Ansur template also listed CF limits that were not applied. SpO2 readings keep the Ansur limits.",
-  "category": "Promed", "manufacturer": "Masimo",
+  "category": "Promed",
+  "manufacturer": "Masimo",
   "highlight": true,
   "color": "red",
-  "updated": 1794263001568,
+  "updated": 1796363542505,
   "showNA": false,
   "esaAuto": true,
   "esaHalt": true,
@@ -77,10 +78,34 @@
     }
    },
    {
+    "id": "e744w4mfu535",
+    "type": "esa_encl",
+    "title": "Enclosure leakage",
+    "instructions": "Connect the red test lead to foil wrapped around the Rad-G (it stays on its charger, plugged into the ESA612 equipment outlet).\nNote: only a representative sample of conductive non-earthed exposed parts needs to be tested.",
+    "images": [],
+    "hold": 0,
+    "params": {
+     "conds": [
+      {
+       "c": "NC",
+       "hi": 100
+      },
+      {
+       "c": "ON",
+       "hi": 500
+      },
+      {
+       "c": "OE",
+       "hi": 500
+      }
+     ]
+    }
+   },
+   {
     "id": "02moth52u535",
     "type": "esa_pat",
     "title": "Patient leakage",
-    "instructions": "Connect the SpO2 sensor (wrapped in foil, or its cable connector pins linked) to the ESA612 RA post. Connect the device’s mains lead to the ESA612 equipment outlet.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the SpO2 sensor (wrapped in foil, or its cable connector pins linked) to the ESA612 RA post. Connect the device’s mains lead to the ESA612 equipment outlet.",
     "images": [],
     "hold": 0,
     "params": {
@@ -102,37 +127,13 @@
     "id": "ij8fhxe3u535",
     "type": "esa_map",
     "title": "Mains on applied parts",
-    "instructions": "Connect the SpO2 sensor (wrapped in foil, or its cable connector pins linked) to the ESA612 RA post. Connect the device’s mains lead to the ESA612 equipment outlet.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the SpO2 sensor (wrapped in foil, or its cable connector pins linked) to the ESA612 RA post. Connect the device’s mains lead to the ESA612 equipment outlet.",
     "images": [],
     "hold": 0,
     "params": {
      "mode": "together",
      "pols": [
       "NORM"
-     ]
-    }
-   },
-   {
-    "id": "e744w4mfu535",
-    "type": "esa_encl",
-    "title": "Enclosure leakage",
-    "instructions": "Connect the red test lead to foil wrapped around the Rad-G (it stays on its charger, plugged into the ESA612 equipment outlet).\nNote: only a representative sample of conductive non-earthed exposed parts needs to be tested.",
-    "images": [],
-    "hold": 0,
-    "params": {
-     "conds": [
-      {
-       "c": "NC",
-       "hi": 100
-      },
-      {
-       "c": "ON",
-       "hi": 500
-      },
-      {
-       "c": "OE",
-       "hi": 500
-      }
      ]
     }
    },

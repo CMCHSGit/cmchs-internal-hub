@@ -100,7 +100,7 @@
     "id": "insulation-mains-to-protective-earth",
     "type": "esa_ins",
     "title": "Insulation: mains to protective earth",
-    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test.",
     "images": [],
     "hold": 0,
     "params": {
@@ -113,7 +113,7 @@
     "id": "insulation-applied-parts-to-protective-earth",
     "type": "esa_ins",
     "title": "Insulation: applied parts to protective earth",
-    "instructions": "Recorded only; no limit is set for this measurement.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nRecorded only; no limit is set for this measurement.",
     "images": [],
     "hold": 0,
     "params": {
@@ -126,11 +126,24 @@
     "id": "insulation-mains-to-applied-parts",
     "type": "esa_ins",
     "title": "Insulation: mains to applied parts",
-    "instructions": "Must be at least 1 MΩ (AS/NZS 3551 B9.3).",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nMust be at least 1 MΩ (AS/NZS 3551 B9.3).",
     "images": [],
     "hold": 0,
     "params": {
      "target": "MAINS_AP",
+     "volts": "HIGH",
+     "lo": 1
+    }
+   },
+   {
+    "id": "insulation-mains-to-non-earth-part",
+    "type": "esa_ins",
+    "title": "Insulation: mains to non-earth accessible part",
+    "instructions": "Clip the red test lead to the non-earthed accessible part.",
+    "images": [],
+    "hold": 0,
+    "params": {
+     "target": "MAINS_NE",
      "volts": "HIGH",
      "lo": 1
     }
@@ -146,19 +159,6 @@
      "target": "AP_NE",
      "volts": "HIGH",
      "lo": ""
-    }
-   },
-   {
-    "id": "insulation-mains-to-non-earth-part",
-    "type": "esa_ins",
-    "title": "Insulation: mains to non-earth accessible part",
-    "instructions": "Keep the red test lead on the non-earthed accessible part.",
-    "images": [],
-    "hold": 0,
-    "params": {
-     "target": "MAINS_NE",
-     "volts": "HIGH",
-     "lo": 1
     }
    },
    {
@@ -189,7 +189,7 @@
     "id": "earth-leakage",
     "type": "esa_earthl",
     "title": "Earth leakage",
-    "instructions": "Limits: 5000 µA normal, 10000 µA neutral open (AS/NZS 3551:2012+A2 B11.6).",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nLimits: 5000 µA normal, 10000 µA neutral open (AS/NZS 3551:2012+A2 B11.6).",
     "images": [],
     "hold": 0,
     "params": {
@@ -209,7 +209,7 @@
     "id": "patient-leakage",
     "type": "esa_pat",
     "title": "Patient leakage",
-    "instructions": "Applied parts (breathing tubes and mask) on RA as one type BF group.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nApplied parts (breathing tubes and mask) on RA as one type BF group.",
     "images": [],
     "hold": 0,
     "params": {
@@ -231,7 +231,7 @@
     "id": "mains-on-applied-parts",
     "type": "esa_map",
     "title": "Mains on applied parts",
-    "instructions": "Applied parts (breathing tubes and mask) on RA as one type BF group.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nApplied parts (breathing tubes and mask) on RA as one type BF group.",
     "images": [],
     "hold": 0,
     "params": {
@@ -632,6 +632,7 @@
     }
    }
   ],
-  "models": []
+  "models": [],
+  "updated": 1796363542531
  }
 }

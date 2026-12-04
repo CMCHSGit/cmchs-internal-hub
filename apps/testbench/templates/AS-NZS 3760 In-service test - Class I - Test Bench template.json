@@ -42,41 +42,13 @@
     "id": "insulation-mains-to-protective-earth",
     "type": "esa_ins",
     "title": "Insulation: mains to protective earth",
-    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test.",
     "images": [],
     "hold": 0,
     "params": {
      "target": "MINS",
      "volts": "HIGH",
      "lo": 1
-    }
-   },
-   {
-    "id": "earth-leakage",
-    "type": "esa_earthl",
-    "title": "Earth leakage",
-    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet. The device will be switched on and off between conditions.",
-    "images": [],
-    "hold": 0,
-    "params": {
-     "conds": [
-      {
-       "c": "NC",
-       "hi": 1000
-      },
-      {
-       "c": "ON",
-       "hi": 5000
-      },
-      {
-       "c": "RNC",
-       "hi": 1000
-      },
-      {
-       "c": "RON",
-       "hi": 5000
-      }
-     ]
     }
    },
    {
@@ -102,9 +74,38 @@
       }
      ]
     }
+   },
+   {
+    "id": "earth-leakage",
+    "type": "esa_earthl",
+    "title": "Earth leakage",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the device’s mains lead to the ESA612 equipment outlet. The device will be switched on and off between conditions.",
+    "images": [],
+    "hold": 0,
+    "params": {
+     "conds": [
+      {
+       "c": "NC",
+       "hi": 1000
+      },
+      {
+       "c": "ON",
+       "hi": 5000
+      },
+      {
+       "c": "RNC",
+       "hi": 1000
+      },
+      {
+       "c": "RON",
+       "hi": 5000
+      }
+     ]
+    }
    }
   ],
   "category": "Other vet",
-  "models": []
+  "models": [],
+  "updated": 1796363542496
  }
 }

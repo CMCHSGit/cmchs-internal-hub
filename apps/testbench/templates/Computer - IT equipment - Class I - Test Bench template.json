@@ -68,7 +68,7 @@
     "id": "ins-mains-pe",
     "type": "esa_ins",
     "title": "Insulation: mains to protective earth",
-    "instructions": "Mains pins (live and neutral linked by the ESA612) to the earth pin, at 500 V. Switch the equipment on if it has a switch, and disconnect all peripherals and network cables.\nMust be over 1 Mohm. If it is under 10 Mohm, it must be at least 80% of the acceptance test value (B9.3). A surge protector (MOV) can cause a low reading: if so, document it and repeat at 250 V.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nMains pins (live and neutral linked by the ESA612) to the earth pin, at 500 V. Switch the equipment on if it has a switch, and disconnect all peripherals and network cables.\nMust be over 1 Mohm. If it is under 10 Mohm, it must be at least 80% of the acceptance test value (B9.3). A surge protector (MOV) can cause a low reading: if so, document it and repeat at 250 V.",
     "images": [],
     "hold": false,
     "params": {
@@ -118,7 +118,7 @@
     "id": "earth-leak",
     "type": "esa_earthl",
     "title": "Earth leakage",
-    "instructions": "Flexible-cord Class I equipment (B11). Use a detachable lead of the length normally used. Equipment on, peripherals disconnected. Limits: 5000 uA normal, 10000 uA neutral open (B11.6). Mark this step skipped for permanently wired equipment.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nFlexible-cord Class I equipment (B11). Use a detachable lead of the length normally used. Equipment on, peripherals disconnected. Limits: 5000 uA normal, 10000 uA neutral open (B11.6). Mark this step skipped for permanently wired equipment.",
     "images": [],
     "hold": false,
     "params": {
@@ -165,6 +165,7 @@
   "models": [],
   "showNA": false,
   "esaAuto": true,
-  "esaHalt": true
+  "esaHalt": true,
+  "updated": 1796363542502
  }
 }

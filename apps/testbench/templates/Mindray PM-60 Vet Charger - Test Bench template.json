@@ -100,7 +100,7 @@
     "id": "patient-leakage",
     "type": "esa_pat",
     "title": "Patient leakage",
-    "instructions": "Connect the SpO2 sensor (wrapped in foil, or its cable connector pins linked) to the ESA612 RA post. Put the PM-60 Vet in its charger stand and plug the charger stand into the ESA612 equipment outlet.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the SpO2 sensor (wrapped in foil, or its cable connector pins linked) to the ESA612 RA post. Put the PM-60 Vet in its charger stand and plug the charger stand into the ESA612 equipment outlet.",
     "images": [],
     "hold": 0,
     "params": {
@@ -122,7 +122,7 @@
     "id": "mains-on-applied-parts",
     "type": "esa_map",
     "title": "Mains on applied parts",
-    "instructions": "Keep the SpO2 sensor connected to the ESA612 RA post and the charger stand in the equipment outlet.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nKeep the SpO2 sensor connected to the ESA612 RA post and the charger stand in the equipment outlet.",
     "images": [],
     "hold": 0,
     "params": {
@@ -181,6 +181,7 @@
      "readings": []
     }
    }
-  ]
+  ],
+  "updated": 1796363542526
  }
 }

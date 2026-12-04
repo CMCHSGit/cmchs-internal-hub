@@ -5,7 +5,7 @@
   "id": "cjh2ixk5riei",
   "name": "Mindray BeneHeart D30 / D60 Defibrillator",
   "desc": "Class I. Applied parts: ECG, SpO2, Temp (CF) and paddles (B). One template for both models; D60-only steps are left out when testing a D30.",
-  "updated": 1793583215886,
+  "updated": 1796363542519,
   "models": [
    "D30",
    "D60"
@@ -93,7 +93,7 @@
     "id": "i91k0hfb7xe7",
     "type": "esa_pe",
     "title": "Protective earth resistance",
-    "instructions": "",
+    "instructions": "Red test lead: on earthed metal, such as a rear-panel screw or the equipotential terminal.",
     "images": [],
     "hold": 0,
     "params": {
@@ -104,7 +104,7 @@
     "id": "tmc4kmid7xe7",
     "type": "esa_ins",
     "title": "Insulation: mains to protective earth",
-    "instructions": "",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.",
     "images": [],
     "hold": 0,
     "params": {
@@ -117,7 +117,7 @@
     "id": "853bazzp7xe7",
     "type": "esa_ins",
     "title": "Insulation: applied parts to protective earth",
-    "instructions": "Recorded only. The Ansur template sets no limit for this measurement.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nRecorded only. The Ansur template sets no limit for this measurement.",
     "images": [],
     "hold": 0,
     "params": {
@@ -130,13 +130,26 @@
     "id": "konpr2qh7xe7",
     "type": "esa_ins",
     "title": "Insulation: mains to applied parts",
-    "instructions": "Recorded only. The Ansur template sets no limit for this measurement.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nRecorded only. The Ansur template sets no limit for this measurement.",
     "images": [],
     "hold": 0,
     "params": {
      "target": "MAINS_AP",
      "volts": "HIGH",
      "lo": ""
+    }
+   },
+   {
+    "id": "dyza7n027xe7",
+    "type": "esa_ins",
+    "title": "Insulation: mains to non-earth accessible part",
+    "instructions": "Clip the red test lead to the non-earthed accessible part.",
+    "images": [],
+    "hold": 0,
+    "params": {
+     "target": "MAINS_NE",
+     "volts": "HIGH",
+     "lo": 1
     }
    },
    {
@@ -150,19 +163,6 @@
      "target": "AP_NE",
      "volts": "HIGH",
      "lo": ""
-    }
-   },
-   {
-    "id": "dyza7n027xe7",
-    "type": "esa_ins",
-    "title": "Insulation: mains to non-earth accessible part",
-    "instructions": "Keep the red test lead on the non-earthed accessible part.",
-    "images": [],
-    "hold": 0,
-    "params": {
-     "target": "MAINS_NE",
-     "volts": "HIGH",
-     "lo": 1
     }
    },
    {
@@ -193,7 +193,7 @@
     "id": "k1utkagf7xe7",
     "type": "esa_earthl",
     "title": "Earth leakage",
-    "instructions": "",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.",
     "images": [],
     "hold": 0,
     "params": {
@@ -213,7 +213,7 @@
     "id": "y7o84lfg7xe7",
     "type": "esa_pat",
     "title": "Patient leakage",
-    "instructions": "Each applied-part group is measured on its own: ECG, SpO2, Temp (CF) on RA, paddles (B) on LA.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nEach applied-part group is measured on its own: ECG, SpO2, Temp (CF) on RA, paddles (B) on LA.",
     "images": [],
     "hold": 0,
     "params": {
@@ -235,7 +235,7 @@
     "id": "f9edxiti7xe7",
     "type": "esa_map",
     "title": "Mains on applied parts",
-    "instructions": "Measured for the CF group only; AS/NZS 3551 doesn’t test mains on applied parts for type B (paddles).",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nMeasured for the CF group only; AS/NZS 3551 doesn’t test mains on applied parts for type B (paddles).",
     "images": [],
     "hold": 0,
     "params": {

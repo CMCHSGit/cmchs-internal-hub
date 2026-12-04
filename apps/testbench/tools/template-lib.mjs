@@ -17,6 +17,35 @@ export const isLegacy = (file) => LEGACY.some((l) => String(file).includes(l))
 
 export const TEMPLATE_FILE_SUFFIX = ' - Test Bench template.json'
 
+/* Where the ESA612's red test lead goes for each electrical safety step (4 Dec 2026), and the order that keeps the tests that need the
+   same placement together, so the lead moves once in a sequence: earthed metal (protective earth), then the steps that don't use it
+   (mains and applied parts insulation), then a non-earthed part or foil on the case (the non-earth insulation steps and enclosure
+   leakage), then the leakage tests that don't use it (the lead stays on the foil). Insulation still comes before leakage.
+   Keep LEAD_POS in bench/index.html and the bench's groupEsaByLead in step with this. */
+export const LEAD_RANK = { esa_mains: 0, esa_pe: 1, 'esa_ins:MINS': 2, 'esa_ins:APINS': 3, 'esa_ins:MAINS_AP': 4, 'esa_ins:MAINS_NE': 5, 'esa_ins:AP_NE': 6, esa_encl: 7, esa_earthl: 8, esa_pat: 9, esa_map: 10 }
+const leadKey = (s) => s.type === 'esa_ins' ? `esa_ins:${s.params && s.params.target}` : s.type
+export const leadRank = (s) => LEAD_RANK[leadKey(s)] ?? 99
+/** 'earth' (earthed metal), 'ne' (a non-earthed part or foil), 'free' (not used) or null (mains voltage, not an ESA step). */
+export const leadZone = (s) => s.type === 'esa_pe' ? 'earth' : ['esa_ins:MAINS_NE', 'esa_ins:AP_NE', 'esa_encl'].includes(leadKey(s)) ? 'ne' : s.type === 'esa_mains' || !/^esa_/.test(String(s.type)) ? null : 'free'
+export const LEAD_LINES = {
+  earth: 'Red test lead: on earthed metal, such as a rear-panel screw or the equipotential terminal.',
+  ne: 'Red test lead: on a metal part that isn’t earthed or, on a plastic case, on foil (about 10 × 20 cm) held firmly against the case where a hand would touch it. Never on an earthed part: that reads near 0.',
+  free: 'Red test lead: not used in this test. Leave it where it is.',
+}
+/** The ESA steps in each run of neighbouring ESA steps, in LEAD_RANK order (stable: two of the same kind keep their order). Other steps stay put. */
+export function groupEsaByLead(steps) {
+  const out = steps.slice(), isEsa = (s) => s && /^esa_/.test(String(s.type))
+  for (let a = 0; a < out.length; a++) {
+    if (!isEsa(out[a])) continue
+    let b = a; while (b + 1 < out.length && isEsa(out[b + 1]) && (out[b + 1].probe || 0) === (out[a].probe || 0)) b++
+    const block = out.slice(a, b + 1).map((s, i) => [s, i]).sort((x, y) => leadRank(x[0]) - leadRank(y[0]) || x[1] - y[1]).map((x) => x[0])
+    out.splice(a, block.length, ...block); a = b
+  }
+  return out
+}
+/** Is every run of ESA steps in lead order? */
+export const esaGroupedByLead = (steps) => groupEsaByLead(steps).every((s, i) => s === steps[i])
+
 /** What the bench page knows: step types (with their group), applied-part leads, leakage conditions, insulation targets, colours, blocked ProSim commands. */
 export function benchVocabulary(source = readFileSync(BENCH, 'utf8')) {
   const html = source.replace(/\r\n/g, '\n')   // the file has CRLF line ends on some checkouts
@@ -170,6 +199,7 @@ export function checkTemplate(json, file = '', vocab = benchVocabulary(), { lega
   if (text.some((x) => NHI.test(x))) warn('some text looks like an NHI number. Templates must never hold patient information (QP33): check the wording')
   if (text.some((x) => EMAIL.test(x))) warn('some text looks like an email address: check it is not a person’s')
   const dupTitles = steps.map((s) => s && s.title).filter((x, i, a) => x && a.indexOf(x) !== i)
+  if (steps.every((s) => s && typeof s === 'object') && !esaGroupedByLead(steps)) warn('the electrical safety steps aren’t grouped by where the red test lead goes, so it moves more than once: run tools/group-esa-by-lead.mjs on this file')
   if (dupTitles.length) warn(`two steps have the same title: ${[...new Set(dupTitles)].map((x) => `"${x}"`).join(', ')} (Reload template matches by id, then title)`)
   return { errors, warnings }
 }

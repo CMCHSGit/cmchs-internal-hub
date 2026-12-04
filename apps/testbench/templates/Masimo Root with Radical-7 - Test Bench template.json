@@ -77,7 +77,7 @@
     "id": "xw6jso4err7",
     "type": "esa_ins",
     "title": "Insulation: mains to protective earth",
-    "instructions": "Connect the Root’s mains lead to the ESA612 equipment outlet and switch the Root on. Don’t touch the Root or the Radical-7 during the test.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the Root’s mains lead to the ESA612 equipment outlet and switch the Root on. Don’t touch the Root or the Radical-7 during the test.",
     "images": [],
     "hold": 0,
     "params": {
@@ -90,7 +90,7 @@
     "id": "2o8ipxiprr7",
     "type": "esa_ins",
     "title": "Insulation: applied parts to protective earth",
-    "instructions": "Connect the Root’s mains lead to the ESA612 equipment outlet and switch the Root on. Don’t touch the Root or the Radical-7 during the test. Recorded only.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the Root’s mains lead to the ESA612 equipment outlet and switch the Root on. Don’t touch the Root or the Radical-7 during the test. Recorded only.",
     "images": [],
     "hold": 0,
     "params": {
@@ -103,7 +103,7 @@
     "id": "wefvmg1crr7",
     "type": "esa_ins",
     "title": "Insulation: mains to applied parts",
-    "instructions": "Connect the Root’s mains lead to the ESA612 equipment outlet and switch the Root on. Don’t touch the Root or the Radical-7 during the test. Must be over 1 Mohm (AS/NZS 3551 B9.3).",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the Root’s mains lead to the ESA612 equipment outlet and switch the Root on. Don’t touch the Root or the Radical-7 during the test. Must be over 1 Mohm (AS/NZS 3551 B9.3).",
     "images": [],
     "hold": 0,
     "params": {
@@ -116,7 +116,7 @@
     "id": "1adbz7esrr7",
     "type": "esa_ins",
     "title": "Insulation: mains to non-earth accessible conductive part",
-    "instructions": "Connect the Root’s mains lead to the ESA612 equipment outlet and switch the Root on. Don’t touch the Root or the Radical-7 during the test.",
+    "instructions": "Red test lead: on a metal part that isn’t earthed or, on a plastic case, on foil (about 10 × 20 cm) held firmly against the case where a hand would touch it. Never on an earthed part: that reads near 0.\nConnect the Root’s mains lead to the ESA612 equipment outlet and switch the Root on. Don’t touch the Root or the Radical-7 during the test.",
     "images": [],
     "hold": 0,
     "params": {
@@ -129,7 +129,7 @@
     "id": "7fh6jtohrr7",
     "type": "esa_ins",
     "title": "Insulation: applied parts to non-earth accessible conductive part",
-    "instructions": "Connect the Root’s mains lead to the ESA612 equipment outlet and switch the Root on. Don’t touch the Root or the Radical-7 during the test. Recorded only.",
+    "instructions": "Red test lead: on a metal part that isn’t earthed or, on a plastic case, on foil (about 10 × 20 cm) held firmly against the case where a hand would touch it. Never on an earthed part: that reads near 0.\nConnect the Root’s mains lead to the ESA612 equipment outlet and switch the Root on. Don’t touch the Root or the Radical-7 during the test. Recorded only.",
     "images": [],
     "hold": 0,
     "params": {
@@ -142,7 +142,7 @@
     "id": "nteq7r45rr7",
     "type": "esa_encl",
     "title": "Enclosure leakage",
-    "instructions": "Connect the red test lead to a conductive non-earthed exposed part of the Root or the Radical-7.\nNote: only a representative sample of conductive non-earthed exposed parts needs to be tested.",
+    "instructions": "Red test lead: on a metal part that isn’t earthed or, on a plastic case, on foil (about 10 × 20 cm) held firmly against the case where a hand would touch it. Never on an earthed part: that reads near 0.\nConnect the red test lead to a conductive non-earthed exposed part of the Root or the Radical-7.\nNote: only a representative sample of conductive non-earthed exposed parts needs to be tested.",
     "images": [],
     "hold": 0,
     "params": {
@@ -166,7 +166,7 @@
     "id": "ivx5ojd1rr7",
     "type": "esa_earthl",
     "title": "Earth leakage",
-    "instructions": "Connect the Root’s mains lead to the ESA612 equipment outlet. The Root will be switched on and off between conditions. Limits: 5000 µA normal, 10000 µA neutral open (AS/NZS 3551:2012+A2 B11.6).",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the Root’s mains lead to the ESA612 equipment outlet. The Root will be switched on and off between conditions. Limits: 5000 µA normal, 10000 µA neutral open (AS/NZS 3551:2012+A2 B11.6).",
     "images": [],
     "hold": 0,
     "params": {
@@ -186,7 +186,7 @@
     "id": "mia7iy4jrr7",
     "type": "esa_pat",
     "title": "Patient leakage",
-    "instructions": "Connect the Radical-7’s SpO2 cable and the SedLine / O3 patient cables where fitted (connector pins linked) to the ESA612 RA post. Connect the Root’s mains lead to the ESA612 equipment outlet.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the Radical-7’s SpO2 cable and the SedLine / O3 patient cables where fitted (connector pins linked) to the ESA612 RA post. Connect the Root’s mains lead to the ESA612 equipment outlet.",
     "images": [],
     "hold": 0,
     "params": {
@@ -208,7 +208,7 @@
     "id": "i3yb3wejrr7",
     "type": "esa_map",
     "title": "Mains on applied parts",
-    "instructions": "Connect the Radical-7’s SpO2 cable and the SedLine / O3 patient cables where fitted (connector pins linked) to the ESA612 RA post. Connect the Root’s mains lead to the ESA612 equipment outlet.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the Radical-7’s SpO2 cable and the SedLine / O3 patient cables where fitted (connector pins linked) to the ESA612 RA post. Connect the Root’s mains lead to the ESA612 equipment outlet.",
     "images": [],
     "hold": 0,
     "params": {
@@ -333,6 +333,7 @@
      ]
     }
    }
-  ]
+  ],
+  "updated": 1796363542506
  }
 }

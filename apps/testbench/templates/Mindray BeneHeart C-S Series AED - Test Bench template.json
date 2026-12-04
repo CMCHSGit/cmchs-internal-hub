@@ -92,7 +92,7 @@
         "id": "pat",
         "type": "esa_pat",
         "title": "Patient leakage",
-        "instructions": "Each applied-part group is measured on its own: pads (BF) on LA. Internally powered: normal condition only. Limits: B/BF 100 µA, CF 10 µA (AC).",
+        "instructions": "Red test lead: not used in this test. Leave it where it is.\nEach applied-part group is measured on its own: pads (BF) on LA. Internally powered: normal condition only. Limits: B/BF 100 µA, CF 10 µA (AC).",
         "images": [],
         "hold": 0,
         "params": {
@@ -153,6 +153,7 @@
           ]
         }
       }
-    ]
+    ],
+    "updated": 1796363542515
   }
 }

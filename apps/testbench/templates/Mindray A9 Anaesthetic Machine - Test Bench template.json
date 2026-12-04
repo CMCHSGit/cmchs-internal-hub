@@ -68,7 +68,7 @@
    {
     "type": "esa_pe",
     "title": "Protective earth resistance",
-    "instructions": "",
+    "instructions": "Red test lead: on earthed metal, such as a rear-panel screw or the equipotential terminal.",
     "params": {
      "hi": 0.2
     }
@@ -76,7 +76,7 @@
    {
     "type": "esa_ins",
     "title": "Insulation: mains to protective earth",
-    "instructions": "",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.",
     "params": {
      "target": "MINS",
      "volts": "HIGH",
@@ -86,7 +86,7 @@
    {
     "type": "esa_ins",
     "title": "Insulation: applied parts to protective earth",
-    "instructions": "Recorded only. The Ansur template sets no limit for this measurement.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nRecorded only. The Ansur template sets no limit for this measurement.",
     "params": {
      "target": "APINS",
      "volts": "HIGH",
@@ -96,9 +96,19 @@
    {
     "type": "esa_ins",
     "title": "Insulation: mains to applied parts",
-    "instructions": "Must be over 1 Mohm (AS/NZS 3551 B9.3). The Ansur template set no limit for this measurement.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nMust be over 1 Mohm (AS/NZS 3551 B9.3). The Ansur template set no limit for this measurement.",
     "params": {
      "target": "MAINS_AP",
+     "volts": "HIGH",
+     "lo": 1
+    }
+   },
+   {
+    "type": "esa_ins",
+    "title": "Insulation: mains to non-earth accessible part",
+    "instructions": "Clip the red test lead to the non-earthed accessible part.",
+    "params": {
+     "target": "MAINS_NE",
      "volts": "HIGH",
      "lo": 1
     }
@@ -111,16 +121,6 @@
      "target": "AP_NE",
      "volts": "HIGH",
      "lo": ""
-    }
-   },
-   {
-    "type": "esa_ins",
-    "title": "Insulation: mains to non-earth accessible part",
-    "instructions": "Keep the red test lead on the non-earthed accessible part.",
-    "params": {
-     "target": "MAINS_NE",
-     "volts": "HIGH",
-     "lo": 1
     }
    },
    {
@@ -147,7 +147,7 @@
    {
     "type": "esa_earthl",
     "title": "Earth leakage",
-    "instructions": "Limits: 5000 µA normal, 10000 µA neutral open (AS/NZS 3551:2012+A2 B11.6).",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nLimits: 5000 µA normal, 10000 µA neutral open (AS/NZS 3551:2012+A2 B11.6).",
     "params": {
      "conds": [
       {
@@ -164,7 +164,7 @@
    {
     "type": "esa_pat",
     "title": "Patient leakage",
-    "instructions": "",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.",
     "params": {
      "mode": "together",
      "conds": [
@@ -183,7 +183,7 @@
    {
     "type": "esa_map",
     "title": "Mains on applied parts",
-    "instructions": "",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.",
     "params": {
      "mode": "together",
      "pols": [
@@ -500,6 +500,7 @@
      ]
     }
    }
-  ]
+  ],
+  "updated": 1796363542509
  }
 }

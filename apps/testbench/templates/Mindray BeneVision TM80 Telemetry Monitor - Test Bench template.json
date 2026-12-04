@@ -49,7 +49,7 @@
         "id": "pat",
         "type": "esa_pat",
         "title": "Patient leakage",
-        "instructions": "Connect each applied part (patient cable, sensor) to its ESA612 posts. Connect the device’s mains lead to the ESA612 equipment outlet.",
+        "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect each applied part (patient cable, sensor) to its ESA612 posts. Connect the device’s mains lead to the ESA612 equipment outlet.",
         "images": [],
         "hold": 0,
         "params": {
@@ -68,7 +68,7 @@
         "id": "map",
         "type": "esa_map",
         "title": "Mains on applied parts",
-        "instructions": "Connect each applied part (patient cable, sensor) to its ESA612 posts. Connect the device’s mains lead to the ESA612 equipment outlet.",
+        "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect each applied part (patient cable, sensor) to its ESA612 posts. Connect the device’s mains lead to the ESA612 equipment outlet.",
         "images": [],
         "hold": 0,
         "params": {
@@ -212,6 +212,7 @@
         }
       }
     ],
-    "highlight": true
+    "highlight": true,
+    "updated": 1796363542516
   }
 }

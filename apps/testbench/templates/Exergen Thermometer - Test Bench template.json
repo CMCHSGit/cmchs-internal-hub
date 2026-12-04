@@ -69,7 +69,7 @@
         "id": "ins-mins",
         "type": "esa_ins",
         "title": "Insulation: mains to protective earth",
-        "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test.",
+        "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test.",
         "images": [],
         "hold": 0,
         "params": {
@@ -82,7 +82,7 @@
         "id": "ins-apins",
         "type": "esa_ins",
         "title": "Insulation: applied parts to protective earth",
-        "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test. Recorded only. The Ansur template sets no limit for this measurement.",
+        "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test. Recorded only. The Ansur template sets no limit for this measurement.",
         "images": [],
         "hold": 0,
         "params": {
@@ -95,7 +95,7 @@
         "id": "ins-mains-ap",
         "type": "esa_ins",
         "title": "Insulation: mains to applied parts",
-        "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test. Must be over 1 Mohm (AS/NZS 3551 B9.3). The Ansur template set no limit for this measurement.",
+        "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test. Must be over 1 Mohm (AS/NZS 3551 B9.3). The Ansur template set no limit for this measurement.",
         "images": [],
         "hold": 0,
         "params": {
@@ -108,7 +108,7 @@
         "id": "ins-mains-ne",
         "type": "esa_ins",
         "title": "Insulation: mains to non-earth accessible conductive part",
-        "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test.",
+        "instructions": "Red test lead: on a metal part that isn’t earthed or, on a plastic case, on foil (about 10 × 20 cm) held firmly against the case where a hand would touch it. Never on an earthed part: that reads near 0.\nConnect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test.",
         "images": [],
         "hold": 0,
         "params": {
@@ -121,7 +121,7 @@
         "id": "ins-ap-ne",
         "type": "esa_ins",
         "title": "Insulation: applied parts to non-earth accessible conductive part",
-        "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test. Recorded only. The Ansur template sets no limit for this measurement.",
+        "instructions": "Red test lead: on a metal part that isn’t earthed or, on a plastic case, on foil (about 10 × 20 cm) held firmly against the case where a hand would touch it. Never on an earthed part: that reads near 0.\nConnect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test. Recorded only. The Ansur template sets no limit for this measurement.",
         "images": [],
         "hold": 0,
         "params": {
@@ -134,7 +134,7 @@
         "id": "encl",
         "type": "esa_encl",
         "title": "Enclosure leakage",
-        "instructions": "Connect the test lead a conductive non-earthed exposed part on the DUT.\nNote: Only a representative sample of conductive non-earthed exposed parts need to be tested.",
+        "instructions": "Red test lead: on a metal part that isn’t earthed or, on a plastic case, on foil (about 10 × 20 cm) held firmly against the case where a hand would touch it. Never on an earthed part: that reads near 0.\nNote: Only a representative sample of conductive non-earthed exposed parts need to be tested.",
         "images": [],
         "hold": 0,
         "params": {
@@ -158,7 +158,7 @@
         "id": "earthl",
         "type": "esa_earthl",
         "title": "Earth leakage",
-        "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet. The device will be switched on and off between conditions. Limits: 5000 µA normal, 10000 µA neutral open (AS/NZS 3551:2012+A2 B11.6).",
+        "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the device’s mains lead to the ESA612 equipment outlet. The device will be switched on and off between conditions. Limits: 5000 µA normal, 10000 µA neutral open (AS/NZS 3551:2012+A2 B11.6).",
         "images": [],
         "hold": 0,
         "params": {
@@ -178,7 +178,7 @@
         "id": "pat",
         "type": "esa_pat",
         "title": "Patient leakage",
-        "instructions": "Connect each applied part (patient cable, sensor) to its ESA612 posts. Connect the device’s mains lead to the ESA612 equipment outlet.",
+        "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect each applied part (patient cable, sensor) to its ESA612 posts. Connect the device’s mains lead to the ESA612 equipment outlet.",
         "images": [],
         "hold": 0,
         "params": {
@@ -200,7 +200,7 @@
         "id": "map",
         "type": "esa_map",
         "title": "Mains on applied parts",
-        "instructions": "Connect each applied part (patient cable, sensor) to its ESA612 posts. Connect the device’s mains lead to the ESA612 equipment outlet.",
+        "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect each applied part (patient cable, sensor) to its ESA612 posts. Connect the device’s mains lead to the ESA612 equipment outlet.",
         "images": [],
         "hold": 0,
         "params": {
@@ -223,6 +223,7 @@
           ]
         }
       }
-    ]
+    ],
+    "updated": 1796363542503
   }
 }
