@@ -67,7 +67,7 @@
     "id": "protective-earth-resistance",
     "type": "esa_pe",
     "title": "Protective earth resistance",
-    "instructions": "",
+    "instructions": "Red test lead: on earthed metal, such as a rear-panel screw or the equipotential terminal.",
     "images": [],
     "hold": 0,
     "params": {
@@ -78,7 +78,7 @@
     "id": "insulation-mains-to-non-earth-accessible",
     "type": "esa_ins",
     "title": "Insulation: mains to non-earth accessible conductive part",
-    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test.",
+    "instructions": "Red test lead: on a metal part that isn’t earthed or, on a plastic case, on foil (about 10 × 20 cm) held firmly against the case where a hand would touch it. Never on an earthed part: that reads near 0.\nConnect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test.",
     "images": [],
     "hold": 0,
     "params": {
@@ -127,7 +127,7 @@
     "id": "earth-leakage",
     "type": "esa_earthl",
     "title": "Earth leakage",
-    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet. The device will be switched on and off between conditions.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the device’s mains lead to the ESA612 equipment outlet. The device will be switched on and off between conditions.",
     "images": [],
     "hold": 0,
     "params": {
@@ -147,7 +147,7 @@
     "id": "patient-leakage",
     "type": "esa_pat",
     "title": "Patient leakage",
-    "instructions": "Connect the applied part to the RA post: the syringe, through the applied-part connection tooling or metal foil wrapped round a filled syringe barrel (service manual: SUM end of the tooling to RA). Connect the pump’s mains lead to the ESA612 equipment outlet.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the applied part to the RA post: the syringe, through the applied-part connection tooling or metal foil wrapped round a filled syringe barrel (service manual: SUM end of the tooling to RA). Connect the pump’s mains lead to the ESA612 equipment outlet.",
     "images": [],
     "hold": 0,
     "params": {
@@ -169,7 +169,7 @@
     "id": "mains-on-applied-parts",
     "type": "esa_map",
     "title": "Mains on applied parts",
-    "instructions": "Connect the applied part to the RA post: the syringe, through the applied-part connection tooling or metal foil wrapped round a filled syringe barrel (service manual: SUM end of the tooling to RA). Connect the pump’s mains lead to the ESA612 equipment outlet.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the applied part to the RA post: the syringe, through the applied-part connection tooling or metal foil wrapped round a filled syringe barrel (service manual: SUM end of the tooling to RA). Connect the pump’s mains lead to the ESA612 equipment outlet.",
     "images": [],
     "hold": 0,
     "params": {
@@ -250,6 +250,7 @@
     ]
    }
   ],
-  "models": []
+  "models": [],
+  "updated": 1796363542513
  }
 }

@@ -32,7 +32,7 @@
     "id": "patient-leakage",
     "type": "esa_pat",
     "title": "Patient leakage",
-    "instructions": "",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.",
     "images": [],
     "hold": 0,
     "params": {
@@ -61,6 +61,7 @@
    }
   ],
   "category": "Ultrasound",
-  "models": []
+  "models": [],
+  "updated": 1796363542541
  }
 }

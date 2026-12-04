@@ -5,10 +5,11 @@
   "id": "m06tpwq4hjql",
   "name": "Masimo Root Patient Monitoring Platform",
   "desc": "Masimo Root with Radical-7 docked, and its SedLine / O3 modules where fitted (Class I). From the CHS Ansur template “Root + Rad 7 AS-NZS 3551 EST and PVT”. Electrical safety to AS/NZS 3551:2012+A2: PE 0.2 ohm, insulation mains–PE and mains–non-earthed parts over 1 Mohm, mains to applied parts over 1 Mohm (B9.3; no limit in Ansur), the other two recorded; enclosure 100/500/500 µA, earth leakage 5000/10000 µA (B11.6; the Ansur template had 500/1000). Applied parts type BF on RA, as the Ansur records measured them (patient leakage 100/500 µA, mains on applied parts 5000 µA); the Ansur template also listed CF limits that were not applied. Patient auxiliary current has no bench step and is left out. Readings keep the Ansur limits.",
-  "category": "Promed", "manufacturer": "Masimo",
+  "category": "Promed",
+  "manufacturer": "Masimo",
   "highlight": true,
   "color": "red",
-  "updated": 1794263008992,
+  "updated": 1796363542506,
   "showNA": false,
   "esaAuto": true,
   "esaHalt": true,
@@ -78,7 +79,7 @@
     "id": "5n0m6xvlu53e",
     "type": "esa_ins",
     "title": "Insulation: mains to protective earth",
-    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test.",
     "images": [],
     "hold": 0,
     "params": {
@@ -91,7 +92,7 @@
     "id": "59npgxj0u53e",
     "type": "esa_ins",
     "title": "Insulation: applied parts to protective earth",
-    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test. Recorded only.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test. Recorded only.",
     "images": [],
     "hold": 0,
     "params": {
@@ -104,7 +105,7 @@
     "id": "sucriyp2u53e",
     "type": "esa_ins",
     "title": "Insulation: mains to applied parts",
-    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test. Must be over 1 Mohm (AS/NZS 3551 B9.3).",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test. Must be over 1 Mohm (AS/NZS 3551 B9.3).",
     "images": [],
     "hold": 0,
     "params": {
@@ -117,7 +118,7 @@
     "id": "v3d9xvhqu53e",
     "type": "esa_ins",
     "title": "Insulation: mains to non-earth accessible conductive part",
-    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test.",
+    "instructions": "Red test lead: on a metal part that isn’t earthed or, on a plastic case, on foil (about 10 × 20 cm) held firmly against the case where a hand would touch it. Never on an earthed part: that reads near 0.\nConnect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test.",
     "images": [],
     "hold": 0,
     "params": {
@@ -130,7 +131,7 @@
     "id": "cxdtlx2xu53e",
     "type": "esa_ins",
     "title": "Insulation: applied parts to non-earth accessible conductive part",
-    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test. Recorded only.",
+    "instructions": "Red test lead: on a metal part that isn’t earthed or, on a plastic case, on foil (about 10 × 20 cm) held firmly against the case where a hand would touch it. Never on an earthed part: that reads near 0.\nConnect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test. Recorded only.",
     "images": [],
     "hold": 0,
     "params": {
@@ -143,7 +144,7 @@
     "id": "my65wf01u53e",
     "type": "esa_encl",
     "title": "Enclosure leakage",
-    "instructions": "Connect the red test lead to a conductive non-earthed exposed part of the monitor.\nNote: only a representative sample of conductive non-earthed exposed parts needs to be tested.",
+    "instructions": "Red test lead: on a metal part that isn’t earthed or, on a plastic case, on foil (about 10 × 20 cm) held firmly against the case where a hand would touch it. Never on an earthed part: that reads near 0.\nConnect the red test lead to a conductive non-earthed exposed part of the monitor.\nNote: only a representative sample of conductive non-earthed exposed parts needs to be tested.",
     "images": [],
     "hold": 0,
     "params": {
@@ -167,7 +168,7 @@
     "id": "t679we3zu53e",
     "type": "esa_earthl",
     "title": "Earth leakage",
-    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet. The device will be switched on and off between conditions. Limits: 5000 µA normal, 10000 µA neutral open (AS/NZS 3551:2012+A2 B11.6).",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the device’s mains lead to the ESA612 equipment outlet. The device will be switched on and off between conditions. Limits: 5000 µA normal, 10000 µA neutral open (AS/NZS 3551:2012+A2 B11.6).",
     "images": [],
     "hold": 0,
     "params": {
@@ -187,7 +188,7 @@
     "id": "zgryvan8u53e",
     "type": "esa_pat",
     "title": "Patient leakage",
-    "instructions": "Connect the SedLine or SpO2 patient cable (connector pins linked) to the ESA612 RA post. Connect the device’s mains lead to the ESA612 equipment outlet.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the SedLine or SpO2 patient cable (connector pins linked) to the ESA612 RA post. Connect the device’s mains lead to the ESA612 equipment outlet.",
     "images": [],
     "hold": 0,
     "params": {
@@ -209,7 +210,7 @@
     "id": "9aygvqo5u53e",
     "type": "esa_map",
     "title": "Mains on applied parts",
-    "instructions": "Connect the SedLine or SpO2 patient cable (connector pins linked) to the ESA612 RA post. Connect the device’s mains lead to the ESA612 equipment outlet.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the SedLine or SpO2 patient cable (connector pins linked) to the ESA612 RA post. Connect the device’s mains lead to the ESA612 equipment outlet.",
     "images": [],
     "hold": 0,
     "params": {

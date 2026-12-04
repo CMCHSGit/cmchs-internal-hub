@@ -91,7 +91,7 @@
     "id": "insulation-mains-to-protective-earth",
     "type": "esa_ins",
     "title": "Insulation: mains to protective earth",
-    "instructions": "Connect the mains lead (MT3 trolley) or the AC adapter’s mains lead (standalone unit) to the ESA612 equipment outlet, with the main unit connected, and switch the unit on. Don’t touch the device during the test.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the mains lead (MT3 trolley) or the AC adapter’s mains lead (standalone unit) to the ESA612 equipment outlet, with the main unit connected, and switch the unit on. Don’t touch the device during the test.",
     "images": [],
     "hold": 0,
     "params": {
@@ -104,7 +104,7 @@
     "id": "enclosure-leakage",
     "type": "esa_encl",
     "title": "Enclosure leakage",
-    "instructions": "Connect the mains lead (MT3 trolley) or the AC adapter’s mains lead (standalone unit) to the ESA612 equipment outlet, with the main unit connected. Clip the red test lead to an unearthed part of the enclosure.",
+    "instructions": "Red test lead: on a metal part that isn’t earthed or, on a plastic case, on foil (about 10 × 20 cm) held firmly against the case where a hand would touch it. Never on an earthed part: that reads near 0.\nConnect the mains lead (MT3 trolley) or the AC adapter’s mains lead (standalone unit) to the ESA612 equipment outlet, with the main unit connected.",
     "images": [],
     "hold": 0,
     "params": {
@@ -128,7 +128,7 @@
     "id": "earth-leakage",
     "type": "esa_earthl",
     "title": "Earth leakage",
-    "instructions": "Connect the mains lead (MT3 trolley) or the AC adapter’s mains lead (standalone unit) to the ESA612 equipment outlet, with the main unit connected. The unit will be switched on and off between conditions.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the mains lead (MT3 trolley) or the AC adapter’s mains lead (standalone unit) to the ESA612 equipment outlet, with the main unit connected. The unit will be switched on and off between conditions.",
     "images": [],
     "hold": 0,
     "params": {
@@ -148,7 +148,7 @@
     "id": "patient-leakage",
     "type": "esa_pat",
     "title": "Patient leakage",
-    "instructions": "Connect the probe named above to the unit and clip the ESA612 applied-part lead (RA) to the probe head wrapped in aluminium foil. This test is done once for each probe. All probes are type BF.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the probe named above to the unit and clip the ESA612 applied-part lead (RA) to the probe head wrapped in aluminium foil. This test is done once for each probe. All probes are type BF.",
     "images": [],
     "hold": 0,
     "params": {
@@ -171,7 +171,7 @@
     "id": "mains-on-applied-parts",
     "type": "esa_map",
     "title": "Mains on applied parts",
-    "instructions": "Probes are type BF: mains on applied parts must stay at or below 5000 µA. Mains voltage is applied to the probe lead during this test: do not touch the probe or the lead. Done once for each probe, with the probe named above connected.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nProbes are type BF: mains on applied parts must stay at or below 5000 µA. Mains voltage is applied to the probe lead during this test: do not touch the probe or the lead. Done once for each probe, with the probe named above connected.",
     "images": [],
     "hold": 0,
     "params": {
@@ -347,6 +347,7 @@
     }
    }
   ],
-  "models": []
+  "models": [],
+  "updated": 1796363542534
  }
 }

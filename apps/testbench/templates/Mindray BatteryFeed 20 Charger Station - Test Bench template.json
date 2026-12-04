@@ -8,7 +8,7 @@
   "category": "Defibrillation",
   "highlight": true,
   "color": "blue",
-  "updated": 1794263024660,
+  "updated": 1796363542512,
   "models": [],
   "showNA": false,
   "esaAuto": true,
@@ -80,7 +80,7 @@
     "id": "j021rbrp6j7w",
     "type": "esa_ins",
     "title": "Insulation: mains to protective earth",
-    "instructions": "Mains pins (live and neutral linked by the ESA612) to the earth pin, at 500 V. No battery in the bays, DC cord disconnected, and the charger station connected to the ESA612 equipment outlet. Over 1 Mohm (B9.3).",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nMains pins (live and neutral linked by the ESA612) to the earth pin, at 500 V. No battery in the bays, DC cord disconnected, and the charger station connected to the ESA612 equipment outlet. Over 1 Mohm (B9.3).",
     "images": [],
     "hold": 0,
     "params": {
@@ -130,7 +130,7 @@
     "id": "kl9zo3kz6j7w",
     "type": "esa_earthl",
     "title": "Earth leakage",
-    "instructions": "Flexible-cord Class I equipment (B11). Use the supplied AC power cord. Charger station on, no battery in the bays. Limits: 5000 uA normal, 10000 uA neutral open (B11.6).",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nFlexible-cord Class I equipment (B11). Use the supplied AC power cord. Charger station on, no battery in the bays. Limits: 5000 uA normal, 10000 uA neutral open (B11.6).",
     "images": [],
     "hold": 0,
     "params": {

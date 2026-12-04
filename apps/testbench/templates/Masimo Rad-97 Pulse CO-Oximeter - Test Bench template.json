@@ -9,7 +9,7 @@
   "manufacturer": "Masimo",
   "highlight": true,
   "color": "red",
-  "updated": 1794262982276,
+  "updated": 1796363542504,
   "showNA": false,
   "esaAuto": true,
   "esaHalt": true,
@@ -79,7 +79,7 @@
     "id": "aszywq4hu534",
     "type": "esa_ins",
     "title": "Insulation: mains to protective earth",
-    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test.",
     "images": [],
     "hold": 0,
     "params": {
@@ -92,7 +92,7 @@
     "id": "u6g0673ju534",
     "type": "esa_encl",
     "title": "Enclosure leakage",
-    "instructions": "Connect the red test lead to a conductive non-earthed exposed part of the monitor.\nNote: only a representative sample of conductive non-earthed exposed parts needs to be tested.",
+    "instructions": "Red test lead: on a metal part that isn’t earthed or, on a plastic case, on foil (about 10 × 20 cm) held firmly against the case where a hand would touch it. Never on an earthed part: that reads near 0.\nConnect the red test lead to a conductive non-earthed exposed part of the monitor.\nNote: only a representative sample of conductive non-earthed exposed parts needs to be tested.",
     "images": [],
     "hold": 0,
     "params": {
@@ -116,7 +116,7 @@
     "id": "3af15zmxu534",
     "type": "esa_earthl",
     "title": "Earth leakage",
-    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet. The device will be switched on and off between conditions. Limits: 5000 µA normal, 10000 µA neutral open (AS/NZS 3551:2012+A2 B11.6).",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the device’s mains lead to the ESA612 equipment outlet. The device will be switched on and off between conditions. Limits: 5000 µA normal, 10000 µA neutral open (AS/NZS 3551:2012+A2 B11.6).",
     "images": [],
     "hold": 0,
     "params": {
@@ -136,7 +136,7 @@
     "id": "zugnf1oku534",
     "type": "esa_pat",
     "title": "Patient leakage",
-    "instructions": "Connect the SpO2 sensor (wrapped in foil, or its cable connector pins linked) to the ESA612 RA post. Connect the device’s mains lead to the ESA612 equipment outlet.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the SpO2 sensor (wrapped in foil, or its cable connector pins linked) to the ESA612 RA post. Connect the device’s mains lead to the ESA612 equipment outlet.",
     "images": [],
     "hold": 0,
     "params": {
@@ -158,7 +158,7 @@
     "id": "9qog0q4uu534",
     "type": "esa_map",
     "title": "Mains on applied parts",
-    "instructions": "Connect the SpO2 sensor (wrapped in foil, or its cable connector pins linked) to the ESA612 RA post. Connect the device’s mains lead to the ESA612 equipment outlet.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the SpO2 sensor (wrapped in foil, or its cable connector pins linked) to the ESA612 RA post. Connect the device’s mains lead to the ESA612 equipment outlet.",
     "images": [],
     "hold": 0,
     "params": {

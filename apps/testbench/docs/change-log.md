@@ -519,3 +519,12 @@ The 19 templates in "Vet ultrasound" are now in "Ultrasound" (SharePoint and her
 group with "ultrasound" in its name asks on the start screen whose logo and name the report carries (**Report logo**: Connected Healthcare Systems
 or Cass Medical (vet)); Start waits for the choice, the test keeps it (`run.brand`, kept by a rerun), and **Edit details** can change it (a saved
 report is saved again). A test with no choice (an older one) gets CHS; the vet groups always get Cass Medical. (`asksBrand`, `brandOf`, `reportBrand(run)`.)
+
+## Red test lead placement: steps grouped, each step says where the lead goes (04/12/2026)
+Every template's electrical safety steps are now in the order that keeps the same red-test-lead placement together, so the lead moves **once** in an auto sequence (the bench already pauses only when it has to move): mains voltage; protective earth (**earthed metal**); mains to PE, applied parts to PE and mains to applied parts insulation (**lead not used**); mains to non-earth and applied parts to non-earth insulation and enclosure leakage (**a non-earthed part, or foil about 10 × 20 cm held against a plastic case**); then earth leakage, patient leakage and mains on applied parts (**lead not used; it stays on the foil**). Insulation still comes before leakage. Each ESA step's instructions start with a "Red test lead:" line unless they already say where it goes; limits and step ids are unchanged.
+- `tools/group-esa-by-lead.mjs` does this to a file or folder (run on the SharePoint Templates folder, then `sync-templates.mjs`); running it again changes nothing. The order is `LEAD_RANK` in `tools/template-lib.mjs` and in the bench page (`tests/esa-leads.test.mjs` keeps them the same). `check-templates.mjs` warns about a template that isn't grouped.
+- An Ansur import is grouped the same way (a note says so); its repeated steps are still offered for removal in the import review.
+- The sequence's "move the lead" pause now names the foil.
+- Vetus 80: its two protective earth steps (added in SharePoint 04/12/2026) are titled "probe connection" and "earth terminal".
+- Not synced from SharePoint, because the engineers' edits there break the repo's checks (left for whoever made them): `Mindray Microstream CO2 Module` (highlighted, but modules aren't) and `Patient monitor.json` (renamed VS600/VS900, IBP zero step gone). Their repo copies have only the lead changes.
+- The method (lead placement and order) still needs Jonathan's confirmation.

@@ -2,10 +2,27 @@
  "format": "chs-test-bench-template",
  "version": 1,
  "template": {
+  "id": "sfy18b7eda24",
   "name": "Mindray Vetus 80 Ultrasound (Class I)",
   "desc": "Mindray Vetus 80 series veterinary ultrasound (Class I; probes type BF). Converted from the CHS Ansur template “0000-Vetus 80 0000000000 AS-NZS 3551 CL1 EST and PVT DD.MM.YYYY.mtt” (file name) and checked against the Vetus 80 series service manual V4.0 (2025-09), ch. 4, 5.2 and 9.3 (the operation manual in the folder holds only the introduction, so it was not used). One repeated “Protective earth resistance” step left out, the fuller copy kept. Electrical safety to AS/NZS 3551:2012+A2. Changed from Ansur: earth leakage NC 5000, ON 10000 µA (B11.6); Ansur and the service manual (9.3, p.428) both have NC 500, ON 1000 µA (for Jonathan to confirm). Changed from Ansur: applied parts are type BF (Ansur: B), so mains on applied parts is now measured (5000 µA); the manual (9.3, p.431–433) gives probes as type BF. Changed from Ansur: the ESA612 steps follow the usual order (enclosure before earth leakage). Protective earth 0.2 Ω and patient leakage 100/500 µA agree with the manual. Changed from Ansur: the visual, power-on, display and touch screen, imaging, peripheral and battery checks now follow the manual (4.2–4.4, 5.2, 9.3), with labels, fan, date and time, logs, I/O ports and the dead-pixel limits added (4.3.2.2, p.68: no bright or flashing spots, at most 7 dark spots and 2 in the image area, at most 3 adjoining pairs), and “PERFORMANCE TEST” split into the six phantom tests of 4.5.2. The manual gives no numeric limit for the phantom tests, so they are recorded and judged by the engineer. The optional ECG module is type CF in the manual and is not part of this template. Probe test (30-Nov-2026): done once for each probe, whose model and serial number are entered before the test starts; its readings are recorded without limits (compare with the figures for the probe model). Patient leakage and mains on applied parts (1-Dec-2026): measured once for each probe; the electrical safety sequence pauses for the next probe to be connected.",
   "category": "Ultrasound",
+  "highlight": false,
   "manufacturer": "Mindray",
+  "updated": 1796363542533,
+  "models": [],
+  "showNA": false,
+  "esaAuto": true,
+  "esaHalt": true,
+  "appliedParts": [
+   {
+    "id": "b0cngrajgx2k",
+    "name": "Probes",
+    "apclass": "BF",
+    "leads": [
+     "RA"
+    ]
+   }
+  ],
   "dut": [
    "Serial number",
    "Manufacturer",
@@ -17,21 +34,9 @@
    "Testing company",
    "Testing engineer"
   ],
-  "esaAuto": true,
-  "esaHalt": true,
-  "appliedParts": [
-   {
-    "id": "ap-probes",
-    "name": "Probes",
-    "apclass": "BF",
-    "leads": [
-     "RA"
-    ]
-   }
-  ],
   "steps": [
    {
-    "id": "physical-checks",
+    "id": "xpq7yzafgx2k",
     "type": "check",
     "title": "Visual and mechanical inspection",
     "instructions": "",
@@ -52,7 +57,7 @@
     }
    },
    {
-    "id": "power-on-checks",
+    "id": "3drvx8m0gx2k",
     "type": "check",
     "title": "Power-on and system status",
     "instructions": "",
@@ -69,19 +74,22 @@
     }
    },
    {
-    "id": "mains-voltage",
+    "id": "bfs5r4hmgx2k",
     "type": "esa_mains",
     "title": "Mains voltage",
     "instructions": "Plug the ESA612 into the mains supply you are testing from.",
     "images": [],
     "hold": 0,
-    "params": {}
+    "params": {
+     "lo": "",
+     "hi": ""
+    }
    },
    {
-    "id": "protective-earth-resistance",
+    "id": "kzrqkpv6gx2k",
     "type": "esa_pe",
-    "title": "Protective earth resistance",
-    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet. Clip the red test lead to the protective earth terminal, an exposed earthed metal part (such as a rear-panel screw) or the equipotential pole.",
+    "title": "Protective earth resistance: probe connection",
+    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet. Clip the red test lead to the probe connection, an exposed earthed metal part (such as a rear-panel screw) or the equipotential pole.",
     "images": [],
     "hold": 0,
     "params": {
@@ -89,10 +97,21 @@
     }
    },
    {
-    "id": "insulation-mains-to-protective-earth",
+    "id": "at4yevgr2jdk",
+    "type": "esa_pe",
+    "title": "Protective earth resistance: earth terminal",
+    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet. Clip the red test lead to earth terminal, such as a rear-panel screw.",
+    "images": [],
+    "hold": 0,
+    "params": {
+     "hi": 0.2
+    }
+   },
+   {
+    "id": "zvkwqj4sgx2k",
     "type": "esa_ins",
     "title": "Insulation: mains to protective earth",
-    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test.",
     "images": [],
     "hold": 0,
     "params": {
@@ -102,10 +121,10 @@
     }
    },
    {
-    "id": "enclosure-leakage",
+    "id": "6mjzumvsgx2k",
     "type": "esa_encl",
     "title": "Enclosure leakage",
-    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet. Clip the red test lead to an unearthed part of the enclosure.",
+    "instructions": "Red test lead: on a metal part that isn’t earthed or, on a plastic case, on foil (about 10 × 20 cm) held firmly against the case where a hand would touch it. Never on an earthed part: that reads near 0.\nConnect the device’s mains lead to the ESA612 equipment outlet.",
     "images": [],
     "hold": 0,
     "params": {
@@ -126,10 +145,10 @@
     }
    },
    {
-    "id": "earth-leakage",
+    "id": "73ynvt1bgx2k",
     "type": "esa_earthl",
     "title": "Earth leakage",
-    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet. The device will be switched on and off between conditions.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the device’s mains lead to the ESA612 equipment outlet. The device will be switched on and off between conditions.",
     "images": [],
     "hold": 0,
     "params": {
@@ -146,10 +165,10 @@
     }
    },
    {
-    "id": "patient-leakage",
+    "id": "rmml4ozxgx2k",
     "type": "esa_pat",
     "title": "Patient leakage",
-    "instructions": "Connect the probe named above to the unit and clip the ESA612 applied-part lead (RA) to the probe head wrapped in aluminium foil. This test is done once for each probe. All probes are type BF.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the probe named above to the unit and clip the ESA612 applied-part lead (RA) to the probe head wrapped in aluminium foil. This test is done once for each probe. All probes are type BF.",
     "images": [],
     "hold": 0,
     "params": {
@@ -169,10 +188,10 @@
     }
    },
    {
-    "id": "mains-on-applied-parts",
+    "id": "vgu7tjnegx2k",
     "type": "esa_map",
     "title": "Mains on applied parts",
-    "instructions": "Probes are type BF: mains on applied parts must stay at or below 5000 µA. Mains voltage is applied to the probe lead during this test: do not touch the probe or the lead. Done once for each probe, with the probe named above connected.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nProbes are type BF: mains on applied parts must stay at or below 5000 µA. Mains voltage is applied to the probe lead during this test: do not touch the probe or the lead. Done once for each probe, with the probe named above connected.",
     "images": [],
     "hold": 0,
     "params": {
@@ -184,7 +203,7 @@
     }
    },
    {
-    "id": "control-panel-display",
+    "id": "tte5abthgx2k",
     "type": "check",
     "title": "Control panel, display and touch screen",
     "instructions": "",
@@ -238,7 +257,7 @@
     }
    },
    {
-    "id": "functional-checks",
+    "id": "48hgeorfgx2k",
     "type": "check",
     "title": "Image modes, measurements and probes",
     "instructions": "",
@@ -261,7 +280,7 @@
     }
    },
    {
-    "id": "peripherals-checks",
+    "id": "og77zsypgx2k",
     "type": "check",
     "title": "Peripherals and I/O ports",
     "instructions": "",
@@ -280,7 +299,7 @@
     }
    },
    {
-    "id": "performance-test",
+    "id": "0c0mfok5gx2k",
     "type": "check",
     "title": "Probe test (phantom)",
     "instructions": "Phantom KS107BD for low-frequency probes and KS107BG for high-frequency probes. Probe head on the acoustic window with gel or water, no gap and no pressing; display brightness and contrast at the clinical (default) setting; dark room. The manual gives no numeric limit for these tests (the error formulas and figures are images) and says phantom tests are optional in periodic maintenance: enter each result below.",
@@ -337,7 +356,7 @@
     }
    },
    {
-    "id": "battery-check",
+    "id": "fk9j627igx2k",
     "type": "check",
     "title": "Battery check",
     "instructions": "",
@@ -359,7 +378,6 @@
      ]
     }
    }
-  ],
-  "models": []
+  ]
  }
 }

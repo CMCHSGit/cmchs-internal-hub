@@ -8,7 +8,7 @@
   "category": "Monitoring",
   "highlight": true,
   "color": "green",
-  "updated": 1794972631864,
+  "updated": 1796363542524,
   "showNA": false,
   "esaAuto": true,
   "esaHalt": true,
@@ -78,7 +78,7 @@
     "id": "00xp9gnzqsv7",
     "type": "esa_ins",
     "title": "Insulation: mains to protective earth",
-    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test.",
     "images": [],
     "hold": 0,
     "params": {
@@ -91,7 +91,7 @@
     "id": "tr1b3m32qsv7",
     "type": "esa_ins",
     "title": "Insulation: applied parts to protective earth",
-    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test. Recorded only.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test. Recorded only.",
     "images": [],
     "hold": 0,
     "params": {
@@ -104,7 +104,7 @@
     "id": "qgx6xgdrqsv7",
     "type": "esa_ins",
     "title": "Insulation: mains to applied parts",
-    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test. Must be over 1 Mohm (AS/NZS 3551 B9.3).",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test. Must be over 1 Mohm (AS/NZS 3551 B9.3).",
     "images": [],
     "hold": 0,
     "params": {
@@ -117,7 +117,7 @@
     "id": "bnqivlvxqsv7",
     "type": "esa_ins",
     "title": "Insulation: mains to non-earth accessible conductive part",
-    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test.",
+    "instructions": "Red test lead: on a metal part that isn’t earthed or, on a plastic case, on foil (about 10 × 20 cm) held firmly against the case where a hand would touch it. Never on an earthed part: that reads near 0.\nConnect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test.",
     "images": [],
     "hold": 0,
     "params": {
@@ -130,7 +130,7 @@
     "id": "f33mhvd9qsv7",
     "type": "esa_ins",
     "title": "Insulation: applied parts to non-earth accessible conductive part",
-    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test. Recorded only.",
+    "instructions": "Red test lead: on a metal part that isn’t earthed or, on a plastic case, on foil (about 10 × 20 cm) held firmly against the case where a hand would touch it. Never on an earthed part: that reads near 0.\nConnect the device’s mains lead to the ESA612 equipment outlet and switch the device on. Don’t touch the device during the test. Recorded only.",
     "images": [],
     "hold": 0,
     "params": {
@@ -143,7 +143,7 @@
     "id": "el6xep77qsv7",
     "type": "esa_encl",
     "title": "Enclosure leakage",
-    "instructions": "Connect the red test lead to a conductive non-earthed exposed part of the N1, the TDS or the Handle.\nNote: only a representative sample of conductive non-earthed exposed parts needs to be tested.",
+    "instructions": "Red test lead: on a metal part that isn’t earthed or, on a plastic case, on foil (about 10 × 20 cm) held firmly against the case where a hand would touch it. Never on an earthed part: that reads near 0.\nConnect the red test lead to a conductive non-earthed exposed part of the N1, the TDS or the Handle.\nNote: only a representative sample of conductive non-earthed exposed parts needs to be tested.",
     "images": [],
     "hold": 0,
     "params": {
@@ -167,7 +167,7 @@
     "id": "n2gvtip8qsv7",
     "type": "esa_earthl",
     "title": "Earth leakage",
-    "instructions": "Connect the device’s mains lead to the ESA612 equipment outlet. The device will be switched on and off between conditions. Limits: 5000 µA normal, 10000 µA neutral open (AS/NZS 3551:2012+A2 B11.6).",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the device’s mains lead to the ESA612 equipment outlet. The device will be switched on and off between conditions. Limits: 5000 µA normal, 10000 µA neutral open (AS/NZS 3551:2012+A2 B11.6).",
     "images": [],
     "hold": 0,
     "params": {
@@ -187,7 +187,7 @@
     "id": "p5xag41eqsv7",
     "type": "esa_pat",
     "title": "Patient leakage",
-    "instructions": "Connect the N1’s ECG leads, SpO2 sensor and temperature probe (all on the RA post) to the ESA612 RA post. Connect the device’s mains lead to the ESA612 equipment outlet.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the N1’s ECG leads, SpO2 sensor and temperature probe (all on the RA post) to the ESA612 RA post. Connect the device’s mains lead to the ESA612 equipment outlet.",
     "images": [],
     "hold": 0,
     "params": {
@@ -209,7 +209,7 @@
     "id": "k3qe78mkqsv7",
     "type": "esa_map",
     "title": "Mains on applied parts",
-    "instructions": "Connect the N1’s ECG leads, SpO2 sensor and temperature probe (all on the RA post) to the ESA612 RA post. Connect the device’s mains lead to the ESA612 equipment outlet.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the N1’s ECG leads, SpO2 sensor and temperature probe (all on the RA post) to the ESA612 RA post. Connect the device’s mains lead to the ESA612 equipment outlet.",
     "images": [],
     "hold": 0,
     "params": {

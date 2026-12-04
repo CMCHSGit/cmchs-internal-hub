@@ -1323,8 +1323,22 @@ const LEADS = ['RA', 'LA', 'LL', 'RL', 'V1'];
 /* Where the red test lead has to be for a step: on earthed metal, or on a non-earthed accessible conductive part. */
 const LEAD_POS = {
   earth: 'Clip the red test lead to an exposed earthed metal part of the device.',
-  ne: 'Clip the red test lead to a conductive, non-earthed accessible part of the device.',
+  ne: 'Move the red test lead to a part of the device that isn’t earthed: a metal part that isn’t earthed or, on a plastic case, foil (about 10 × 20 cm) held firmly against the case where a hand would touch it. Never an earthed part: that reads near 0.',
 };
+/* The order that keeps the steps needing the same red-lead placement together, so it moves once in a sequence: earthed metal, the steps that
+   don't use it, a non-earthed part or foil, then the leakage steps that don't use it. Same as LEAD_RANK in tools/template-lib.mjs. */
+const LEAD_RANK = { esa_mains: 0, esa_pe: 1, 'esa_ins:MINS': 2, 'esa_ins:APINS': 3, 'esa_ins:MAINS_AP': 4, 'esa_ins:MAINS_NE': 5, 'esa_ins:AP_NE': 6, esa_encl: 7, esa_earthl: 8, esa_pat: 9, esa_map: 10 };
+const leadRank = (s) => LEAD_RANK[s.type === 'esa_ins' ? `esa_ins:${s.params && s.params.target}` : s.type] ?? 99;
+function groupEsaByLead(steps) {
+  const out = steps.slice(), isEsa = (s) => s && /^esa_/.test(String(s.type));
+  for (let a = 0; a < out.length; a++) {
+    if (!isEsa(out[a])) continue;
+    let b = a; while (b + 1 < out.length && isEsa(out[b + 1]) && (out[b + 1].probe || 0) === (out[a].probe || 0)) b++;
+    const block = out.slice(a, b + 1).map((s, i) => [s, i]).sort((x, y) => leadRank(x[0]) - leadRank(y[0]) || x[1] - y[1]).map((x) => x[0]);
+    out.splice(a, block.length, ...block); a = b;
+  }
+  return out;
+}
 /* Insulation tests. MINS and APINS are named ESA612 commands; the other three are INSB / INSD / INSE, which Fluke doesn't
    label, so the Test Bench identifies them on the analyser with FN (function numbers 21–23) the first time they're used. */
 const INS_TARGETS = {
@@ -4968,6 +4982,9 @@ function ansurToTemplate(xmlText, fileName) {
   };
   kids(at(tmpl, 'TemplateData'), 'TestElement').forEach(walk);
   if (!steps.length) throw new Error('No tests the Test Bench can use were found in this file.');
+  // Same red-lead placement together, so the lead moves once (a step Ansur repeats is offered for removal in the import review: ansurDuplicates).
+  const grouped = groupEsaByLead(steps);
+  if (grouped.some((s, i) => s !== steps[i])) { steps.splice(0, steps.length, ...grouped); notes.push('The electrical safety tests were put in the order that keeps the same red test lead placement together (earthed metal, then the tests that don’t use it, then foil or a non-earthed part), so the lead moves once.'); }
   for (const s of steps) if (!s.instructions) s.instructions = TYPES[s.type].instructions || '';
   const usesAp = steps.some(s => s.type === 'esa_pat' || s.type === 'esa_map');
   if (usesAp && !groups.length) groups.push({ name: 'Applied parts', apclass: 'CF', leads: [...LEADS] });

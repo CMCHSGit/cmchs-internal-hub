@@ -9,7 +9,7 @@
   "highlight": true,
   "manufacturer": "Mindray",
   "color": "teal",
-  "updated": 1795033065689,
+  "updated": 1796363542532,
   "models": [],
   "showNA": false,
   "esaAuto": true,
@@ -81,7 +81,7 @@
     "id": "dlzx4riybawf",
     "type": "esa_ins",
     "title": "Insulation: mains to protective earth",
-    "instructions": "Connect the monitor’s mains lead to the ESA612 equipment outlet and switch the monitor on. Don’t touch the monitor during the test.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the monitor’s mains lead to the ESA612 equipment outlet and switch the monitor on. Don’t touch the monitor during the test.",
     "images": [],
     "hold": 0,
     "params": {
@@ -94,7 +94,7 @@
     "id": "hemjqao3bawf",
     "type": "esa_encl",
     "title": "Enclosure leakage",
-    "instructions": "Connect the red test lead to a conductive non-earthed exposed part of the monitor.\nNote: only a representative sample of conductive non-earthed exposed parts needs to be tested.",
+    "instructions": "Red test lead: on a metal part that isn’t earthed or, on a plastic case, on foil (about 10 × 20 cm) held firmly against the case where a hand would touch it. Never on an earthed part: that reads near 0.\nConnect the red test lead to a conductive non-earthed exposed part of the monitor.\nNote: only a representative sample of conductive non-earthed exposed parts needs to be tested.",
     "images": [],
     "hold": 0,
     "params": {
@@ -118,7 +118,7 @@
     "id": "otgxyqthbawf",
     "type": "esa_earthl",
     "title": "Earth leakage",
-    "instructions": "Connect the monitor’s mains lead to the ESA612 equipment outlet. The monitor will be switched on and off between conditions. Limits: 5000 µA normal, 10000 µA neutral open (AS/NZS 3551:2012+A2 B11.6).",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the monitor’s mains lead to the ESA612 equipment outlet. The monitor will be switched on and off between conditions. Limits: 5000 µA normal, 10000 µA neutral open (AS/NZS 3551:2012+A2 B11.6).",
     "images": [],
     "hold": 0,
     "params": {
@@ -138,7 +138,7 @@
     "id": "2m1sajcwbawf",
     "type": "esa_pat",
     "title": "Patient leakage",
-    "instructions": "Connect the ECG leads, SpO2 sensor and temperature probe (all on the RA post). Connect the monitor’s mains lead to the ESA612 equipment outlet.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the ECG leads, SpO2 sensor and temperature probe (all on the RA post). Connect the monitor’s mains lead to the ESA612 equipment outlet.",
     "images": [],
     "hold": 0,
     "params": {
@@ -160,7 +160,7 @@
     "id": "o3iz754mbawf",
     "type": "esa_map",
     "title": "Mains on applied parts",
-    "instructions": "Connect the ECG leads, SpO2 sensor and temperature probe (all on the RA post). Connect the monitor’s mains lead to the ESA612 equipment outlet. Measured with mains normal and reversed, as in the Ansur template.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the ECG leads, SpO2 sensor and temperature probe (all on the RA post). Connect the monitor’s mains lead to the ESA612 equipment outlet. Measured with mains normal and reversed, as in the Ansur template.",
     "images": [],
     "hold": 0,
     "params": {

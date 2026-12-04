@@ -63,7 +63,7 @@
     "id": "ins-mins",
     "type": "esa_ins",
     "title": "Insulation: mains to protective earth",
-    "instructions": "Connect the monitor’s power cord to the ESA612 equipment outlet and switch the monitor on. Don’t touch the monitor or module during the test.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the monitor’s power cord to the ESA612 equipment outlet and switch the monitor on. Don’t touch the monitor or module during the test.",
     "images": [],
     "hold": 0,
     "params": {
@@ -76,7 +76,7 @@
     "id": "ins-apins",
     "type": "esa_ins",
     "title": "Insulation: applied parts to protective earth",
-    "instructions": "Connect the monitor’s power cord to the ESA612 equipment outlet and switch the monitor on. Don’t touch the monitor or module during the test. Recorded only: the Ansur template sets no limit.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the monitor’s power cord to the ESA612 equipment outlet and switch the monitor on. Don’t touch the monitor or module during the test. Recorded only: the Ansur template sets no limit.",
     "images": [],
     "hold": 0,
     "params": {
@@ -89,7 +89,7 @@
     "id": "ins-mains-ap",
     "type": "esa_ins",
     "title": "Insulation: mains to applied parts",
-    "instructions": "Connect the monitor’s power cord to the ESA612 equipment outlet and switch the monitor on. Don’t touch the monitor or module during the test. Must be over 1 Mohm (AS/NZS 3551 B9.3), as on the CO2 + O2 module; the Ansur template sets no limit.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the monitor’s power cord to the ESA612 equipment outlet and switch the monitor on. Don’t touch the monitor or module during the test. Must be over 1 Mohm (AS/NZS 3551 B9.3), as on the CO2 + O2 module; the Ansur template sets no limit.",
     "images": [],
     "hold": 0,
     "params": {
@@ -102,7 +102,7 @@
     "id": "encl",
     "type": "esa_encl",
     "title": "Enclosure leakage",
-    "instructions": "Connect the red test lead to a conductive non-earthed exposed part of the module or monitor.\nNote: only a representative sample of conductive non-earthed exposed parts needs to be tested.",
+    "instructions": "Red test lead: on a metal part that isn’t earthed or, on a plastic case, on foil (about 10 × 20 cm) held firmly against the case where a hand would touch it. Never on an earthed part: that reads near 0.\nConnect the red test lead to a conductive non-earthed exposed part of the module or monitor.\nNote: only a representative sample of conductive non-earthed exposed parts needs to be tested.",
     "images": [],
     "hold": 0,
     "params": {
@@ -126,7 +126,7 @@
     "id": "earthl",
     "type": "esa_earthl",
     "title": "Earth leakage",
-    "instructions": "Connect the monitor’s power cord to the ESA612 equipment outlet. The monitor will be switched on and off between conditions. Limits: 5000 µA normal, 10000 µA neutral open (AS/NZS 3551:2012+A2 B11.6).",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the monitor’s power cord to the ESA612 equipment outlet. The monitor will be switched on and off between conditions. Limits: 5000 µA normal, 10000 µA neutral open (AS/NZS 3551:2012+A2 B11.6).",
     "images": [],
     "hold": 0,
     "params": {
@@ -146,7 +146,7 @@
     "id": "pat",
     "type": "esa_pat",
     "title": "Patient leakage",
-    "instructions": "Connect the module’s applied part (CO2) to the ESA612 RA post. Connect the monitor’s power cord to the ESA612 equipment outlet.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the module’s applied part (CO2) to the ESA612 RA post. Connect the monitor’s power cord to the ESA612 equipment outlet.",
     "images": [],
     "hold": 0,
     "params": {
@@ -168,7 +168,7 @@
     "id": "map",
     "type": "esa_map",
     "title": "Mains on applied parts",
-    "instructions": "Connect the module’s applied part (CO2) to the ESA612 RA post. Connect the monitor’s power cord to the ESA612 equipment outlet. Normal polarity, as in the Ansur template.",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the module’s applied part (CO2) to the ESA612 RA post. Connect the monitor’s power cord to the ESA612 equipment outlet. Normal polarity, as in the Ansur template.",
     "images": [],
     "hold": 0,
     "params": {
@@ -209,6 +209,7 @@
      "RA"
     ]
    }
-  ]
+  ],
+  "updated": 1796363542528
  }
 }

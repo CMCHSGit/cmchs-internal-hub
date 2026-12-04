@@ -85,7 +85,7 @@
     "id": "insulation-mains-to-non-earth-accessible",
     "type": "esa_ins",
     "title": "Insulation: mains to non-earth accessible conductive part",
-    "instructions": "Connect the pump’s mains lead to the ESA612 equipment outlet and switch the pump on. Don’t touch the pump during the test.",
+    "instructions": "Red test lead: on a metal part that isn’t earthed or, on a plastic case, on foil (about 10 × 20 cm) held firmly against the case where a hand would touch it. Never on an earthed part: that reads near 0.\nConnect the pump’s mains lead to the ESA612 equipment outlet and switch the pump on. Don’t touch the pump during the test.",
     "images": [],
     "hold": 0,
     "params": {
@@ -122,7 +122,7 @@
     "id": "earth-leakage",
     "type": "esa_earthl",
     "title": "Earth leakage",
-    "instructions": "Connect the pump’s mains lead to the ESA612 equipment outlet. The pump will be switched on and off between conditions. Limits 5000 µA normal, 10000 µA neutral open (AS/NZS 3551 B11.6).",
+    "instructions": "Red test lead: not used in this test. Leave it where it is.\nConnect the pump’s mains lead to the ESA612 equipment outlet. The pump will be switched on and off between conditions. Limits 5000 µA normal, 10000 µA neutral open (AS/NZS 3551 B11.6).",
     "images": [],
     "hold": 0,
     "params": {
@@ -277,6 +277,7 @@
      ]
     }
    }
-  ]
+  ],
+  "updated": 1796363542511
  }
 }
