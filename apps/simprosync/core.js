@@ -152,8 +152,14 @@ const SyncCore = (() => {
   const escHtml = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const plainNotes = h => String(h || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(div|p)>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').trim();
   // A defibrillator's battery is a separately tracked serial, so it is named
-  // alongside the device it belongs to.
-  const isDefib = a => String(a.deviceType || '').toLowerCase().includes('defib');
+  // alongside the device it belongs to. A row with no device type counts too:
+  // the AED Device List has no Device Type column, and a battery serial
+  // recorded there is an AED's (its notes left the battery out before
+  // 04-Dec-2026). A row typed as something else (a monitor) still leaves it out.
+  const isDefib = a => {
+    const t = String(a.deviceType || '').trim().toLowerCase();
+    return !t || t.includes('defib') || /\baeds?\b/.test(t);
+  };
   const assetText = a => {
     const base = a.model ? `${a.model} — SN:${a.ser}` : `SN:${a.ser}`;
     return isDefib(a) && a.batterySerial ? `${base} (Battery SN:${a.batterySerial})` : base;
@@ -254,7 +260,23 @@ const SyncCore = (() => {
     for (const [v, n] of warranty.values || []) if (!['yes', 'no'].includes(v.toLowerCase())) s.nearMiss.push({ value: v, rows: n });
     return s;
   }
+  /* ---------- Sheet defaults ----------
+     Which sheets are ticked when a workbook is opened, and the Simpro asset type each starts on. Matched loosely,
+     because the tabs get named slightly differently from month to month ("Monitors", "Monitor", "IT Assets"), and a
+     tick is easy to correct - an exact match that silently ticked nothing would not be. The AED Device List's main
+     tab goes in as AEDs; its other tabs (retired units, the recall list, tested but not installed) stay unticked. */
+  const isAedListSheet = name => /^aeds?\s+(device\s+)?list\b/i.test(String(name || '').trim());
+  function sheetTicked(name) {
+    const n = String(name || '').trim().toLowerCase();
+    return /^monitors?\b/.test(n) || /\bit\b/.test(n) || isAedListSheet(n);
+  }
+  /* The Simpro asset type names to look for, in order (lower case): the page takes the first one the company has. */
+  function sheetTypeNames(name) {
+    if (isAedListSheet(name)) return ['aeds', 'aed'];
+    return /^\s*IT\s*$/i.test(name || '') ? ['mindray it'] : ['mindray'];
+  }
   return { MATCH_FIELD, SITE_COL, JOB_COL, XL_ERRORS, asText, asDateIso, isErr, toRecords, mapColumns, compare,
-    splitMoved, plainNotes, assetText, warrantyScan, jobNoteLines, jobNotesMissing, jobNoteBlock, jobNotePreview, summariseNotes };
+    splitMoved, plainNotes, assetText, warrantyScan, jobNoteLines, jobNotesMissing, jobNoteBlock, jobNotePreview, summariseNotes,
+    sheetTicked, sheetTypeNames };
 })();
 export { SyncCore };

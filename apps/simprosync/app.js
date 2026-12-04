@@ -107,20 +107,17 @@ export function startApp({ transport, who }) {
   }
   $('company').onchange = () => { store.set('simproSync.company', $('company').value); resetResults(); loadTypes().catch(e => showError(e.message)); };
 
-  // Which sheets are ticked when a workbook is opened: Monitors and IT. Matched
-  // loosely because the tab gets named slightly differently from month to month
-  // ("Monitors", "Monitor", "IT Assets"), and a tick is easy to correct - an
-  // exact match that silently ticked nothing would not be.
-  function isSyncedSheet(name) {
-    const n = String(name || '').trim().toLowerCase();
-    return /^monitors?\b/.test(n) || /\bit\b/.test(n);
-  }
+  // Which sheets are ticked when a workbook is opened: Monitors, IT and the AED
+  // Device List (SyncCore.sheetTicked, tested).
+  function isSyncedSheet(name) { return SyncCore.sheetTicked(name); }
 
-  // the "IT" sheet goes in as "Mindray IT"; everything else defaults to "Mindray"
+  // the "IT" sheet goes in as "Mindray IT", the AED Device List as "AEDs"; everything
+  // else defaults to "Mindray" (SyncCore.sheetTypeNames)
   function defaultTypeIdForSheet(sheetName) {
-    const want = /^\s*IT\s*$/i.test(sheetName || '') ? 'mindray it' : 'mindray';
-    const t = assetTypes.find(t => t.Name.trim().toLowerCase() === want);
-    if (t) return t.ID;
+    for (const want of SyncCore.sheetTypeNames(sheetName)) {
+      const t = assetTypes.find(t => t.Name.trim().toLowerCase() === want);
+      if (t) return t.ID;
+    }
     const fallback = assetTypes.find(t => t.ID === DEFAULT_TYPE);
     return fallback ? fallback.ID : (assetTypes[0] ? assetTypes[0].ID : '');
   }
