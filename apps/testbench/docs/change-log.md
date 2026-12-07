@@ -537,3 +537,12 @@ The Word PMV checklists in `Service\Customer Data\Templates\PMV` were compared w
 - **Mindray Veta 3**: soda lime tank cover assembly (end of PM kit and cleaning) and a **Final checks and handover** step (customer told of any issues).
 - Already covered, not changed: Veta 5 (the v2 checklist matches the template), the pump templates (the Mindray pump testing sheet's test points). **For Jonathan:** that sheet tests the BeneFusion SP3 with 5, 10, 20, 30 and 50 mL syringes (and occlusion for each), the template only 10, 20 and 50 mL from the service manual; no limits were added.
 - No bench template for the X-ray, CR, NX/SE, VetiPad, Vetix, Sedecal, dental, theatre light and Chison Sonobook checklists.
+
+## Search in the Templates tab list (08/12/2026)
+The Templates tab has a search box above its list of templates, with the same matching as Run a test (name, models, keywords). Only the matching templates show, their groups open even if folded; Esc clears it; Enter opens the template when only one matches.
+
+## Groups get a colour automatically (08/12/2026)
+A group nobody has given a colour (Arrange templates, on this laptop or in the team layout) now gets one: Anaesthesia purple, Monitoring green, Modules teal, Defibrillation red, Power supplies grey, Computers navy, Ultrasound blue, Promed aqua, Vet patient monitors lime, Vet anaesthesia magenta, Vet infusion pumps orange, Other vet brown; any other new group gets yellow, pink or indigo, picked from its name (the same on every laptop). "Other" has none. A colour chosen in Arrange templates, or "no colour", still wins (`GROUP_AUTO_COLOURS`, `autoGroupColor`).
+
+## Templates and Test library tabs (08/12/2026)
+The left panel of the Templates tab shows the templates or the test library, switched by two tabs at its top, instead of the library below the whole list. The choice is remembered on the laptop (localStorage `chsBench.libTab`).
