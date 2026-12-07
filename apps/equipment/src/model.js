@@ -1112,6 +1112,30 @@ export function scanFill(field, codes, slot = {}) {
   return { set }
 }
 
+/**
+ * What a photo of a device's network screen (a Mindray's Maintenance › Device Location; read by shared/macRead.js
+ * readScreenText) puts in an asset's Device ID, LAN MAC and WLAN MAC boxes. An empty box takes what was read; a box
+ * that holds something else keeps it, and the read value is offered (a misread B for 8 mustn't replace a right one).
+ * With no LAN MAC on the screen, one MAC with no label is taken as it (as the Test Bench does), marked to check.
+ * Returns { set, rows: [{ field, label, value, fixed, status: 'in' | 'same' | 'offer', was }], others, lanMatches }.
+ */
+export function networkFill(read, slot = {}) {
+  const r = read || {}
+  const others = (r.others || []).map((o) => o.value)
+  let lan = r.lanMac
+  if (!lan && !r.wlanMac && others.length === 1) { lan = { ...r.others[0], fixed: true }; others.length = 0 }
+  const hex = (v) => String(v || '').replace(/[^0-9A-Fa-f]/g, '').toUpperCase()
+  const set = {}, rows = []
+  for (const [field, label, hit] of [['DeviceID', 'Device ID', r.deviceId], ['LanMAC', 'LAN MAC', lan], ['WlanMAC', 'WLAN MAC', r.wlanMac]]) {
+    if (!hit?.value) continue
+    const was = String(slot[field] || '').trim()
+    const status = !was ? 'in' : hex(was) === hex(hit.value) ? 'same' : 'offer'
+    if (status === 'in') set[field] = hit.value
+    rows.push({ field, label, value: hit.value, fixed: !!hit.fixed, status, was })
+  }
+  return { set, rows, others, lanMatches: r.lanMatchesDeviceId ?? null }
+}
+
 /** An item by its id or its asset number (a label's link carries the number; a loan's row links by id). */
 export function findByIdOrNo(equipment, key) {
   const k = String(key || '').trim()
@@ -2324,8 +2348,8 @@ export function itemProblem(equipment, obj, editingId = null) {
   return ''
 }
 
-/** The fields of each asset on the Add assets form, in the old one's order (old: maAddSlot). */
-export const ADD_FIELDS = ['CHSAssetNo', 'Model', 'Description', 'SerialNo', 'BatterySerialNo', 'PartNo', 'MfgDate', 'PurchaseDate', 'USPrice', 'NZPrice', 'ShelfLocation', 'DeviceID', 'Notes']
+/** The fields of each asset on the Add assets form, in the old one's order (old: maAddSlot), with the LAN and WLAN MAC after the Device ID (read from the screen with it). */
+export const ADD_FIELDS = ['CHSAssetNo', 'Model', 'Description', 'SerialNo', 'BatterySerialNo', 'PartNo', 'MfgDate', 'PurchaseDate', 'USPrice', 'NZPrice', 'ShelfLocation', 'DeviceID', 'LanMAC', 'WlanMAC', 'Notes']
 
 /**
  * Several assets added at once (old: maSaveAll): each needs an asset number
