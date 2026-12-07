@@ -4,8 +4,10 @@
    changed from Loans. */
 import AutoText from './AutoText.jsx'
 import { useState } from 'react'
+import { ScanLine } from 'lucide-react'
 import { Alert, Button, Dialog } from '../../../shared/ui/index.jsx'
-import { ADD_FIELDS, FIELDS, RETIRE_REASONS } from './model.js'
+import Scanner from './Scanner.jsx'
+import { ADD_FIELDS, FIELDS, RETIRE_REASONS, scanFill } from './model.js'
 
 const DATES = new Set(['MfgDate', 'PurchaseDate', 'LoanStartDate', 'LoanEndDate'])
 const NUMBERS = new Set(['USPrice', 'NZPrice'])
@@ -20,6 +22,74 @@ const ADD_LABELS = { CHSAssetNo: 'CHS asset no.', Model: 'Model', Description: '
   MfgDate: 'Manufactured', PurchaseDate: 'Purchased', USPrice: 'US$ price', NZPrice: 'NZ$ price', ShelfLocation: 'Shelf location', DeviceID: 'Device ID', Notes: 'Notes' }
 const blankSlot = () => Object.fromEntries(ADD_FIELDS.map((f) => [f, '']))
 
+/* The camera on the asset number and serial number boxes, on a phone or tablet (a touch screen, as Scan.jsx decides):
+   tap it, point at the label, and what it reads goes in the box (model.js scanFill), so nothing is typed. After the
+   CHS label it goes straight on to the serial number when that box is still empty, so one tap does both. */
+const SCANS = {
+  CHSAssetNo: { title: 'Scan the CHS asset label', hint: 'Point the camera at the QR code or barcode on the CHS asset label.', what: 'the asset number' },
+  SerialNo: { title: 'Scan the serial number', hint: 'Point the camera at the serial number barcode on the maker’s label (beside SN). If barcodes are close together, cover the others with a finger.', what: 'the serial number' },
+  BatterySerialNo: { title: 'Scan the battery’s serial number', hint: 'Point the camera at the serial number barcode on the battery.', what: 'the battery’s serial number' },
+}
+const touchScreen = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+
+/** The camera under a box: a code it reads goes in (onFill), or it asks which of several, or says why not and keeps looking. */
+function ScanPanel({ k, after, slot, onFill, onClose }) {
+  const [problem, setProblem] = useState('')
+  const [choices, setChoices] = useState(null)
+  const sc = SCANS[k]
+  const got = (code, all) => {
+    const r = scanFill(k, all?.length ? all : [code], slot)
+    setProblem(r.problem || '')
+    setChoices(r.choices || null)
+    if (r.set) onFill(r.set)
+  }
+  return (
+    <div className="eq-wide eq-scan-panel" role="group" aria-label={sc.title}>
+      <p className="eq-note">{after && <><b>{after}</b> is in. Now the serial number. </>}{sc.hint}</p>
+      <Scanner barcodes what={sc.what} onCode={got} onClose={onClose} />
+      {problem && <p className="eq-note eq-problem" role="status">{problem}</p>}
+      {choices && (
+        <div className="eq-scan-choices" role="group" aria-label="Which is the serial number?">
+          <p className="eq-note">Several barcodes are in view. Which is the serial number?</p>
+          {choices.map((c) => <button key={c} type="button" className="btn btn-secondary btn-sm eq-mono" onClick={() => onFill({ [k]: c })}>{c}</button>)}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * The scan buttons and camera for a form's boxes. `slotOf(i)` is asset i's boxes, `fill(i, set)` puts values in them.
+ * `box(i, k, input)` wraps a box's input with its button; `panel(i, k)` is the camera, to go after that box's label.
+ */
+function useScanBoxes(slotOf, fill) {
+  const [on, setOn] = useState(null) // { i, k, after }: the box the camera is filling
+  const [made, setMade] = useState({}) // asset i: Manufactured came from the serial barcode
+  const [phone] = useState(touchScreen)
+  const got = (i, k, set) => {
+    fill(i, set)
+    if (set.MfgDate) setMade((m) => ({ ...m, [i]: true }))
+    setOn(k === 'CHSAssetNo' && !String(slotOf(i).SerialNo || '').trim() ? { i, k: 'SerialNo', after: set.CHSAssetNo } : null)
+  }
+  const box = (i, k, input) => {
+    if (!SCANS[k] || !phone) return input
+    const open = on?.i === i && on.k === k
+    return (
+      <>
+        <span className="eq-scan-box">{input}
+          <button type="button" className="icon-btn icon-btn-md" aria-label={SCANS[k].title} title={SCANS[k].title} aria-expanded={open}
+            onClick={() => setOn(open ? null : { i, k })}><ScanLine size={18} aria-hidden="true" /></button>
+        </span>
+        {k === 'SerialNo' && made[i] && <span className="eq-small">Manufactured was filled in from the same barcode.</span>}
+      </>
+    )
+  }
+  const panel = (i, k) => (on?.i === i && on.k === k
+    ? <ScanPanel key={`scan-${i}-${k}`} k={k} after={on.after} slot={slotOf(i)} onFill={(set) => got(i, k, set)} onClose={() => setOn(null)} />
+    : null)
+  return { box, panel, stop: () => setOn(null) }
+}
+
 /**
  * Add assets (old: the "+ Add Asset" form, maSaveAll): one or more, "Add another asset" for each
  * more, and optionally a kit made from them: a new one (a name and the trigger, the rest its
@@ -32,6 +102,7 @@ export function AddAssets({ s, onClose, onDone }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const set = (i, k) => (e) => { const v = e.target.value; setSlots((l) => l.map((x, j) => (j === i ? { ...x, [k]: v } : x))) }
+  const scan = useScanBoxes((i) => slots[i] || {}, (i, vals) => setSlots((l) => l.map((x, j) => (j === i ? { ...x, ...vals } : x))))
   const known = (k) => [...new Set((s.equipment || []).map((e) => e?.[k]).filter(Boolean))].sort()
   const numbers = slots.map((x) => x.CHSAssetNo.trim()).filter(Boolean)
   const kits = Object.entries(s.kits || {})
@@ -51,16 +122,17 @@ export function AddAssets({ s, onClose, onDone }) {
         {slots.map((slot, i) => (
           <fieldset key={i} className="eq-fieldset">
             <legend className="eq-section-title">Asset {i + 1}
-              {i > 0 && <button type="button" className="btn btn-ghost btn-sm eq-danger" onClick={() => setSlots((l) => l.filter((_, j) => j !== i))}>Remove</button>}
+              {i > 0 && <button type="button" className="btn btn-ghost btn-sm eq-danger" onClick={() => { scan.stop(); setSlots((l) => l.filter((_, j) => j !== i)) }}>Remove</button>}
             </legend>
             <div className="eq-fields-grid">
-              {ADD_FIELDS.map((k) => (
+              {ADD_FIELDS.flatMap((k) => [
                 <label key={k} className={`field${k === 'Notes' || k === 'Description' ? ' eq-wide' : ''}`}><span className="field-label">{ADD_LABELS[k]}{k === 'CHSAssetNo' ? ' *' : ''}</span>
-                  <input className="input" value={slot[k]} onChange={set(i, k)} required={k === 'CHSAssetNo'} autoFocus={k === 'CHSAssetNo' && i === slots.length - 1}
+                  {scan.box(i, k, <input className="input" value={slot[k]} onChange={set(i, k)} required={k === 'CHSAssetNo'} autoFocus={k === 'CHSAssetNo' && i === slots.length - 1}
                     type={/Date$/.test(k) ? 'date' : /Price$/.test(k) ? 'number' : 'text'} step={/Price$/.test(k) ? '0.01' : undefined}
-                    inputMode={k === 'CHSAssetNo' ? 'numeric' : undefined} list={k === 'Model' ? 'eq-models' : k === 'Description' ? 'eq-descs' : undefined} autoComplete="off" />
-                </label>
-              ))}
+                    inputMode={k === 'CHSAssetNo' ? 'numeric' : undefined} list={k === 'Model' ? 'eq-models' : k === 'Description' ? 'eq-descs' : undefined} autoComplete="off" />)}
+                </label>,
+                scan.panel(i, k),
+              ])}
             </div>
           </fieldset>
         ))}
@@ -97,6 +169,7 @@ export function ItemForm({ s, item = null, onClose, onDone }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
+  const scan = useScanBoxes(() => f, (_, vals) => setF((x) => ({ ...x, ...vals })))
   async function save(e) {
     e.preventDefault()
     setBusy(true); setError('')
@@ -119,7 +192,10 @@ export function ItemForm({ s, item = null, onClose, onDone }) {
           <fieldset key={title} className="eq-fieldset">
             <legend className="eq-section-title">{title}</legend>
             <div className="eq-fields-grid">
-              {keys.map((k) => <label key={k} className={`field${k === 'Notes' || k === 'Description' ? ' eq-wide' : ''}`}><span className="field-label">{LABEL[k] || k}{k === 'CHSAssetNo' ? ' *' : ''}</span>{input(k)}</label>)}
+              {keys.flatMap((k) => [
+                <label key={k} className={`field${k === 'Notes' || k === 'Description' ? ' eq-wide' : ''}`}><span className="field-label">{LABEL[k] || k}{k === 'CHSAssetNo' ? ' *' : ''}</span>{scan.box(0, k, input(k))}</label>,
+                scan.panel(0, k),
+              ])}
             </div>
           </fieldset>
         ))}

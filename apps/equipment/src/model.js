@@ -974,6 +974,144 @@ export function assetNoFromScan(raw) {
   } catch { return text }
 }
 
+/* A maker's barcode in GS1 form (the UDI on a device's label) has numbered parts ("application identifiers"):
+   01 the product (GTIN), 11 when it was made (YYMMDD), 17 its expiry, 10 the lot, 21 the serial number. Each has a
+   fixed length or runs to a GS character (the scanner keeps GS; Scanner.jsx). */
+const GS1_FIXED = { '00': 18, '01': 14, '02': 14, '11': 6, '12': 6, '13': 6, '15': 6, '16': 6, '17': 6, '20': 2 }
+const GS1_VARIABLE = new Set(['10', '21', '22', '30', '37', '90', '91', '92', '93', '94', '95', '96', '97', '98', '99',
+  '240', '241', '242', '243', '250', '251', '253', '254', '400', '401', '402', '403', '420', '421', '422', '8004', '8020'])
+const GS = '\x1D'
+
+function gs1Ai(t, i) {
+  for (const len of [2, 3, 4]) {
+    const ai = t.slice(i, i + len)
+    if (len === 2 && GS1_FIXED[ai]) return { ai, size: GS1_FIXED[ai] }
+    if (len === 4 && /^3[1-6]\d\d$/.test(ai)) return { ai, size: 6 } // weights and measures: 6 digits
+    if (len === 4 && ai === '7003') return { ai, size: 10 }
+    if (GS1_VARIABLE.has(ai)) return { ai, size: 0 }
+  }
+  return null
+}
+
+/** A GTIN's last digit checks the rest (GS1's mod 10), so a serial number that happens to start 01 isn't taken apart. */
+export function gtinOk(d) {
+  if (!/^\d{14}$/.test(d)) return false
+  let sum = 0
+  for (let i = 0; i < 13; i++) sum += Number(d[i]) * (i % 2 === 0 ? 3 : 1)
+  return (10 - (sum % 10)) % 10 === Number(d[13])
+}
+
+/** A GS1 date (YYMMDD; a 00 day means the month) as YYYY-MM-DD, the 1st for a month alone (as serial-read dates are kept). */
+function gs1Date(v) {
+  const m = /^(\d\d)(\d\d)(\d\d)$/.exec(v || '')
+  if (!m || +m[2] < 1 || +m[2] > 12) return ''
+  const y = 2000 + Number(m[1]), d = m[3] === '00' ? 1 : Number(m[3])
+  const date = new Date(Date.UTC(y, +m[2] - 1, d))
+  return date.getUTCMonth() === +m[2] - 1 ? date.toISOString().slice(0, 10) : ''
+}
+
+/**
+ * A maker's GS1 barcode read into its parts: { gtin, serial, lot, made, expiry } (dates YYYY-MM-DD), or null when the
+ * code isn't one. Read as the scanner gives it (the parts run together, GS between the variable ones), as printed
+ * ("(01)…(11)…(21)…") or as a GS1 Digital Link address (https://…/01/<gtin>/21/<serial>). As it comes, it counts only
+ * when it starts 01 with a GTIN whose check digit is right.
+ */
+export function readGs1(raw) {
+  let t = String(raw || '').trim().replace(/^\][A-Za-z]\d/, '') // a symbology prefix some scanners add (]d2, ]C1)
+  const parts = {}
+  if (/^https?:\/\//i.test(t)) {
+    let u
+    try { u = new URL(t) } catch { return null }
+    const seg = u.pathname.split('/').filter(Boolean)
+    const at = seg.indexOf('01')
+    if (at < 0 || !gtinOk(seg[at + 1] || '')) return null
+    for (let i = at; i + 1 < seg.length; i += 2) { try { parts[seg[i]] = decodeURIComponent(seg[i + 1]) } catch { parts[seg[i]] = seg[i + 1] } }
+    for (const [k, v] of u.searchParams) if (/^\d{2,4}$/.test(k)) parts[k] = v
+  } else if (/^\(\d{2,4}\)/.test(t)) {
+    for (const m of t.matchAll(/\((\d{2,4})\)([^(]*)/g)) parts[m[1]] = m[2].replaceAll(GS, '').trim()
+    if (!parts['01'] && !parts['21']) return null
+  } else {
+    t = t.replace(/^\x1D+/, '')
+    if (!/^01\d{14}/.test(t) || !gtinOk(t.slice(2, 16))) return null
+    let i = 0
+    while (i < t.length) {
+      if (t[i] === GS) { i++; continue }
+      const a = gs1Ai(t, i)
+      if (!a) break
+      i += a.ai.length
+      let end = a.size ? i + a.size : t.indexOf(GS, i)
+      if (end < 0) end = t.length
+      parts[a.ai] = t.slice(i, end)
+      i = end
+    }
+  }
+  return { gtin: parts['01'] || '', serial: (parts['21'] || '').trim(), lot: (parts['10'] || '').trim(), made: gs1Date(parts['11']), expiry: gs1Date(parts['17']) }
+}
+
+const codeList = (codes) => (Array.isArray(codes) ? codes : [codes]).map((c) => String(c || '').trim()).filter(Boolean)
+const isLabelLink = (c) => /^https?:\/\//i.test(c) && assetNoFromScan(c) !== c
+
+/**
+ * A scan into the asset number box (the camera on Add assets and the item form): the number on a CHS label, from its
+ * link (labelUrl) or as the older labels hold it. `codes` is every code in view: a label's link wins, then a code shaped
+ * like an asset number, then any plain code. A maker's barcode or another web address is refused with why.
+ */
+export function assetNoFromLabel(codes) {
+  const list = codeList(codes)
+  const link = list.find(isLabelLink)
+  if (link) return { no: assetNoFromScan(link) }
+  const plain = list.map((c) => c.replaceAll(GS, '')).filter((c, i) => !readGs1(list[i]) && !/^https?:\/\//i.test(c))
+  const no = plain.find((c) => /^[A-Z]{0,4}\d{3,7}[A-Z]?$/i.test(c)) || plain[0]
+  if (no) return { no }
+  return { problem: list.some((c) => readGs1(c)) ? 'That’s the maker’s barcode. Scan the CHS asset label.' : 'That code is a web address, not a CHS asset label.' }
+}
+
+/**
+ * A scan into a serial number box: the serial from a maker's GS1 barcode (part 21), with when it was made (part 11)
+ * where it has one; else a plain code, less an "SN:" in front. `codes` is every code in view: a GS1 serial wins; two or
+ * more plain codes (the serial and the part number, say) are given as `choices`, for the person to pick. A CHS label,
+ * a web address, or a maker's barcode with no serial in it (only the product or lot) is refused with why.
+ */
+export function serialFromScan(codes) {
+  const list = codeList(codes)
+  for (const c of list) { const g = readGs1(c); if (g?.serial) return { serial: g.serial, made: g.made } }
+  const plain = [...new Set(list
+    .filter((c) => !readGs1(c) && !/^https?:\/\//i.test(c))
+    .map((c) => c.replaceAll(GS, '').replace(/^(s\/n|sn|serial(\s*no\.?)?)\s*[:#]\s*|^(s\/n|sn)\s+/i, '').trim())
+    .filter(Boolean))]
+  if (plain.length === 1) return { serial: plain[0] }
+  if (plain.length > 1) return { choices: plain }
+  if (list.some(isLabelLink)) return { problem: 'That’s the CHS asset label. Scan the maker’s serial number barcode.' }
+  if (list.some((c) => readGs1(c))) return { problem: 'That barcode has the product code but no serial number. Scan the one beside SN.' }
+  return { problem: 'That code is a web address, not a serial number.' }
+}
+
+/**
+ * What a camera scan puts in an asset's boxes (Add assets, the item form): `field` is CHSAssetNo, SerialNo or
+ * BatterySerialNo; `slot` is the asset's boxes as they are. Gives { set: { field: value, … } }, { choices } (several
+ * barcodes in view: which is the serial?) or { problem }. A serial scan also fills Manufactured when it's empty and the
+ * maker's barcode says when; the asset's own number is never taken for its serial (an older label is a plain barcode too).
+ */
+export function scanFill(field, codes, slot = {}) {
+  if (field === 'CHSAssetNo') {
+    const r = assetNoFromLabel(codes)
+    return r.problem ? r : { set: { CHSAssetNo: r.no } }
+  }
+  const r = serialFromScan(codes)
+  if (r.problem) return r
+  const own = String(slot.CHSAssetNo || '').trim().toLowerCase()
+  const notOwn = (c) => !own || c.toLowerCase() !== own
+  if (r.choices) {
+    const left = r.choices.filter(notOwn)
+    if (left.length > 1) return { choices: left }
+    r.serial = left[0] // two or more, and at most one was the asset number
+  }
+  if (!notOwn(r.serial)) return { problem: 'That’s the CHS asset number. Scan the maker’s serial number barcode.' }
+  const set = { [field]: r.serial }
+  if (field === 'SerialNo' && r.made && !String(slot.MfgDate || '').trim()) set.MfgDate = r.made
+  return { set }
+}
+
 /** An item by its id or its asset number (a label's link carries the number; a loan's row links by id). */
 export function findByIdOrNo(equipment, key) {
   const k = String(key || '').trim()
