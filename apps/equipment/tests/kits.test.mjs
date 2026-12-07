@@ -2,7 +2,7 @@
 // the kit; each accessory model offers every unit of it, the kit's own ticked first when free.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { kitFor, modelKey, unitsOfModel } from '../src/model.js'
+import { kitDeviceChoices, kitFor, kitHas, modelKey, unitsOfModel } from '../src/model.js'
 
 const unit = (no, Model, o = {}) => ({ id: 'id' + no, CHSAssetNo: no, Model, Returned: 'Yes', OnLoanTo: '', ...o })
 const out = (to, start, end) => ({ OnLoanTo: to, Returned: 'No', LoanStartDate: start, LoanEndDate: end })
@@ -84,4 +84,61 @@ test('a kit counts the same model twice; a lost accessory with no units says so'
   const k = kitFor(k2, eq, '176', ['176'], when)
   assert.deepEqual(k.models.map((m) => [m.model, m.qty, m.need, m.pick]), [['A9 V90 Sevoflurane', 2, 2, ['071', '178']], ['Old probe', 1, 1, []]])
   assert.deepEqual(k.models[1].units, [])
+})
+
+// Manage, Kits: the trigger and accessory boxes search as they're typed into (kitDeviceChoices).
+const fleet = [
+  unit('200568', 'ViCare U7R', { Description: 'Veterinary patient monitor', SerialNo: 'VU-0001' }),
+  unit('200569', 'ViCare U7R', { Description: 'Veterinary patient monitor', SerialNo: 'VU-0002' }),
+  unit('200571', 'C25', { Description: 'Capnography module' }),
+  unit('200574', 'EP30', { Description: 'Wearable SpO2 patch' }),
+  unit('200570', 'Dell Latitude 3410', { Description: 'Laptop' }),
+]
+const vet = {
+  icu: { label: 'Vet ICU cabin', triggers: ['200568'], accessories: [{ assetNo: '200571', model: 'C25' }] },
+  clinic: { label: 'Vet clinic', triggers: [' 200569 '], accessories: [{ assetNo: '200570' }] },
+}
+const nos = (r) => r.map((c) => c.item.CHSAssetNo)
+
+test('kit boxes: nothing offered until two characters are typed', () => {
+  assert.deepEqual(kitDeviceChoices(fleet, vet, 'icu', ''), [])
+  assert.deepEqual(kitDeviceChoices(fleet, vet, 'icu', ' v '), [])
+  assert.deepEqual(nos(kitDeviceChoices(fleet, vet, 'icu', 'vi')), ['200569'])
+})
+
+test('kit boxes: found by model, description or serial, leaving out what is in this kit either way', () => {
+  assert.deepEqual(nos(kitDeviceChoices(fleet, vet, 'icu', 'vicare')), ['200569'], 'the kit’s own trigger is not offered again')
+  assert.deepEqual(nos(kitDeviceChoices(fleet, vet, 'icu', 'capnography')), [], 'nor its accessory')
+  assert.deepEqual(nos(kitDeviceChoices(fleet, vet, 'icu', 'patient monitor')), ['200569'])
+  assert.deepEqual(nos(kitDeviceChoices(fleet, vet, 'icu', 'vu-0002')), ['200569'])
+  assert.deepEqual(nos(kitDeviceChoices(fleet, vet, 'icu', 'spo2 patch')), ['200574'])
+  // Asset numbers in a kit compare as kits do: the padded ' 200569 ' is the clinic's trigger.
+  assert.deepEqual(nos(kitDeviceChoices(fleet, vet, 'clinic', 'vicare')), ['200568'])
+  // A new kit, nothing in it yet: every match.
+  assert.deepEqual(nos(kitDeviceChoices(fleet, vet, 'kit_new', 'vicare')), ['200568', '200569'])
+})
+
+test('kit boxes: a slip is forgiven in words, never in a number', () => {
+  assert.deepEqual(nos(kitDeviceChoices(fleet, vet, 'icu', 'vetrinary')), ['200569'])
+  assert.deepEqual(nos(kitDeviceChoices(fleet, vet, 'icu', '200579')), [])
+  assert.deepEqual(nos(kitDeviceChoices(fleet, vet, 'icu', '200574')), ['200574'])
+})
+
+test('kit boxes: each match names the other kits it is in; at most `limit`, best first', () => {
+  const r = kitDeviceChoices(fleet, vet, 'icu', 'laptop')
+  assert.deepEqual(r.map((c) => [c.item.CHSAssetNo, c.kits]), [['200570', ['Vet clinic']]])
+  assert.deepEqual(kitDeviceChoices(fleet, vet, 'clinic', 'vicare')[0].kits, ['Vet ICU cabin'])
+  assert.deepEqual(kitDeviceChoices(fleet, vet, 'icu', 'ep30')[0].kits, [])
+  assert.deepEqual(nos(kitDeviceChoices(fleet, vet, 'kit_new', '2005')), ['200568', '200569', '200570', '200571', '200574'])
+  assert.deepEqual(nos(kitDeviceChoices(fleet, vet, 'kit_new', '2005', { limit: 2 })), ['200568', '200569'])
+  assert.deepEqual(kitDeviceChoices(fleet, null, 'icu', 'vicare').length, 2, 'no kits yet')
+})
+
+test('kit boxes: a device typed that is already in the kit, either way, is said to be', () => {
+  assert.equal(kitHas(vet.icu, '200568'), true, 'a trigger')
+  assert.equal(kitHas(vet.icu, ' 200571'), true, 'an accessory, however typed')
+  assert.equal(kitHas(vet.clinic, '200569'), true, 'a padded trigger')
+  assert.equal(kitHas(vet.icu, '200569'), false)
+  assert.equal(kitHas(undefined, '200569'), false)
+  assert.equal(kitHas(vet.icu, ''), false)
 })

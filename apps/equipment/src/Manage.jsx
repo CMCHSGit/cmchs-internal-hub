@@ -11,7 +11,7 @@ import ManageChecklists from './ManageChecklists.jsx'
 import { setCutover } from './db.js'
 import { TRACKER_ROLES, removeMember, setMemberRole } from '../../admin/src/tracker.js'
 import {
-  EXPORT_COLUMNS, HISTORY_COLUMNS, RETIRED_COLUMNS, RETIRE_REASONS, filterRetired, fmtDate, importRow, loanSections, loansMissingJobs, newId, roleOf, stampMs, toCsv, unitsOfModel,
+  EXPORT_COLUMNS, HISTORY_COLUMNS, RETIRED_COLUMNS, RETIRE_REASONS, filterRetired, fmtDate, importRow, kitDeviceChoices, kitHas, loanSections, loansMissingJobs, newId, roleOf, stampMs, toCsv, unitsOfModel,
 } from './model.js'
 import { save } from './download.js'
 
@@ -222,10 +222,10 @@ function Kits({ s, onDone }) {
               run(() => s.changeKits((k) => { const n = { ...k }; delete n[key]; return n }, ['kit_deleted', `Kit "${kit.label || key}" deleted`, { kit: kit.label || key }]), 'Kit deleted.')
             }}>Delete kit</Button>
           </div>
-          <KitList title="Trigger devices" kind="trigger" equipment={s.equipment} items={(kit.triggers || []).map((t) => ({ assetNo: t }))} find={find}
+          <KitList title="Trigger devices" kind="trigger" equipment={s.equipment} kits={kits} kitKey={key} items={(kit.triggers || []).map((t) => ({ assetNo: t }))} find={find}
             onAdd={(no) => run(() => s.changeKits((k) => ({ ...k, [key]: { ...k[key], triggers: [...new Set([...(k[key]?.triggers || []), no])] } })))}
             onRemove={(no) => run(() => s.changeKits((k) => ({ ...k, [key]: { ...k[key], triggers: (k[key]?.triggers || []).filter((t) => t !== no) } })))} />
-          <KitList title="Accessories" kind="accessory" equipment={s.equipment} items={kit.accessories || []} find={find}
+          <KitList title="Accessories" kind="accessory" equipment={s.equipment} kits={kits} kitKey={key} items={kit.accessories || []} find={find}
             onAdd={(no) => { const e = find(no); return run(() => s.changeKits((k) => ({ ...k, [key]: { ...k[key], accessories: [...(k[key]?.accessories || []).filter((a) => a.assetNo !== no), { assetNo: no, model: e?.Model || '', desc: e?.Description || '' }] } }))) }}
             onRemove={(no) => run(() => s.changeKits((k) => ({ ...k, [key]: { ...k[key], accessories: (k[key]?.accessories || []).filter((a) => a.assetNo !== no) } }), ['kit_accessory_removed', `${no} removed from kit "${kit.label || key}"`, { kit: key, assetNo: no }]))} />
         </section>
@@ -242,10 +242,20 @@ function Kits({ s, onDone }) {
   )
 }
 
-/** A kit's trigger devices or accessories; where the fleet has more of a model, any of them counts (kitFor). */
-function KitList({ title, kind, equipment, items, find, onAdd, onRemove }) {
+/**
+ * A kit's trigger devices or accessories; where the fleet has more of a model, any of them counts (kitFor).
+ * The box searches the equipment as it's typed (kitDeviceChoices: model, description, serial, asset number),
+ * the matches listed under it to tap; a whole asset number and Enter or Add works as it always has, and so
+ * does Enter with only one match.
+ */
+function KitList({ title, kind, equipment, kits, kitKey, items, find, onAdd, onRemove }) {
   const [no, setNo] = useState('')
+  const box = useRef(null)
   const known = no.trim() && find(no)
+  const already = known && kitHas(kits?.[kitKey], known.CHSAssetNo)
+  const matches = useMemo(() => kitDeviceChoices(equipment, kits, kitKey, no), [equipment, kits, kitKey, no])
+  const pick = already ? null : known || (matches.length === 1 ? matches[0].item : null)
+  const add = (e) => { onAdd(e.CHSAssetNo); setNo(''); box.current?.focus() }
   return (
     <div className="eq-kit-list">
       <span className="field-label">{title}</span>
@@ -260,11 +270,28 @@ function KitList({ title, kind, equipment, items, find, onAdd, onRemove }) {
         ) })}
         {!items.length && <li className="eq-note">None yet.</li>}
       </ul>
-      <form className="eq-picker-add" onSubmit={(e) => { e.preventDefault(); if (known) { onAdd(known.CHSAssetNo); setNo('') } }}>
-        <label className="field eq-grow"><span className="visually-hidden">Add to {title}</span><input className="input" value={no} onChange={(e) => setNo(e.target.value)} placeholder="Asset number" /></label>
-        <Button type="submit" size="sm" variant="secondary" disabled={!known}>Add</Button>
+      <form className="eq-picker-add" onSubmit={(e) => { e.preventDefault(); if (pick) add(pick) }}>
+        <label className="field eq-grow"><span className="visually-hidden">Add to {title}</span>
+          <input ref={box} className="input" value={no} onChange={(e) => setNo(e.target.value)} placeholder="Asset number, or search model, description or serial" autoComplete="off"
+            onKeyDown={(e) => { if (e.key === 'Escape' && no) { e.preventDefault(); setNo('') } }} />
+        </label>
+        <Button type="submit" size="sm" variant="secondary" disabled={!pick}>Add</Button>
       </form>
-      {no.trim() && !known && <p className="eq-note eq-problem">Not in the equipment list.</p>}
+      {matches.length > 0 && (
+        <ul className="eq-matches" aria-label={`Matching devices for ${title}`}>
+          {matches.map(({ item: e, kits: inKits }) => (
+            <li key={e.id || e.CHSAssetNo}><button type="button" className="eq-match" onClick={() => add(e)}>
+              <span className="eq-strong">{e.CHSAssetNo}</span> {e.Model}{e.Description && <span className="text-muted"> · {e.Description}</span>}
+              {(e.SerialNo || inKits.length > 0) && <span className="eq-small">
+                {e.SerialNo && <span className="eq-mono">S/N {e.SerialNo}</span>}{e.SerialNo && inKits.length > 0 && ' · '}
+                {inKits.length > 0 && `In ${inKits.length === 1 ? 'kit' : 'kits'}: ${inKits.join(', ')}`}
+              </span>}
+            </button></li>
+          ))}
+        </ul>
+      )}
+      {already && <p className="eq-note">{known.CHSAssetNo} is already in this kit.</p>}
+      {no.trim().length >= 2 && !known && !matches.length && <p className="eq-note eq-problem">Nothing in the equipment list matches that.</p>}
     </div>
   )
 }
