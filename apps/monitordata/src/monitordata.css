@@ -152,6 +152,14 @@
 .md-details dd { margin: 0; color: var(--text-strong); }
 .md-details h3 { margin: 10px 0 0; font: var(--type-h4); }
 
+/* The customer page (customer/, edition.js): the whole window, with no hub header above it. */
+.md[data-edition="customer"] { height: 100dvh; }
+.md-logo { display: inline-flex; align-items: center; }
+.md-actions { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
+.md-preview { flex: none; padding: 6px 14px; background: #fff4d6; color: #5c4400; border-bottom: 1px solid #e8cf7a; }
+:root[data-theme="dark"] .md-preview { background: #3d3214; color: #f6e2a6; border-color: #6b5620; }
+.md-foot { flex: none; margin: 0; padding: 6px 14px; border-top: 1px solid var(--border-subtle); background: var(--surface-card); color: var(--text-muted); font-size: 12px; }
+
 @media (max-width: 760px) {
   .md-trend, .md-alarms { flex-direction: column; }
   .md-tree { width: auto; max-height: 30vh; border-right: 0; border-bottom: 1px solid var(--border-subtle); display: flex; flex-wrap: wrap; gap: 4px 14px; }
@@ -159,6 +167,7 @@
   .md-alist { width: auto; max-height: 45vh; border-right: 0; border-bottom: 1px solid var(--border-subtle); }
   .md-strip-l { width: 96px; }
   .md-privacy { display: none; }
+  .md-logo .logo-img { width: 104px !important; }
 }
 
 @media print {

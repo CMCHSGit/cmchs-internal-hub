@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Download, Maximize2, Printer, ZoomIn, ZoomOut } from 'lucide-react'
 import { Button } from '../../../shared/ui/index.jsx'
 import { GROUPS, digitsFor } from './umec/labels.js'
+import { columnShown, isCustomer, useEdition } from './edition.js'
 import { csv, download, fileName, fmtClock, fmtDate, fmtSpan, fmtTime, fmtVal, fromInput, lowerBound, niceTicks, timeTicks, toInput } from './format.js'
 
 export const GROUP_CLASS = { ECG: 'ecg', ST: 'st', RESP: 'resp', SpO2: 'spo2', PR: 'spo2', NIBP: 'nibp', TEMP: 'temp', CO2: 'co2', Other: 'other' }
@@ -15,12 +16,15 @@ const SPANS = [['10 min', 6e5], ['30 min', 18e5], ['1 h', 36e5], ['4 h', 144e5],
 const STRIP_H = 92
 const MIN_SPAN = 10e3
 
-/** The parameters this patient's trends can show, in group order: `[{ key, label, unit, group, digits, has }]` plus NIBP. */
-export function trendItems(x, showUnnamed) {
+/**
+ * The parameters this patient's trends can show, in group order: `[{ key, label, unit, group, digits, has }]` plus NIBP.
+ * `edition`: the customer page never offers an inferred or unnamed parameter (edition.js).
+ */
+export function trendItems(x, showUnnamed, edition = 'hub') {
   const c = x.combined
   const hasData = (key) => !!c && c.values[key] && c.values[key].some(v => !Number.isNaN(v))
   const items = x.columns.cols
-    .filter(col => !col.nibp && (!col.unnamed || showUnnamed))
+    .filter(col => !col.nibp && columnShown(col, edition, showUnnamed))
     .map(col => ({ key: col.key, label: col.label, unit: col.unit, group: col.group, inferred: col.inferred, unnamed: col.unnamed, digits: digitsFor(col.scale), on: col.on, has: hasData(col.key) }))
   if (x.nibp.length || ['NIBP-S', 'NIBP-M', 'NIBP-D'].some(hasData)) items.push({ key: 'NIBP', label: 'NIBP', unit: 'mmHg', group: 'NIBP', digits: 0, on: true, has: true })
   const order = [...GROUPS, 'Other']
@@ -114,7 +118,8 @@ export default function TrendView({ x, view, setView, who, onAlarm }) {
   const [toText, setToText] = useState(toInput(range.to))
   useEffect(() => { setFromText(toInput(range.from)); setToText(toInput(range.to)) }, [range.from, range.to])
 
-  const items = useMemo(() => trendItems(x, showUnnamed), [x, showUnnamed])
+  const edition = useEdition()
+  const items = useMemo(() => trendItems(x, showUnnamed, edition), [x, showUnnamed, edition])
   const sources = useMemo(() => [
     ...(x.combined ? [{ id: 'auto', label: 'Auto: finest kept for each time', data: x.combined }] : []),
     ...x.trends.map(t => ({ id: t.name, label: `${RES_LABEL[t.interval] || t.interval + ' s'} (${t.times.length.toLocaleString('en-NZ')} points from ${fmtTime(t.times[0], false)})`, data: t })),
@@ -192,7 +197,7 @@ export default function TrendView({ x, view, setView, who, onAlarm }) {
             </div>
           )
         })}
-        <label className="md-tree-opt"><input type="checkbox" checked={showUnnamed} onChange={e => set({ showUnnamed: e.target.checked })} /> Show values not yet named</label>
+        {!isCustomer(edition) && <label className="md-tree-opt"><input type="checkbox" checked={showUnnamed} onChange={e => set({ showUnnamed: e.target.checked })} /> Show values not yet named</label>}
         <label className="md-tree-opt"><input type="checkbox" checked={showAlarms} onChange={e => set({ showAlarms: e.target.checked })} /> Mark alarms on the charts</label>
         {items.some(i => i.inferred) && <p className="md-fine">* Name inferred from the monitor’s structure.</p>}
       </aside>

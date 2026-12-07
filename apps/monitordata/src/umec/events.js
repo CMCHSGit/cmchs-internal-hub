@@ -88,7 +88,7 @@ export function eventSnapshot(b, ev, mods) {
     const known = paramFor(mod.type, param.id, pos)
     if (!known || known.nibp) continue
     if (value === param.init || value === -100 || value === -1000 || value === -32768) continue
-    values.push({ key: known.key, label: known.label, unit: known.unit, value: value / param.scale, digits: digitsFor(param.scale), flag })
+    values.push({ key: known.key, label: known.label, unit: known.unit, value: value / param.scale, digits: digitsFor(param.scale), flag, inferred: !!known.inferred })
   }
   return { values, end: end <= b.length ? end : null }
 }
