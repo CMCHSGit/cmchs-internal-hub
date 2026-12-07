@@ -2933,6 +2933,28 @@ export function kitFor(kits, equipment, assetNo, picked = [], ctx = {}) {
   return { key, label: found.length === 1 ? kit.label || key : device?.Model || kit.label || key, own: !!own, models }
 }
 
+/** Every asset number a kit names, as a trigger or an accessory (compared as kits do: case and spaces ignored). */
+const kitAssetKeys = (kit) => new Set([...(kit?.triggers || []), ...(kit?.accessories || []).map((a) => a?.assetNo)].map(assetKey).filter(Boolean))
+
+/** Whether a kit already has this device, as a trigger or an accessory. */
+export const kitHas = (kit, assetNo) => !!assetKey(assetNo) && kitAssetKeys(kit).has(assetKey(assetNo))
+
+/**
+ * The devices offered as a kit's trigger or accessory box is typed into (Manage, Kits), so the asset number
+ * needn't be known first: the equipment search (searchEquipment: model, description, serial, asset number…,
+ * forgiving as it is everywhere), less the devices already in this kit either way, best first, at most `limit`.
+ * Each says which other kits already have it (`kits`, their names), which tells units of one model apart.
+ * Nothing until two characters are typed.
+ */
+export function kitDeviceChoices(equipment, kits, kitKey, q, { limit = 8 } = {}) {
+  if (String(q || '').trim().length < 2) return []
+  const inThis = kitAssetKeys(kits?.[kitKey])
+  const others = Object.entries(kits || {}).filter(([k, v]) => k !== kitKey && v && typeof v === 'object').map(([k, v]) => [v.label || k, kitAssetKeys(v)])
+  const list = (equipment || []).filter((e) => e && e.CHSAssetNo && !inThis.has(assetKey(e.CHSAssetNo)))
+  return searchEquipment(list, q).slice(0, limit)
+    .map((item) => ({ item, kits: others.filter(([, has]) => has.has(assetKey(item.CHSAssetNo))).map(([label]) => label) }))
+}
+
 /* Simpro job health (old: findLoansMissingSimproJob, _isPreWindDownLoan) */
 
 /** Loans out with no Simpro job: only ones started before job creation was switched off, unless it's on. */
