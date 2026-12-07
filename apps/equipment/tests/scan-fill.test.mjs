@@ -1,9 +1,11 @@
 // npm test -w apps/equipment — the camera on Add assets and the item form: what a scan puts in the asset number and
-// serial number boxes (model.js readGs1, assetNoFromLabel, serialFromScan, scanFill).
+// serial number boxes (model.js readGs1, assetNoFromLabel, serialFromScan, scanFill), and a photo of the network screen
+// into the Device ID and MAC boxes (networkFill).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { assetNoFromLabel, gtinOk, labelUrl, readGs1, scanFill, serialFromScan } from '../src/model.js'
+import { ADD_FIELDS, assetNoFromLabel, gtinOk, labelUrl, networkFill, readGs1, scanFill, serialFromScan } from '../src/model.js'
+import { readScreenText } from '../../../shared/macRead.js'
 
 const GS = '\x1D'
 const GTIN = '06936074300002' // check digit right
@@ -68,4 +70,37 @@ test('a scan fills the boxes: Manufactured from the barcode only when empty, nev
   assert.deepEqual(scanFill('SerialNo', ['100568', 'FC8-67000024A'], { CHSAssetNo: '100568' }), { set: { SerialNo: 'FC8-67000024A' } }, 'an older barcode label beside the serial: no question')
   assert.deepEqual(scanFill('SerialNo', ['100568', 'FC8-67000024A', '115-090792-00'], { CHSAssetNo: '100568' }), { choices: ['FC8-67000024A', '115-090792-00'] })
   assert.match(scanFill('SerialNo', [labelUrl('100568')], { CHSAssetNo: '100568' }).problem, /CHS asset label/)
+})
+
+// A photo of a Mindray's Maintenance › Device Location screen, as the text recognition gives it (shared/macRead.js).
+const SCREEN = `| | Device Location | Waveform Setup 0 RG
+DeviceID ~~ 00-0F-14-04-CC-54-95-D4 LL nn il
+Device Name | | i EL
+| WLAN MAC  08:9B:27:69:71:BA Le E . . a
+| LANMAC  00:0F:14:54:95:D4 LL ili i`
+
+test('a photo of the network screen fills the empty Device ID and MAC boxes', () => {
+  const r = networkFill(readScreenText(SCREEN), {})
+  assert.deepEqual(r.set, { DeviceID: '00-0F-14-04-CC-54-95-D4', LanMAC: '00:0F:14:54:95:D4', WlanMAC: '08:9B:27:69:71:BA' })
+  assert.deepEqual(r.rows.map((x) => [x.field, x.status, x.fixed]), [['DeviceID', 'in', false], ['LanMAC', 'in', false], ['WlanMAC', 'in', false]])
+  assert.equal(r.lanMatches, true)
+  assert.deepEqual(r.others, [])
+})
+
+test('a box that already holds something else keeps it and is offered the read value; the same value written another way is the same', () => {
+  const r = networkFill(readScreenText(SCREEN), { DeviceID: '000f1404cc5495d4', LanMAC: '00:0F:14:54:95:D8', WlanMAC: '' })
+  assert.deepEqual(r.set, { WlanMAC: '08:9B:27:69:71:BA' })
+  assert.deepEqual(r.rows.map((x) => [x.field, x.status, x.was]), [['DeviceID', 'same', '000f1404cc5495d4'], ['LanMAC', 'offer', '00:0F:14:54:95:D8'], ['WlanMAC', 'in', '']])
+})
+
+test('one MAC with no label of its own is taken as the LAN MAC, marked to check; nothing read fills nothing', () => {
+  const r = networkFill(readScreenText('Network\n08:9B:27:69:71:BA'), {})
+  assert.deepEqual(r.set, { LanMAC: '08:9B:27:69:71:BA' })
+  assert.equal(r.rows[0].fixed, true)
+  assert.deepEqual(networkFill(readScreenText('nothing here'), {}), { set: {}, rows: [], others: [], lanMatches: null })
+  assert.deepEqual(networkFill(null), { set: {}, rows: [], others: [], lanMatches: null })
+})
+
+test('Add assets has the LAN and WLAN MAC boxes, after the Device ID', () => {
+  assert.deepEqual(ADD_FIELDS.slice(ADD_FIELDS.indexOf('DeviceID'), ADD_FIELDS.indexOf('DeviceID') + 3), ['DeviceID', 'LanMAC', 'WlanMAC'])
 })
