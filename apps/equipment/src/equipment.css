@@ -247,6 +247,13 @@
 .eq-fieldset legend { margin-bottom: 6px; }
 .eq-fields-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 14px; }
 .eq-wide { grid-column: 1 / -1; }
+/* The camera button on an asset number or serial number box, and the camera under it (Items.jsx useScanBoxes). */
+.eq-scan-box { display: flex; gap: 6px; align-items: center; }
+.eq-scan-box > .input { flex: 1; min-width: 0; }
+.eq-scan-box > .icon-btn { flex: none; border: 1px solid var(--border); }
+.eq-scan-panel { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
+.eq-scan-choices { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.eq-scan-choices > .eq-note { flex-basis: 100%; }
 
 /* Manage (Manage.jsx) */
 .eq-manage { display: flex; flex-direction: column; gap: 12px; }
