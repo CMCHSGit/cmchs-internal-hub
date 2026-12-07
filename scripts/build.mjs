@@ -34,6 +34,9 @@ const APPS = [
   // The Test Bench's own page, shown in a frame by the /testbench/ section (apps/testbench/src/section.jsx). Not under
   // /testbench/, which the worker answers with the app.
   { dir: 'apps/testbench',  path: 'bench-app',  output: 'bench' },
+  // Monitor Data Review for customers: the same code as the /monitordata/ section, built on its own with no sign-in
+  // and nothing else from the hub (apps/monitordata/CLAUDE.md, "Customer page").
+  { dir: 'apps/monitordata', path: 'monitor-review', build: 'npm run build:customer --prefix apps/monitordata', output: 'dist' },
 ]
 
 // A real build without the Firebase config would ship a hub nobody can sign
@@ -152,6 +155,8 @@ const { count, size, warnings } = await injectManifest({
     // 600 KB and live-data only: no use offline, and it changes on every
     // tracker deploy, which would churn every installed copy's cache.
     'demo/**',
+    // The customer page: staff use the /monitordata/ section, so their phones have no reason to download it.
+    'monitor-review/**',
   ],
   // Vite already content-hashes these, so workbox adding its own revision on
   // top would only make the manifest churn on every build.

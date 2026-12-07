@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import { Download, Printer } from 'lucide-react'
 import { Button } from '../../../shared/ui/index.jsx'
 import { trendItems } from './TrendView.jsx'
+import { useEdition } from './edition.js'
 import { csv, download, fileName, fmtDate, fmtTime, fmtVal, lowerBound } from './format.js'
 
 const MAX_ROWS = 3000
@@ -40,13 +41,14 @@ export function NibpView({ x, who }) {
 
 export function TrendTable({ x, view, who }) {
   const { range, sel, res, showUnnamed } = view
+  const edition = useEdition()
   const data = res === 'auto' || !x.trends.find(t => t.name === res) ? x.combined : x.trends.find(t => t.name === res)
   const cols = useMemo(() => {
-    const items = trendItems(x, showUnnamed).filter(i => sel.has(i.key))
+    const items = trendItems(x, showUnnamed, edition).filter(i => sel.has(i.key))
     return items.flatMap(i => i.key === 'NIBP'
       ? ['S', 'M', 'D'].map(k => ({ key: 'NIBP-' + k, label: 'NIBP ' + k, unit: 'mmHg', digits: 0, note: 'last measured' }))
       : [i])
-  }, [x, sel, showUnnamed])
+  }, [x, sel, showUnnamed, edition])
   if (!data) return <p className="md-empty">This export has no trend data.</p>
   const i0 = lowerBound(data.times, range.from), i1 = lowerBound(data.times, range.to + 1)
   const n = i1 - i0

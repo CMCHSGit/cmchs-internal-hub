@@ -6,6 +6,7 @@ import { Download, LineChart, Printer } from 'lucide-react'
 import { Button } from '../../../shared/ui/index.jsx'
 import { eventSnapshot, eventWaves, levelName } from './umec/events.js'
 import { csv, download, fileName, fmtTime, fmtVal, niceTicks } from './format.js'
+import { isCustomer, useEdition } from './edition.js'
 
 export const eventTitle = (e) => e.kind === 'alarm' ? (e.text || `Alarm (code ${e.code})`) : `Arrhythmia (code ${e.code})`
 export const keyOf = (e) => `${e.kind}:${e.seq}:${e.t}`
@@ -16,6 +17,7 @@ export default function AlarmsView({ x, who, picked, setPicked, onShowInTrends }
   const [type, setType] = useState('all')
   const [level, setLevel] = useState('all')
   const [grid, setGrid] = useState(true)
+  const customer = isCustomer(useEdition())
   const all = useMemo(() => [...x.alarms, ...x.arr].sort((a, b) => a.t - b.t), [x])
   const levels = [...new Set(all.map(e => e.level))].sort((a, b) => a - b)
   const list = all.filter(e => (type === 'all' || e.kind === type) && (level === 'all' || String(e.level) === level))
@@ -29,6 +31,8 @@ export default function AlarmsView({ x, who, picked, setPicked, onShowInTrends }
     const snap = eventSnapshot(b, cur, x.mods)
     return { snap, waves: eventWaves(b, cur, snap.end) }
   }, [cur, x])
+  // the customer page shows only names confirmed on Mindray's screens (edition.js)
+  const snapValues = useMemo(() => (detail ? detail.snap.values.filter(v => !(customer && v.inferred)) : []), [detail, customer])
 
   const exportCsv = () => {
     const rows = [['Time (monitor clock)', 'Type', 'Message', 'Priority', 'Limit']]
@@ -74,7 +78,7 @@ export default function AlarmsView({ x, who, picked, setPicked, onShowInTrends }
           <span className="md-spacer" />
           <Button variant="secondary" size="sm" iconLeft={<Download size={15} />} onClick={exportCsv}>Save list as CSV</Button>
         </div>
-        {x.arr.length > 0 && <p className="md-fine">Arrhythmia events are saved as a code. Their names will be added once they are matched against Mindray’s screen.</p>}
+        {x.arr.length > 0 && <p className="md-fine">{customer ? 'Arrhythmia events show the monitor’s event code; their names are not shown yet.' : 'Arrhythmia events are saved as a code. Their names will be added once they are matched against Mindray’s screen.'}</p>}
       </aside>
 
       {cur && detail && (
@@ -90,9 +94,9 @@ export default function AlarmsView({ x, who, picked, setPicked, onShowInTrends }
           <p className="md-print-only">{who} · {eventTitle(cur)} · {fmtTime(cur.t)} · {levelName(cur.level)}</p>
           {detail.waves.length ? detail.waves.map((w, k) => <Wave key={k} w={w} grid={grid} />) : <p className="md-empty">No waveforms were saved with this event.</p>}
           <div className="md-snap">
-            {detail.snap.values.map(v => <span key={v.key} className={v.flag ? 'md-alarmval' : ''}><b>{v.label}</b> {fmtVal(v.value, v.digits)} {v.unit}</span>)}
+            {snapValues.map(v => <span key={v.key} className={v.flag ? 'md-alarmval' : ''} title={v.inferred ? 'Name inferred from the monitor’s structure' : undefined}><b>{v.label}{v.inferred ? '*' : ''}</b> {fmtVal(v.value, v.digits)} {v.unit}</span>)}
             {cur.nibp.some(v => v != null) && ['S', 'M', 'D'].map((n, k) => cur.nibp[k] != null && <span key={n} className={cur.nibpFlags[k] ? 'md-alarmval' : ''}><b>NIBP {n}</b> {cur.nibp[k]} mmHg</span>)}
-            {!detail.snap.values.length && !cur.nibp.some(v => v != null) && <span className="md-fine">No readings were saved with this event.</span>}
+            {!snapValues.length && !cur.nibp.some(v => v != null) && <span className="md-fine">No readings were saved with this event.</span>}
           </div>
         </section>
       )}

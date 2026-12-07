@@ -1,7 +1,31 @@
-# Monitor Data Review (`/monitordata/`)
+# Monitor Data Review (`/monitordata/`, and for customers `/monitor-review/`)
 
 In the Service menu ("Testing and checks"): the `monitordata` card in `tools.json`, its id in `SERVICE_TOOL_IDS` and
 `GROUP_OF` in `apps/hub/src/tools.js`.
+
+## Customer page (`/monitor-review/`) — read before changing anything here
+
+The same tool, built a second time as a stand-alone page to share with customers: **no sign-in, no hub header or
+menu, no service worker, nothing else from the hub**. Asked for 08-Dec-2026.
+
+- **One codebase, two editions** (`src/edition.js`): the hub section renders `<App />`; `customer/main.jsx` renders
+  the same `<App />` inside `EditionContext` = `'customer'`. **Every change to the tool reaches both** (the owner's
+  rule): never copy code into `customer/`, never fork a component for the customer page. Where the two must differ,
+  branch on `useEdition()` / `isCustomer()` in place, and check both pages before merging.
+- **What the customer edition changes:** its own wording (no QP33, no "hub", no "send us a test export"), the company
+  logo and a theme switch, a clinical-use note (start page and footer: for reviewing recorded data, not for diagnosis
+  or treatment decisions), and it **never shows an unconfirmed name**: no inferred parameters (ST leads, PI), no
+  "values not yet named", no info fields by number (`columnShown` in `edition.js`, the alarm readings filter).
+- **Not approved yet.** `CUSTOMER_APPROVED = false` in `edition.js` shows a "Preview for review and sign-off" banner.
+  The page is not to be shared with customers until the tool has been tested and **signed off by a manager**; set it
+  to `true` only when the owner says that has happened. Adding contact details or claims for customers is the owner's
+  call.
+- **Build:** `vite.customer.config.js` (base `/monitor-review/`, the logo files copied from `apps/hub/public/brand`)
+  into `apps/monitordata/dist`, which the `APPS` entry in `scripts/build.mjs` copies to `/monitor-review/`; it is in
+  `globIgnores` there so staff phones don't precache it. `noindex` in `customer/index.html`. Local:
+  `npm run dev:customer --prefix apps/monitordata` (port 5190).
+- **Guard:** `tests/customer.test.mjs` follows every import from `customer/main.jsx` and fails if it reaches
+  `apps/hub/`, Firebase, sign-in, the activity log or the service worker, and checks the build entries stay in place.
 
 Opens a **Mindray uMec** monitor's patient data export (the `PAT` folder it writes to USB; Mindray's PC program
 "Patient Data Management and Review" keeps the same folders in `DATA\PAT`) and reviews it: patient details, trends over
