@@ -128,6 +128,8 @@ main.view{flex:1;width:100%;max-width:1440px;margin:0 auto;padding:24px 20px 48p
 .panel-body{padding:14px 16px}
 .sticky{position:sticky;top:calc(var(--header-h) + 12px);max-height:calc(100vh - var(--header-h) - 24px);overflow:auto}
 .tpl-list{list-style:none;margin:0;padding:6px}
+.tpl-list-search{padding:8px 8px 0}.tpl-list-search .input{width:100%}
+.tpl-list .tpl-none{padding:10px 8px;color:var(--text-muted,#666);font-size:13px}
 .tpl-list li button{width:100%;text-align:left;border:0;background:transparent;padding:9px 10px;border-radius:var(--radius-md);cursor:pointer;display:flex;flex-direction:column;gap:1px}
 .tpl-list li button:hover{background:var(--chs-black-05)}
 .tpl-list li button[aria-current="true"]{background:var(--chs-purple-20)}
@@ -560,6 +562,7 @@ dl.kv dt{color:var(--text-muted)} dl.kv dd{margin:0;color:var(--text-strong);fon
     <div class="builder">
       <aside class="panel sticky" aria-label="Templates and library">
         <div class="panel-head"><h3>Templates</h3><span class="row" style="gap:4px"><button class="btn quiet sm" id="tplLCollapse" type="button" title="Fold every group">Collapse all</button><button class="btn quiet sm" id="tplLExpand" type="button" title="Open every group">Expand all</button></span></div>
+        <div class="tpl-list-search"><input class="input search" id="tplLSearch" type="search" placeholder="Search templates or models" aria-label="Search templates" autocomplete="off"></div>
         <ul class="tpl-list" id="tplList"></ul>
         <div class="panel-head" style="border-top:1px solid var(--border-subtle)"><h3>Test library</h3><span class="hint">Drag or click</span></div>
         <div class="panel-body" id="palette"></div>
@@ -1787,6 +1790,16 @@ const HL_COLOURS = { purple: 'Purple', green: 'Green', orange: 'Orange', blue: '
 /* The same colours as hex (the .c-… rules in the css), for the hub's Saved reports, which shows each model in its template's colour. */
 const HL_HEX = {"purple":{"hc":"#554596","b":"#968ac1","bg":"#f6f4fb","d":"#3f3374"},"green":{"hc":"#2f8f4e","b":"#8cc79f","bg":"#eef8f1","d":"#1f6b39"},"orange":{"hc":"#e07a1f","b":"#f0b982","bg":"#fff4e8","d":"#a85410"},"blue":{"hc":"#2b6fd1","b":"#9bbbe8","bg":"#eef4fd","d":"#1d4f9a"},"red":{"hc":"#c93b3b","b":"#e8a0a0","bg":"#fdeeee","d":"#962626"},"grey":{"hc":"#5b6770","b":"#b8c0c6","bg":"#f1f3f4","d":"#3a444b"},"teal":{"hc":"#0f8b8d","b":"#86c9ca","bg":"#ebf8f8","d":"#0a6264"},"aqua":{"hc":"#1da1d6","b":"#93d0ea","bg":"#ecf8fd","d":"#12739b"},"lime":{"hc":"#7ba62a","b":"#bcd98a","bg":"#f4f9e8","d":"#56751a"},"yellow":{"hc":"#d4a512","b":"#ecd27f","bg":"#fff9e0","d":"#8f6f08"},"pink":{"hc":"#e0709a","b":"#f0b4c9","bg":"#fdeff4","d":"#b0436b"},"magenta":{"hc":"#b2308f","b":"#dc9cca","bg":"#fbedf7","d":"#82206a"},"brown":{"hc":"#8a5a3b","b":"#c9a88f","bg":"#f6efea","d":"#62402a"},"navy":{"hc":"#1f3a73","b":"#8d9ec6","bg":"#edf0f8","d":"#152a56"},"indigo":{"hc":"#4a48c9","b":"#a5a4e8","bg":"#eeeefc","d":"#34329b"}};
 const SIZES = { s: 0.85, '': 1, l: 1.2, xl: 1.45 };
+/* A group nobody has given a colour (Arrange templates) gets one automatically, so a new group stands out from its neighbours: the usual
+   groups have their own, vet groups warm ones, and any other new group a colour picked from its name (the same on every laptop). "Other" has none. */
+const GROUP_AUTO_COLOURS = { Anaesthesia: 'purple', Monitoring: 'green', Modules: 'teal', Defibrillation: 'red', 'Power supplies': 'grey', Computers: 'navy', Ultrasound: 'blue', Promed: 'aqua', 'Vet patient monitors': 'lime', 'Vet anaesthesia': 'magenta', 'Vet infusion pumps': 'orange', 'Other vet': 'brown' };
+function autoGroupColor(name) {
+  const n = String(name || '').trim(); if (!n || n === 'Other') return '';
+  const known = Object.keys(GROUP_AUTO_COLOURS).find(k => k.toLowerCase() === n.toLowerCase()); if (known) return GROUP_AUTO_COLOURS[known];
+  const free = Object.keys(HL_COLOURS).filter(c => !Object.values(GROUP_AUTO_COLOURS).includes(c)), pool = free.length ? free : Object.keys(HL_COLOURS);
+  let x = 0; for (const ch of n.toLowerCase()) x = (x * 31 + ch.charCodeAt(0)) >>> 0;
+  return pool[x % pool.length];
+}
 const blankLayout = () => ({ groups: [], order: [], items: {}, groupColors: {}, scale: 0, saved: 0 });
 const normKey = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9*]+/g, '');
 const Layout = {
@@ -1800,7 +1813,7 @@ const Layout = {
   /** The colour of a whole group (a device type), or ''. */
   groupColor(name) {
     const d = this.data.groupColors || {}, tm = this.team.groupColors || {};
-    const c = name in d ? d[name] : tm[name];
+    const c = name in d ? d[name] : name in tm ? tm[name] : autoGroupColor(name);   // chosen here, then the team's, then automatic ('' = no colour, kept)
     return HL_COLOURS[c] ? c : '';
   },
   setGroupColor(name, c) { if (!this.data.groupColors) this.data.groupColors = {}; this.data.groupColors[name] = HL_COLOURS[c] ? c : ''; },
@@ -2236,6 +2249,8 @@ const Builder = {
     $('#tplColor').addEventListener('change', (e) => { if (!this.tpl) return; const v = e.target.value; if (v) this.tpl.color = v; else delete this.tpl.color; this.tpl.highlight = !!v && v !== 'none'; Layout.clearItem(this.tpl, 'color'); Store.save(this.tpl); this.renderTplList(); this.renderHeader(); });
     $('#tplLCollapse').addEventListener('click', () => { Collapsed.all('tpl', groupTemplates(Store.templates).map(g => g[0]), true); this.renderTplList(); });
     $('#tplLExpand').addEventListener('click', () => { Collapsed.all('tpl', [], false); this.renderTplList(); });
+    $('#tplLSearch').addEventListener('input', () => this.renderTplList());
+    $('#tplLSearch').addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target.value) { e.target.value = ''; this.renderTplList(); } else if (e.key === 'Enter') { const b = $$('#tplList button[data-id]'); if (b.length === 1) b[0].click(); } });   // Enter opens the only match
     $('#tplCategory').addEventListener('input', (e) => { this.tpl.category = e.target.value.trim(); Layout.clearItem(this.tpl, 'group'); Store.save(this.tpl); this.renderTplList(); $('#tplCategory').placeholder = `Group on the Run a test page (now: ${Layout.cat(this.tpl)}), e.g. Anaesthesia, Monitoring`; });
     this.bindCanvas();
     this.bindInspector();
@@ -2249,8 +2264,10 @@ const Builder = {
   renderAll() { this.renderTplList(); this.renderHeader(); this.renderCanvas(); this.renderInspector(); },
 
   renderTplList() {
-    const folded = Collapsed.get('tpl'), cur = this.tpl;
-    $('#tplList').innerHTML = groupTemplates(Store.templates).map(([cat, list]) => { const gc = Layout.groupColor(cat), shut = folded.has(cat) && !(cur && list.includes(cur)); return `<li class="tpl-group-li${gc ? ' hl c-' + gc : ''}" role="presentation"><button type="button" class="g-toggle" data-gtoggle="${esc(cat)}" aria-expanded="${!shut}" title="${shut ? 'Show' : 'Hide'} this group"><span class="chev">${shut ? '▸' : '▾'}</span><span>${esc(cat)}</span><span class="g-count">${list.length}</span></button></li>` + (shut ? '' : list.map(t => `<li><button type="button" data-id="${t.id}" class="${Layout.color(t) ? 'hl c-' + Layout.color(t) : ''}" aria-current="${t.id === this.tpl?.id}">
+    const folded = Collapsed.get('tpl'), cur = this.tpl, q = ($('#tplLSearch')?.value || '').trim();
+    // A search (the same matching as Run a test: name, models, keywords) shows only the templates that match, with their groups open.
+    const groups = q ? groupTemplates(Store.templates).map(([c, l]) => [c, l.filter(t => Layout.matches(t, q))]).filter(g => g[1].length) : groupTemplates(Store.templates);
+    $('#tplList').innerHTML = (q && !groups.length ? `<li class="tpl-none">No templates match “${esc(q)}”.</li>` : '') + groups.map(([cat, list]) => { const gc = Layout.groupColor(cat), shut = !q && folded.has(cat) && !(cur && list.includes(cur)); return `<li class="tpl-group-li${gc ? ' hl c-' + gc : ''}" role="presentation"><button type="button" class="g-toggle" data-gtoggle="${esc(cat)}" aria-expanded="${!shut}" title="${shut ? 'Show' : 'Hide'} this group"><span class="chev">${shut ? '▸' : '▾'}</span><span>${esc(cat)}</span><span class="g-count">${list.length}</span></button></li>` + (shut ? '' : list.map(t => `<li><button type="button" data-id="${t.id}" class="${Layout.color(t) ? 'hl c-' + Layout.color(t) : ''}" aria-current="${t.id === this.tpl?.id}">
       <span class="t-name">${esc(t.name || 'Untitled template')}</span><span class="t-meta">${t.steps.length} step${t.steps.length === 1 ? '' : 's'}${t.shared ? ` · <span class="shared-tag${t.sharedDirty ? ' dirty' : ''}">${t.sharedDirty ? 'Shared, changed here' : 'Shared'}</span>` : ''}</span></button></li>`).join('')); }).join('');
     $$('#tplList button[data-id]').forEach(b => b.addEventListener('click', () => { this.tplId = b.dataset.id; this.selId = null; this.renderAll(); }));
     // A step dragged onto another template's name is copied to the end of that template (its own name: nothing happens).

@@ -240,13 +240,13 @@ test('a group (device type) has a colour its templates take; a template\'s own c
   const L = vm.runInNewContext('const DB = {}, clone = (o) => JSON.parse(JSON.stringify(o)); ' + html.slice(a, b) + '; ({ Layout })').Layout
   const defib = { name: 'Mindray D30', category: 'Defibrillation' }, own = { name: 'Mindray D1', category: 'Defibrillation', color: 'green' }, none = { name: 'AED', category: 'Defibrillation', color: 'none' }, hl = { name: 'PM', category: 'Defibrillation', highlight: true }
   L.team = L.clean({ groupColors: { Defibrillation: 'blue' } })
-  assert.equal(L.groupColor('Defibrillation'), 'blue'); assert.equal(L.groupColor('Monitoring'), '')
+  assert.equal(L.groupColor('Defibrillation'), 'blue'); assert.equal(L.groupColor('Monitoring'), 'green', 'a group nobody coloured: automatic'); assert.equal(L.groupColor('Other'), '')
   assert.deepEqual([defib, own, none, hl].map((t) => L.color(t)), ['blue', 'green', '', 'purple'], 'group, template\'s own, "no colour", old highlight flag')
   L.data = L.clean({ groupColors: { Defibrillation: 'teal' }, items: { 'name:mindray d1': { color: '' } } })
   assert.equal(L.color(defib), 'teal', 'this engineer\'s group colour over the team\'s')
   assert.equal(L.color(own), '', 'this engineer\'s own choice for one template over everything')
   L.data = L.clean({ groupColors: { Defibrillation: '' } }); assert.equal(L.color(defib), '', 'no group colour, set by this engineer, beats the team\'s')
-  L.setGroupColor('Defibrillation', 'pink'); assert.equal(L.groupColor('Defibrillation'), 'pink'); assert.equal(L.groupColor.call({ data: { groupColors: {} }, team: { groupColors: {} } }, 'x'), '')
+  L.setGroupColor('Defibrillation', 'pink'); assert.equal(L.groupColor('Defibrillation'), 'pink'); assert.equal(L.groupColor.call({ data: { groupColors: {} }, team: { groupColors: {} } }, 'Other'), '')
   assert.equal(L.effective().groupColors.Defibrillation, 'pink', 'published with the layout')
   assert.equal(L.clean({ groupColors: { A: 'nonsense', B: 'navy' } }).groupColors.A, undefined, 'only colours that exist')
   for (const c of ['teal', 'aqua', 'lime', 'yellow', 'pink', 'magenta', 'brown', 'navy', 'indigo']) assert.ok(html.includes(`.c-${c}{`), c + ' has its colours')

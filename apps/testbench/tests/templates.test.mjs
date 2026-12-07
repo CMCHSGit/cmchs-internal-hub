@@ -147,3 +147,21 @@ test('an ultrasound test asks whose logo its report carries, and keeps the answe
   assert.ok(html.includes('if (asksBrand(tpl) && BRANDS[Extras.brand]) this.run.brand = Extras.brand;') && html.includes('if (prev.brand) r.brand = prev.brand; else delete r.brand;'), 'the test keeps it, and so does a rerun')
   assert.ok(html.includes('name="exBrand"') && html.includes('if (BRANDS[res.data.brand]) run.brand = res.data.brand;'), 'Device details can change it')
 })
+
+test('the Templates tab list has a search: the same matching as Run a test, matching groups open, Enter opens the only match', () => {
+  assert.ok(html.includes('id="tplLSearch"'), 'the box above the list')
+  assert.ok(html.includes("l.filter(t => Layout.matches(t, q))]).filter(g => g[1].length) : groupTemplates(Store.templates);"), 'filters with Layout.matches')
+  assert.ok(html.includes("shut = !q && folded.has(cat)"), 'a search shows folded groups open')
+  assert.ok(html.includes("$('#tplLSearch').addEventListener('input', () => this.renderTplList());"))
+})
+
+test('a group nobody has coloured gets a colour automatically; a chosen colour or "no colour" still wins', () => {
+  const a = html.indexOf('const HL_COLOURS'), b = html.indexOf('const blankLayout')
+  const L = vm.runInNewContext(html.slice(a, b) + '; ({ autoGroupColor, GROUP_AUTO_COLOURS, HL_COLOURS })')
+  for (const t of files.map((f) => JSON.parse(readFileSync(new URL(f, dir), 'utf8')).template).filter((t) => t.category)) assert.ok(L.HL_COLOURS[L.autoGroupColor(t.category)], `${t.category} has a colour`)
+  assert.equal(L.autoGroupColor('Vet infusion pumps'), 'orange'); assert.equal(L.autoGroupColor('ultrasound'), 'blue')
+  assert.equal(L.autoGroupColor('Other'), ''); assert.equal(L.autoGroupColor(''), '')
+  const c = L.autoGroupColor('Sterilisers'); assert.ok(L.HL_COLOURS[c] && !Object.values(L.GROUP_AUTO_COLOURS).includes(c), 'a new group: a colour the named groups don’t use')
+  assert.equal(L.autoGroupColor('Sterilisers'), c, 'the same every time')
+  assert.ok(html.includes("const c = name in d ? d[name] : name in tm ? tm[name] : autoGroupColor(name);"), 'only when neither this laptop nor the team has set one')
+})
