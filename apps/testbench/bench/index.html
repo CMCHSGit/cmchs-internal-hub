@@ -128,7 +128,8 @@ main.view{flex:1;width:100%;max-width:1440px;margin:0 auto;padding:24px 20px 48p
 .panel-body{padding:14px 16px}
 .sticky{position:sticky;top:calc(var(--header-h) + 12px);max-height:calc(100vh - var(--header-h) - 24px);overflow:auto}
 .tpl-list{list-style:none;margin:0;padding:6px}
-.tpl-list-search{padding:8px 8px 0}.tpl-list-search .input{width:100%}
+.tpl-list-search{padding:8px 8px 0;display:flex;flex-direction:column;gap:6px}.tpl-list-search .input{width:100%}
+.lib-head{position:sticky;top:0;z-index:2;background:#fff}.lib-seg{width:100%}.lib-seg button{flex:1}
 .tpl-list .tpl-none{padding:10px 8px;color:var(--text-muted,#666);font-size:13px}
 .tpl-list li button{width:100%;text-align:left;border:0;background:transparent;padding:9px 10px;border-radius:var(--radius-md);cursor:pointer;display:flex;flex-direction:column;gap:1px}
 .tpl-list li button:hover{background:var(--chs-black-05)}
@@ -561,11 +562,15 @@ dl.kv dt{color:var(--text-muted)} dl.kv dd{margin:0;color:var(--text-strong);fon
     </div>
     <div class="builder">
       <aside class="panel sticky" aria-label="Templates and library">
-        <div class="panel-head"><h3>Templates</h3><span class="row" style="gap:4px"><button class="btn quiet sm" id="tplLCollapse" type="button" title="Fold every group">Collapse all</button><button class="btn quiet sm" id="tplLExpand" type="button" title="Open every group">Expand all</button></span></div>
-        <div class="tpl-list-search"><input class="input search" id="tplLSearch" type="search" placeholder="Search templates or models" aria-label="Search templates" autocomplete="off"></div>
-        <ul class="tpl-list" id="tplList"></ul>
-        <div class="panel-head" style="border-top:1px solid var(--border-subtle)"><h3>Test library</h3><span class="hint">Drag or click</span></div>
-        <div class="panel-body" id="palette"></div>
+        <div class="panel-head lib-head"><div class="seg lib-seg" role="tablist" aria-label="Templates or test library"><button type="button" role="tab" data-libtab="tpl" aria-pressed="true" aria-selected="true">Templates</button><button type="button" role="tab" data-libtab="lib" aria-pressed="false" aria-selected="false">Test library</button></div></div>
+        <div id="libPaneTpl" role="tabpanel" aria-label="Templates">
+          <div class="tpl-list-search"><input class="input search" id="tplLSearch" type="search" placeholder="Search templates or models" aria-label="Search templates" autocomplete="off"><span class="row" style="gap:4px"><button class="btn quiet sm" id="tplLCollapse" type="button" title="Fold every group">Collapse all</button><button class="btn quiet sm" id="tplLExpand" type="button" title="Open every group">Expand all</button></span></div>
+          <ul class="tpl-list" id="tplList"></ul>
+        </div>
+        <div id="libPaneLib" role="tabpanel" aria-label="Test library" hidden>
+          <p class="hint" style="margin:10px 14px 0">Drag a test into the template, or click it to add it.</p>
+          <div class="panel-body" id="palette"></div>
+        </div>
       </aside>
       <section class="panel" aria-label="Template steps">
         <div class="panel-head" style="align-items:flex-start">
@@ -2250,6 +2255,10 @@ const Builder = {
     $('#tplLCollapse').addEventListener('click', () => { Collapsed.all('tpl', groupTemplates(Store.templates).map(g => g[0]), true); this.renderTplList(); });
     $('#tplLExpand').addEventListener('click', () => { Collapsed.all('tpl', [], false); this.renderTplList(); });
     $('#tplLSearch').addEventListener('input', () => this.renderTplList());
+    // Templates or the test library in the left panel, one at a time (remembered on this laptop), so neither is scrolled past to reach the other.
+    const libTab = (w) => { $$('[data-libtab]').forEach(b => { const on = b.dataset.libtab === w; b.setAttribute('aria-pressed', on); b.setAttribute('aria-selected', on); }); $('#libPaneTpl').hidden = w !== 'tpl'; $('#libPaneLib').hidden = w !== 'lib'; try { localStorage.setItem('chsBench.libTab', w); } catch {} };
+    $$('[data-libtab]').forEach(b => b.addEventListener('click', () => libTab(b.dataset.libtab)));
+    libTab((() => { try { return localStorage.getItem('chsBench.libTab') === 'lib' ? 'lib' : 'tpl'; } catch { return 'tpl'; } })());
     $('#tplLSearch').addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target.value) { e.target.value = ''; this.renderTplList(); } else if (e.key === 'Enter') { const b = $$('#tplList button[data-id]'); if (b.length === 1) b[0].click(); } });   // Enter opens the only match
     $('#tplCategory').addEventListener('input', (e) => { this.tpl.category = e.target.value.trim(); Layout.clearItem(this.tpl, 'group'); Store.save(this.tpl); this.renderTplList(); $('#tplCategory').placeholder = `Group on the Run a test page (now: ${Layout.cat(this.tpl)}), e.g. Anaesthesia, Monitoring`; });
     this.bindCanvas();

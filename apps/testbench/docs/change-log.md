@@ -543,3 +543,6 @@ The Templates tab has a search box above its list of templates, with the same ma
 
 ## Groups get a colour automatically (08/12/2026)
 A group nobody has given a colour (Arrange templates, on this laptop or in the team layout) now gets one: Anaesthesia purple, Monitoring green, Modules teal, Defibrillation red, Power supplies grey, Computers navy, Ultrasound blue, Promed aqua, Vet patient monitors lime, Vet anaesthesia magenta, Vet infusion pumps orange, Other vet brown; any other new group gets yellow, pink or indigo, picked from its name (the same on every laptop). "Other" has none. A colour chosen in Arrange templates, or "no colour", still wins (`GROUP_AUTO_COLOURS`, `autoGroupColor`).
+
+## Templates and Test library tabs (08/12/2026)
+The left panel of the Templates tab shows the templates or the test library, switched by two tabs at its top, instead of the library below the whole list. The choice is remembered on the laptop (localStorage `chsBench.libTab`).

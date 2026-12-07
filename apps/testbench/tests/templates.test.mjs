@@ -165,3 +165,9 @@ test('a group nobody has coloured gets a colour automatically; a chosen colour o
   assert.equal(L.autoGroupColor('Sterilisers'), c, 'the same every time')
   assert.ok(html.includes("const c = name in d ? d[name] : name in tm ? tm[name] : autoGroupColor(name);"), 'only when neither this laptop nor the team has set one')
 })
+
+test('the Templates tab shows templates or the test library, one at a time, by two tabs (remembered on this laptop)', () => {
+  assert.ok(html.includes('data-libtab="tpl"') && html.includes('data-libtab="lib"'), 'the two tabs')
+  assert.ok(html.includes('<div id="libPaneLib" role="tabpanel" aria-label="Test library" hidden>') && html.includes('<div class="panel-body" id="palette"></div>'), 'the library is a pane of its own')
+  assert.ok(html.includes("localStorage.setItem('chsBench.libTab', w)"))
+})
