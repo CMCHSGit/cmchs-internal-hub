@@ -1,11 +1,12 @@
 // npm test -w apps/equipment — the camera on Add assets and the item form: what a scan puts in the asset number and
 // serial number boxes (model.js readGs1, assetNoFromLabel, serialFromScan, scanFill), and a photo of the network screen
-// into the Device ID and MAC boxes (networkFill).
+// into the Device ID and MAC boxes (networkFill); and where the camera reader looks (scan-area.js).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { ADD_FIELDS, assetNoFromLabel, gtinOk, labelUrl, networkFill, readGs1, scanFill, serialFromScan } from '../src/model.js'
 import { readScreenText } from '../../../shared/macRead.js'
+import { GUIDE, guideArea, middleIn, photoPieces, visibleArea } from '../src/scan-area.js'
 
 const GS = '\x1D'
 const GTIN = '06936074300002' // check digit right
@@ -103,4 +104,38 @@ test('one MAC with no label of its own is taken as the LAN MAC, marked to check;
 
 test('Add assets has the LAN and WLAN MAC boxes, after the Device ID', () => {
   assert.deepEqual(ADD_FIELDS.slice(ADD_FIELDS.indexOf('DeviceID'), ADD_FIELDS.indexOf('DeviceID') + 3), ['DeviceID', 'LanMAC', 'WlanMAC'])
+})
+
+// Where the camera reader looks (scan-area.js, used by Scanner.jsx with barcodes).
+test('the guide box is the middle of what the view shows of the camera\'s picture', () => {
+  // a 1080p picture in a 4:3 view 400 wide: the view shows the middle 1440 of the 1920 width
+  assert.deepEqual(visibleArea(1920, 1080, 400, 300), { x: 240, y: 0, w: 1440, h: 1080 })
+  assert.deepEqual(guideArea(1920, 1080, 400, 300), { x: 384, y: 243, w: 1152, h: 594 })
+  // an iPhone held upright gives the picture upright: the view shows a band across its middle
+  assert.deepEqual(visibleArea(1080, 1920, 400, 300), { x: 0, y: 555, w: 1080, h: 810 })
+  assert.deepEqual(guideArea(1080, 1920, 400, 300, GUIDE), { x: 108, y: 737, w: 864, h: 446 })
+  assert.deepEqual(visibleArea(1280, 720, 0, 0), { x: 0, y: 0, w: 1280, h: 720 }, 'no view size yet: the whole picture')
+})
+
+test('a code read by the browser counts only when its middle is in the box', () => {
+  const box = { x: 384, y: 243, w: 1152, h: 594 }
+  assert.equal(middleIn({ x: 800, y: 500, width: 300, height: 60 }, box), true)
+  assert.equal(middleIn({ x: 100, y: 500, width: 300, height: 60 }, box), false, 'off to the side')
+  assert.equal(middleIn({ x: 800, y: 900, width: 300, height: 60 }, box), false, 'below the box')
+  assert.equal(middleIn({ x: 100, y: 100, width: 10, height: 10 }, null), true, 'no box (the Scan page): every code')
+})
+
+test('a photo is read in pieces at full detail that cover all of it', () => {
+  const pieces = photoPieces(3024, 4032)
+  assert.equal(pieces.length, 7)
+  assert.deepEqual(pieces[0], { x: 605, y: 1210, w: 1814, h: 1613, scale: 1 }, 'the middle first')
+  const bands = pieces.slice(1, 6)
+  assert.equal(bands[0].y, 0)
+  assert.equal(bands.at(-1).y + bands.at(-1).h, 4032, 'down to the bottom')
+  for (let i = 1; i < bands.length; i++) assert.ok(bands[i].y <= bands[i - 1].y + bands[i - 1].h - 4032 / 8 + 1, 'each overlaps the last by an eighth')
+  assert.ok(bands.every((b) => b.w === 3024 && b.scale === 1), 'whole width, full detail')
+  assert.equal(Math.round(pieces[6].h * pieces[6].scale), 1200, 'last, the whole photo smaller')
+  assert.equal(pieces[6].whole, true)
+  assert.ok(photoPieces(8000, 6000).every((p) => p.w * p.h * p.scale ** 2 <= 4e6 + 1), 'a big photo is read no bigger than the cap')
+  assert.deepEqual(photoPieces(0, 0), [])
 })

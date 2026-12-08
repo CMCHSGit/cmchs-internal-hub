@@ -29,9 +29,9 @@ const blankSlot = () => Object.fromEntries(ADD_FIELDS.map((f) => [f, '']))
    CHS label it goes straight on to the serial number when that box is still empty, so one tap does both.
    The Device ID box's button reads a photo of the device's network screen instead (ScreenPanel). */
 const SCANS = {
-  CHSAssetNo: { title: 'Scan the CHS asset label', hint: 'Point the camera at the QR code or barcode on the CHS asset label.', what: 'the asset number' },
-  SerialNo: { title: 'Scan the serial number', hint: 'Point the camera at the serial number barcode on the maker’s label (beside SN). If barcodes are close together, cover the others with a finger.', what: 'the serial number' },
-  BatterySerialNo: { title: 'Scan the battery’s serial number', hint: 'Point the camera at the serial number barcode on the battery.', what: 'the battery’s serial number' },
+  CHSAssetNo: { title: 'Scan the CHS asset label', hint: 'Hold the QR code or barcode on the CHS asset label in the box.', what: 'the asset number' },
+  SerialNo: { title: 'Scan the serial number', hint: 'Hold the serial number barcode on the maker’s label (beside SN) in the middle of the box, 15–20 cm away: closer blurs. If it won’t read, take a photo instead.', what: 'the serial number' },
+  BatterySerialNo: { title: 'Scan the battery’s serial number', hint: 'Hold the serial number barcode on the battery in the middle of the box, 15–20 cm away. If it won’t read, take a photo instead.', what: 'the battery’s serial number' },
 }
 const touchScreen = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
 
@@ -53,7 +53,7 @@ function ScanPanel({ k, after, slot, onFill, onClose }) {
       {problem && <p className="eq-note eq-problem" role="status">{problem}</p>}
       {choices && (
         <div className="eq-scan-choices" role="group" aria-label="Which is the serial number?">
-          <p className="eq-note">Several barcodes are in view. Which is the serial number?</p>
+          <p className="eq-note">Several barcodes were read. Which is the serial number?</p>
           {choices.map((c) => <button key={c} type="button" className="btn btn-secondary btn-sm eq-mono" onClick={() => onFill({ [k]: c })}>{c}</button>)}
         </div>
       )}

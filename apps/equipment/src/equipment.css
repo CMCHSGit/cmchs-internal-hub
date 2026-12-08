@@ -202,6 +202,11 @@
 .eq-scan-input { font-family: var(--font-mono); font-size: 18px; }
 .eq-scanner { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .eq-scanner-video { width: 100%; max-width: 480px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius-md); background: #000; }
+.eq-scanner-view { position: relative; width: 100%; max-width: 480px; overflow: hidden; border-radius: var(--radius-md); }
+.eq-scanner-view > .eq-scanner-video { display: block; }
+/* the guide box (Scanner.jsx with barcodes; its size is scan-area.js GUIDE): what's outside it is dimmed */
+.eq-scanner-guide { position: absolute; border: 2px solid #fff; border-radius: 6px; box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.35); pointer-events: none; }
+.eq-scanner-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .eq-scan-list, .eq-scan-item, .eq-count, .eq-unlock { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .eq-newloan { display: flex; flex-direction: column; gap: 14px; max-width: 960px; }
 .eq-newloan-part { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
