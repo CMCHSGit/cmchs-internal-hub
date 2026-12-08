@@ -2279,7 +2279,7 @@ export const AUDIT_LABELS = {
   simpro_created: 'Simpro created', simpro_updated: 'Simpro updated', simpro_closed: 'Simpro closed',
   asset_added: 'Asset added', asset_edited: 'Asset edited', asset_deleted: 'Asset deleted', asset_retired: 'Asset retired',
   upcoming_loan_deleted: 'Booking cancelled', upcoming_item_removed: 'Item removed', am_removed: 'AM removed', am_added: 'AM added', am_role: 'AM role changed',retired_asset_deleted: 'Retired asset deleted',
-  kit_deleted: 'Kit deleted', kit_accessory_removed: 'Kit accessory removed', kit_trigger_added: 'Kit trigger added', kit_accessory_added: 'Kit accessory added', accessory_list: 'Accessory list', checklist_changed: 'Checklist', loan_accessories: 'Accessories', test_report_uploaded: 'Test report uploaded', test_report_deleted: 'Test report deleted', history_deleted: 'History deleted',
+  kit_created: 'Kit added', kit_deleted: 'Kit deleted', kit_trigger_added: 'Kit trigger added', kit_trigger_removed: 'Kit trigger removed', kit_accessory_added: 'Kit accessory added', kit_accessory_removed: 'Kit accessory removed', accessory_list: 'Accessory list', checklist_changed: 'Checklist', loan_accessories: 'Accessories', test_report_uploaded: 'Test report uploaded', test_report_deleted: 'Test report deleted', history_deleted: 'History deleted',
 }
 export const AUDIT_KINDS = {
   loans: ['loan_created', 'loan_deleted', 'loan_extended', 'loan_edited', 'loan_form_saved', 'loan_accessories', 'loan_longterm_on', 'loan_longterm_off', 'items_returned', 'item_removed', 'items_added', 'items_transferred', 'loan_reassigned', 'scheduled_deleted', 'orphan_recovered', 'orphan_deleted', 'upcoming_loan_deleted', 'upcoming_item_removed'],
@@ -2288,9 +2288,21 @@ export const AUDIT_KINDS = {
 }
 export function filterAudit(entries, { q = '', kind = '' } = {}) {
   const s = q.trim().toLowerCase(), types = kind ? AUDIT_KINDS[kind] : null
-  // An equipment entry's asset number too (old: detail.assetNo), so searching a number finds it being added, edited, retired.
+  // An equipment entry's asset number too (old: detail.assetNo), so searching a number finds it being added, edited, retired;
+  // and a kit change's kit name (kitAudit: its summary hasn't got it).
   return entries.filter((e) => e && (!types || types.includes(e.type)) &&
-    (!s || [e.summary, e.operator, e.type, e.detail?.assetNo, ...(e.detail?.items || [])].join(' ').toLowerCase().includes(s)))
+    (!s || [e.summary, e.operator, e.type, e.detail?.assetNo, e.detail?.kitName, ...(e.detail?.items || [])].join(' ').toLowerCase().includes(s)))
+}
+
+/**
+ * The line under an audit entry's summary in the tracker's audit log (History, Audit): its asset numbers, and for a
+ * kit change which kit ("Vet ICU cabin: 100568"), since its summary says neither (kitAudit). '' when there's nothing.
+ */
+export function auditDetailLine(e) {
+  const d = e?.detail || {}, kit = /^kit_/.test(String(e?.type || ''))
+  const nos = (d.items?.length ? d.items : kit && d.assetNo ? [d.assetNo] : []).join(', ')
+  const name = kit ? String(d.kitName || '').trim() : ''
+  return name && nos ? `${name}: ${nos}` : name || nos
 }
 
 /** A loan's own changes, newest first (old: getLoanAuditHistory): by its BatchID, else its customer. The new tracker's transfers are loan_reassigned. */
@@ -2322,9 +2334,9 @@ export function tileSeen(tile, now = Date.now()) {
 /** Each kind of audit entry's colour, as the old badges (old: _auditBadge): made / back green, gone red, changed purple, taken off orange. */
 export function auditTone(type) {
   const t = String(type || '')
-  if (/^(loan_created|items_returned|simpro_created|asset_added|test_report_uploaded|kit_trigger_added|kit_accessory_added)$/.test(t)) return 'green'
+  if (/^(loan_created|items_returned|simpro_created|asset_added|test_report_uploaded|kit_created|kit_trigger_added|kit_accessory_added)$/.test(t)) return 'green'
   if (/deleted$|^am_removed$/.test(t)) return 'critical'
-  if (/^(item_removed|upcoming_item_removed|orphan_recovered|kit_accessory_removed)$/.test(t)) return 'orange'
+  if (/^(item_removed|upcoming_item_removed|orphan_recovered|kit_trigger_removed|kit_accessory_removed)$/.test(t)) return 'orange'
   if (/^(loan_extended|items_added|items_transferred|loan_reassigned|simpro_updated|asset_edited|asset_retired)$/.test(t)) return 'purple'
   return 'neutral'
 }
@@ -2936,15 +2948,38 @@ export function kitFor(kits, equipment, assetNo, picked = [], ctx = {}) {
 /** Every asset number a kit names, as a trigger or an accessory (compared as kits do: case and spaces ignored). */
 const kitAssetKeys = (kit) => new Set([...(kit?.triggers || []), ...(kit?.accessories || []).map((a) => a?.assetNo)].map(assetKey).filter(Boolean))
 
+/** Each change to a kit kitAudit knows: [audit type, what the activity line says]. */
+const KIT_CHANGES = {
+  trigger_added: ['kit_trigger_added', 'Trigger device added to a kit'],
+  accessory_added: ['kit_accessory_added', 'Accessory added to a kit'],
+  trigger_removed: ['kit_trigger_removed', 'Trigger device removed from a kit'],
+  accessory_removed: ['kit_accessory_removed', 'Accessory removed from a kit'],
+  added: ['kit_created', 'Kit added'],
+  made: ['kit_created', 'Kit made'],
+  deleted: ['kit_deleted', 'Kit deleted'],
+}
+const kitCount = (n, one, many) => `${n} ${n === 1 ? one : many}`
+
 /**
- * The audit entry for a device added to a kit in Manage, Kits ([type, summary, detail], as changeKits takes).
- * The summary is also the hub's activity line (store.jsx audit → logActivity), so it says only what was done:
- * which kit and device are in `detail`, kept in the tracker's own audit log (searchable there by asset number).
+ * The audit entry for a change to a kit ([type, summary, detail], as changeKits takes): in Manage, Kits a device
+ * added or removed (`assetNo`), a kit added (New kit) or deleted; in Equipment, one made from the ticked devices.
+ * The summary is also the hub's activity line (store.jsx audit → logActivity), so it says only what was done, in
+ * words and counts ("Kit deleted: 1 trigger device, 2 accessories"): never a kit's name or an asset number. Those
+ * are in `detail` (kit: its key, kitName, items: the asset numbers, assetNo for one device), kept in the tracker's
+ * own audit log, which shows them under the summary (auditDetailLine) and finds the entry by either.
  */
-export function kitAddedAudit(kind, kitKey, assetNo) {
-  const trigger = kind === 'trigger'
-  return [trigger ? 'kit_trigger_added' : 'kit_accessory_added', trigger ? 'Trigger device added to a kit' : 'Accessory added to a kit',
-    { kit: kitKey, assetNo: String(assetNo || '').trim() }]
+export function kitAudit(change, kitKey, kit, assetNo = '') {
+  const [type, words] = KIT_CHANGES[change] || []
+  if (!type) throw new Error(`No such kit change: ${change}`)
+  const whole = change === 'made' || change === 'deleted'
+  const triggers = (kit?.triggers || []).map((t) => String(t || '').trim()).filter(Boolean)
+  const accessories = (kit?.accessories || []).map((a) => String(a?.assetNo || '').trim()).filter(Boolean)
+  const one = String(assetNo || '').trim()
+  const detail = { kit: kitKey, kitName: String(kit?.label || '').trim(), items: whole ? [...triggers, ...accessories] : one ? [one] : [] }
+  if (!whole && one) detail.assetNo = one
+  const counts = triggers.length || accessories.length
+    ? `${kitCount(triggers.length, 'trigger device', 'trigger devices')}, ${kitCount(accessories.length, 'accessory', 'accessories')}` : 'no devices'
+  return [type, whole ? `${words}: ${counts}` : words, detail]
 }
 
 /**

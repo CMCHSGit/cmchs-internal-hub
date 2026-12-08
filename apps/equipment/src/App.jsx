@@ -17,7 +17,7 @@ import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import { Boxes, CalendarDays, History as HistoryIcon, LayoutDashboard, MapPin, MoreHorizontal, PackageMinus, PlusCircle, ScanLine, SlidersHorizontal, Truck } from 'lucide-react'
 import { Alert, Badge, Button, Dialog, Loading, Toast, useConfirm, useToast } from '../../../shared/ui/index.jsx'
 import { StoreProvider, useStore } from './store.jsx'
-import { DATE_FILTERS, FIELDS, STATUSES, actionCount, equipmentFilterOf, filterChips, filterChoices, findByIdOrNo, fmtDate, historyFor, isLoanLongTerm, isOut, linkTarget, loanSections, matchesFilters, overviewOf, searchEquipment, statusOf, storedDate, tileSeen, upcomingFor } from './model.js'
+import { DATE_FILTERS, FIELDS, STATUSES, actionCount, equipmentFilterOf, filterChips, filterChoices, findByIdOrNo, fmtDate, historyFor, isLoanLongTerm, isOut, kitAudit, linkTarget, loanSections, matchesFilters, overviewOf, searchEquipment, statusOf, storedDate, tileSeen, upcomingFor } from './model.js'
 import { badgeText, setBadge } from '../../../shared/badges.js'
 import { isLocal, readTiles } from './db.js'
 import Loans from './Loans.jsx'
@@ -432,7 +432,8 @@ function KitFromTicked({ s, ticked, onClose, onDone }) {
     setBusy(true); setError('')
     try {
       const accessories = rest.map((e) => ({ assetNo: e.CHSAssetNo || '', model: e.Model || '', desc: e.Description || e.Notes || '' }))
-      await s.changeKits((k) => ({ ...k, ['kit_' + Date.now()]: { label: label.trim(), triggers: [t.CHSAssetNo || ''], accessories } }))
+      const key = 'kit_' + Date.now(), kit = { label: label.trim(), triggers: [t.CHSAssetNo || ''], accessories }
+      await s.changeKits((k) => ({ ...k, [key]: kit }), kitAudit('made', key, kit))
       onDone(`Kit “${label.trim()}” made with ${accessories.length} ${accessories.length === 1 ? 'accessory' : 'accessories'}.`)
     } catch (e) { setError(e.message || String(e)) } finally { setBusy(false) }
   }

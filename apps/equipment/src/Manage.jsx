@@ -11,7 +11,7 @@ import ManageChecklists from './ManageChecklists.jsx'
 import { setCutover } from './db.js'
 import { TRACKER_ROLES, removeMember, setMemberRole } from '../../admin/src/tracker.js'
 import {
-  EXPORT_COLUMNS, HISTORY_COLUMNS, RETIRED_COLUMNS, RETIRE_REASONS, filterRetired, fmtDate, importRow, kitAddedAudit, kitDeviceChoices, kitHas, kitMatchesInKit, loanSections, loansMissingJobs, newId, roleOf, stampMs, toCsv, unitsOfModel,
+  EXPORT_COLUMNS, HISTORY_COLUMNS, RETIRED_COLUMNS, RETIRE_REASONS, filterRetired, fmtDate, importRow, kitAudit, kitDeviceChoices, kitHas, kitMatchesInKit, loanSections, loansMissingJobs, newId, roleOf, stampMs, toCsv, unitsOfModel,
 } from './model.js'
 import { save } from './download.js'
 
@@ -219,20 +219,20 @@ function Kits({ s, onDone }) {
             <h3 className="eq-h3 eq-grow">{kit.label || key}</h3>
             <Button size="sm" variant="ghost" className="eq-danger" onClick={async () => {
               if (!(await confirm({ title: `Delete the kit “${kit.label || key}”?`, message: 'The devices aren’t touched; they just stop being suggested together.', confirmLabel: 'Delete kit', danger: true }))) return
-              run(() => s.changeKits((k) => { const n = { ...k }; delete n[key]; return n }, ['kit_deleted', `Kit "${kit.label || key}" deleted`, { kit: kit.label || key }]), 'Kit deleted.')
+              run(() => s.changeKits((k) => { const n = { ...k }; delete n[key]; return n }, kitAudit('deleted', key, kit)), 'Kit deleted.')
             }}>Delete kit</Button>
           </div>
           <KitList title="Trigger devices" kind="trigger" equipment={s.equipment} kits={kits} kitKey={key} items={(kit.triggers || []).map((t) => ({ assetNo: t }))} find={find}
-            onAdd={(no) => run(() => s.changeKits((k) => ({ ...k, [key]: { ...k[key], triggers: [...new Set([...(k[key]?.triggers || []), no])] } }), kitAddedAudit('trigger', key, no)))}
-            onRemove={(no) => run(() => s.changeKits((k) => ({ ...k, [key]: { ...k[key], triggers: (k[key]?.triggers || []).filter((t) => t !== no) } })))} />
+            onAdd={(no) => run(() => s.changeKits((k) => ({ ...k, [key]: { ...k[key], triggers: [...new Set([...(k[key]?.triggers || []), no])] } }), kitAudit('trigger_added', key, kit, no)))}
+            onRemove={(no) => run(() => s.changeKits((k) => ({ ...k, [key]: { ...k[key], triggers: (k[key]?.triggers || []).filter((t) => t !== no) } }), kitAudit('trigger_removed', key, kit, no)))} />
           <KitList title="Accessories" kind="accessory" equipment={s.equipment} kits={kits} kitKey={key} items={kit.accessories || []} find={find}
-            onAdd={(no) => { const e = find(no); return run(() => s.changeKits((k) => ({ ...k, [key]: { ...k[key], accessories: [...(k[key]?.accessories || []).filter((a) => a.assetNo !== no), { assetNo: no, model: e?.Model || '', desc: e?.Description || '' }] } }), kitAddedAudit('accessory', key, no))) }}
-            onRemove={(no) => run(() => s.changeKits((k) => ({ ...k, [key]: { ...k[key], accessories: (k[key]?.accessories || []).filter((a) => a.assetNo !== no) } }), ['kit_accessory_removed', `${no} removed from kit "${kit.label || key}"`, { kit: key, assetNo: no }]))} />
+            onAdd={(no) => { const e = find(no); return run(() => s.changeKits((k) => ({ ...k, [key]: { ...k[key], accessories: [...(k[key]?.accessories || []).filter((a) => a.assetNo !== no), { assetNo: no, model: e?.Model || '', desc: e?.Description || '' }] } }), kitAudit('accessory_added', key, kit, no))) }}
+            onRemove={(no) => run(() => s.changeKits((k) => ({ ...k, [key]: { ...k[key], accessories: (k[key]?.accessories || []).filter((a) => a.assetNo !== no) } }), kitAudit('accessory_removed', key, kit, no)))} />
         </section>
       ))}
       {!Object.keys(kits).length && <p className="data-table-empty">No kits yet.</p>}
       {adding ? (
-        <form className="card eq-kit" onSubmit={(e) => { e.preventDefault(); const label = new FormData(e.currentTarget).get('label').trim(); if (!label) return; run(() => s.changeKits((k) => ({ ...k, ['kit_' + newId().slice(3)]: { label, triggers: [], accessories: [] } })), 'Kit added: now add its devices.').then(() => setAdding(false)) }}>
+        <form className="card eq-kit" onSubmit={(e) => { e.preventDefault(); const label = new FormData(e.currentTarget).get('label').trim(); if (!label) return; const key = 'kit_' + newId().slice(3), kit = { label, triggers: [], accessories: [] }; run(() => s.changeKits((k) => ({ ...k, [key]: kit }), kitAudit('added', key, kit)), 'Kit added: now add its devices.').then(() => setAdding(false)) }}>
           <label className="field"><span className="field-label">Kit name</span><input className="input" name="label" placeholder="e.g. A9 anaesthesia kit" autoFocus /></label>
           <div className="eq-actions-row"><Button type="submit">Add kit</Button><Button variant="ghost" onClick={() => setAdding(false)}>Cancel</Button></div>
         </form>
