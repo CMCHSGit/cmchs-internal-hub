@@ -4,11 +4,11 @@
  "template": {
   "id": "608bo5qgbaw8",
   "name": "Mindray ePM12 Patient Monitor",
-  "desc": "Mindray ePM12 patient monitor (Class I), applied parts type CF (SpO2, ECG, Temp) on RA. From the CHS Ansur template “Patient Monitor AS-NZS 3551 EST and PVT” as used for the ePM12 on 30.09.2026. Electrical limits from AS/NZS 3551:2012+A2 (earth leakage 5000/10000 µA, B11.6; mains to applied parts over 1 Mohm, B9.3). ECG, respiration, temperature and IBP are ProSim 8 steps; IBP is zeroed from the bench first, then 200 mmHg static, then ART (120/80) and LV (120/0) waves on both ProSim channels. SpO2 (healthy finger), NIBP and CO2 are typed or checked by hand.",
+  "desc": "Mindray ePM12 patient monitor (Class I), applied parts type CF (SpO2, ECG, Temp) on RA. From the CHS Ansur template “Patient Monitor AS-NZS 3551 EST and PVT” as used for the ePM12 on 30.09.2026. Electrical limits from AS/NZS 3551:2012+A2 (earth leakage 5000/10000 µA, B11.6; mains to applied parts over 1 Mohm, B9.3). ECG, respiration, temperature and IBP are ProSim 8 steps; IBP is zeroed from the bench first, then 200 mmHg static, then ART (120/80) and LV (120/0) waves on both ProSim channels. SpO2 (healthy finger), NIBP and CO2 are typed or checked by hand. Microstream CO2 (9-Dec-2026): a step beside Sidestream CO2 for monitors fitted with Microstream instead, taken from the Mindray Microstream CO2 Module template (same 6.0 ±0.3 % limit); skip whichever is not fitted.",
   "category": "Monitoring",
   "highlight": true,
   "color": "green",
-  "updated": 1796363542535,
+  "updated": 1796762778733,
   "showNA": false,
   "esaAuto": true,
   "esaHalt": true,
@@ -473,6 +473,27 @@
     "params": {
      "items": [
       "Leak test: with the gas inlet blocked, the sidestream CO2 flowrate is slower than 10 ml/min and a CO2 Filterline Err alarm is given (no leakage)."
+     ],
+     "readings": [
+      {
+       "label": "Displayed CO2 (6.0 ±0.3 %)",
+       "unit": "%",
+       "lo": 5.7,
+       "hi": 6.3
+      }
+     ]
+    }
+   },
+   {
+    "id": "mscoepm120z1",
+    "type": "check",
+    "title": "Microstream CO2",
+    "instructions": "Only if Microstream CO2 is fitted; otherwise skip this step.\n1. Connect a Microstream FilterLine and bend the sample line to stop the flow; check for the CO2 purging error.\n2. Apply the 6 % CO2 calibration gas and enter the displayed CO2.",
+    "images": [],
+    "hold": 0,
+    "params": {
+     "items": [
+      "Leak test: with the sample line bent, the Microstream CO2 flow rate is slower than 10 ml/min and a CO2 purging error is shown (no leakage)."
      ],
      "readings": [
       {
