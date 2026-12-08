@@ -546,3 +546,6 @@ A group nobody has given a colour (Arrange templates, on this laptop or in the t
 
 ## Templates and Test library tabs (08/12/2026)
 The left panel of the Templates tab shows the templates or the test library, switched by two tabs at its top, instead of the library below the whole list. The choice is remembered on the laptop (localStorage `chsBench.libTab`).
+
+## ePM12: a Microstream CO2 step beside Sidestream CO2 (09/12/2026)
+An ePM12 can have Microstream CO2 instead of sidestream. The ePM12 template now has a **Microstream CO2** step straight after **Sidestream CO2** (taken from the Mindray Microstream CO2 Module template: FilterLine bent, flow under 10 ml/min and a purging error; 6 % gas reads 6.0 ±0.3 %). Each says "only if fitted; otherwise skip". Results are kept by step id, so **Reload template** in a test already running adds the step and keeps what was recorded.
