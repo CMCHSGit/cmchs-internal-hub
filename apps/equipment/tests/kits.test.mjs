@@ -2,7 +2,7 @@
 // the kit; each accessory model offers every unit of it, the kit's own ticked first when free.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AUDIT_LABELS, auditTone, filterAudit, kitAddedAudit, kitDeviceChoices, kitFor, kitHas, kitMatchesInKit, modelKey, unitsOfModel } from '../src/model.js'
+import { AUDIT_LABELS, auditDetailLine, auditTone, filterAudit, kitAudit, kitDeviceChoices, kitFor, kitHas, kitMatchesInKit, modelKey, unitsOfModel } from '../src/model.js'
 
 const unit = (no, Model, o = {}) => ({ id: 'id' + no, CHSAssetNo: no, Model, Returned: 'Yes', OnLoanTo: '', ...o })
 const out = (to, start, end) => ({ OnLoanTo: to, Returned: 'No', LoanStartDate: start, LoanEndDate: end })
@@ -143,20 +143,54 @@ test('kit boxes: a device typed that is already in the kit, either way, is said 
   assert.equal(kitHas(vet.icu, ''), false)
 })
 
-test('a device added to a kit: one audit entry, its summary (the activity line) in words only', () => {
-  const [type, summary, detail] = kitAddedAudit('trigger', 'kit_123', ' 200568 ')
-  assert.equal(type, 'kit_trigger_added')
-  assert.equal(summary, 'Trigger device added to a kit')
-  assert.deepEqual(detail, { kit: 'kit_123', assetNo: '200568' })
-  const acc = kitAddedAudit('accessory', 'kit_123', '200571')
-  assert.deepEqual(acc.slice(0, 2), ['kit_accessory_added', 'Accessory added to a kit'])
-  for (const [, words] of [kitAddedAudit('trigger', 'Vet ICU cabin', '200568'), acc]) assert.doesNotMatch(words, /\d|Vet|kit_/, 'no asset number or kit in the activity line')
-  // The tracker's own audit log labels them, and still finds them by asset number.
-  assert.equal(AUDIT_LABELS.kit_trigger_added, 'Kit trigger added')
-  assert.equal(AUDIT_LABELS.kit_accessory_added, 'Kit accessory added')
-  assert.equal(auditTone('kit_accessory_added'), 'green')
-  const entries = [{ type, summary, detail }, { type: acc[0], summary: acc[1], detail: acc[2] }]
-  assert.deepEqual(filterAudit(entries, { q: '200571' }).map((e) => e.type), ['kit_accessory_added'])
+test('every change to a kit: one audit entry, its summary (the activity line) in words and counts only', () => {
+  const icu = vet.icu
+  const all = {
+    trigger_added: kitAudit('trigger_added', 'icu', icu, ' 200568 '),
+    accessory_added: kitAudit('accessory_added', 'icu', icu, '200571'),
+    trigger_removed: kitAudit('trigger_removed', 'icu', icu, '200568'),
+    accessory_removed: kitAudit('accessory_removed', 'icu', icu, '200571'),
+    added: kitAudit('added', 'kit_new', { label: 'Vet ICU cabin', triggers: [], accessories: [] }),
+    made: kitAudit('made', 'kit_9', { label: 'Vet ICU cabin', triggers: ['200568'], accessories: [{ assetNo: '200571' }, { assetNo: '200569' }] }),
+    deleted: kitAudit('deleted', 'icu', icu),
+  }
+  assert.deepEqual(Object.fromEntries(Object.entries(all).map(([k, [type, summary]]) => [k, [type, summary]])), {
+    trigger_added: ['kit_trigger_added', 'Trigger device added to a kit'],
+    accessory_added: ['kit_accessory_added', 'Accessory added to a kit'],
+    trigger_removed: ['kit_trigger_removed', 'Trigger device removed from a kit'],
+    accessory_removed: ['kit_accessory_removed', 'Accessory removed from a kit'],
+    added: ['kit_created', 'Kit added'],
+    made: ['kit_created', 'Kit made: 1 trigger device, 2 accessories'],
+    deleted: ['kit_deleted', 'Kit deleted: 1 trigger device, 1 accessory'],
+  })
+  for (const [, words] of Object.values(all)) assert.doesNotMatch(words, /2005|Vet|ICU|kit_|icu/, 'no asset number or kit in the activity line')
+  assert.equal(kitAudit('deleted', 'x', { label: 'Empty' })[1], 'Kit deleted: no devices')
+  assert.throws(() => kitAudit('renamed', 'icu', icu), /No such kit change/)
+  // Which kit and which devices are in the detail, kept in the tracker's own audit log.
+  assert.deepEqual(all.trigger_added[2], { kit: 'icu', kitName: 'Vet ICU cabin', items: ['200568'], assetNo: '200568' })
+  assert.deepEqual(all.made[2], { kit: 'kit_9', kitName: 'Vet ICU cabin', items: ['200568', '200571', '200569'] })
+  assert.deepEqual(all.added[2], { kit: 'kit_new', kitName: 'Vet ICU cabin', items: [] })
+})
+
+test('kit changes in the tracker’s own audit log: labelled, coloured, shown with the kit and found by it', () => {
+  assert.deepEqual(['kit_created', 'kit_trigger_added', 'kit_accessory_added', 'kit_trigger_removed', 'kit_accessory_removed', 'kit_deleted'].map((t) => [AUDIT_LABELS[t], auditTone(t)]), [
+    ['Kit added', 'green'], ['Kit trigger added', 'green'], ['Kit accessory added', 'green'],
+    ['Kit trigger removed', 'orange'], ['Kit accessory removed', 'orange'], ['Kit deleted', 'critical'],
+  ])
+  const entries = [
+    { id: 'a', ...Object.fromEntries(['type', 'summary', 'detail'].map((k, i) => [k, kitAudit('accessory_removed', 'icu', vet.icu, '200571')[i]])) },
+    { id: 'd', ...Object.fromEntries(['type', 'summary', 'detail'].map((k, i) => [k, kitAudit('deleted', 'clinic', vet.clinic)[i]])) },
+  ]
+  assert.deepEqual(entries.map(auditDetailLine), ['Vet ICU cabin: 200571', 'Vet clinic: 200569, 200570'])
+  assert.deepEqual(filterAudit(entries, { q: '200571' }).map((e) => e.id), ['a'], 'by asset number')
+  assert.deepEqual(filterAudit(entries, { q: '200570' }).map((e) => e.id), ['d'], 'by a deleted kit’s device')
+  assert.deepEqual(filterAudit(entries, { q: 'vet clinic' }).map((e) => e.id), ['d'], 'by kit name')
+  // Entries written before: #180's (kit key and asset number only), the old ones (all in the summary), others' items.
+  assert.equal(auditDetailLine({ type: 'kit_trigger_added', detail: { kit: 'kit_1', assetNo: '100568' } }), '100568')
+  assert.equal(auditDetailLine({ type: 'kit_deleted', summary: 'Kit "MX5" deleted', detail: { kit: 'MX5' } }), '')
+  assert.equal(auditDetailLine({ type: 'asset_added', detail: { items: ['100201 — EP30', '100202'] } }), '100201 — EP30, 100202')
+  assert.equal(auditDetailLine({ type: 'asset_edited', detail: { assetNo: '100201' } }), '', 'an asset number alone is in the summary already')
+  assert.equal(auditDetailLine({}), '')
 })
 
 test('kit boxes: matches all in the kit already are counted, so the box can say so', () => {
