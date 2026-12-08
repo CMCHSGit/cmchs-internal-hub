@@ -2279,7 +2279,7 @@ export const AUDIT_LABELS = {
   simpro_created: 'Simpro created', simpro_updated: 'Simpro updated', simpro_closed: 'Simpro closed',
   asset_added: 'Asset added', asset_edited: 'Asset edited', asset_deleted: 'Asset deleted', asset_retired: 'Asset retired',
   upcoming_loan_deleted: 'Booking cancelled', upcoming_item_removed: 'Item removed', am_removed: 'AM removed', am_added: 'AM added', am_role: 'AM role changed',retired_asset_deleted: 'Retired asset deleted',
-  kit_deleted: 'Kit deleted', kit_accessory_removed: 'Kit accessory removed', accessory_list: 'Accessory list', checklist_changed: 'Checklist', loan_accessories: 'Accessories', test_report_uploaded: 'Test report uploaded', test_report_deleted: 'Test report deleted', history_deleted: 'History deleted',
+  kit_deleted: 'Kit deleted', kit_accessory_removed: 'Kit accessory removed', kit_trigger_added: 'Kit trigger added', kit_accessory_added: 'Kit accessory added', accessory_list: 'Accessory list', checklist_changed: 'Checklist', loan_accessories: 'Accessories', test_report_uploaded: 'Test report uploaded', test_report_deleted: 'Test report deleted', history_deleted: 'History deleted',
 }
 export const AUDIT_KINDS = {
   loans: ['loan_created', 'loan_deleted', 'loan_extended', 'loan_edited', 'loan_form_saved', 'loan_accessories', 'loan_longterm_on', 'loan_longterm_off', 'items_returned', 'item_removed', 'items_added', 'items_transferred', 'loan_reassigned', 'scheduled_deleted', 'orphan_recovered', 'orphan_deleted', 'upcoming_loan_deleted', 'upcoming_item_removed'],
@@ -2322,7 +2322,7 @@ export function tileSeen(tile, now = Date.now()) {
 /** Each kind of audit entry's colour, as the old badges (old: _auditBadge): made / back green, gone red, changed purple, taken off orange. */
 export function auditTone(type) {
   const t = String(type || '')
-  if (/^(loan_created|items_returned|simpro_created|asset_added|test_report_uploaded)$/.test(t)) return 'green'
+  if (/^(loan_created|items_returned|simpro_created|asset_added|test_report_uploaded|kit_trigger_added|kit_accessory_added)$/.test(t)) return 'green'
   if (/deleted$|^am_removed$/.test(t)) return 'critical'
   if (/^(item_removed|upcoming_item_removed|orphan_recovered|kit_accessory_removed)$/.test(t)) return 'orange'
   if (/^(loan_extended|items_added|items_transferred|loan_reassigned|simpro_updated|asset_edited|asset_retired)$/.test(t)) return 'purple'
@@ -2935,6 +2935,17 @@ export function kitFor(kits, equipment, assetNo, picked = [], ctx = {}) {
 
 /** Every asset number a kit names, as a trigger or an accessory (compared as kits do: case and spaces ignored). */
 const kitAssetKeys = (kit) => new Set([...(kit?.triggers || []), ...(kit?.accessories || []).map((a) => a?.assetNo)].map(assetKey).filter(Boolean))
+
+/**
+ * The audit entry for a device added to a kit in Manage, Kits ([type, summary, detail], as changeKits takes).
+ * The summary is also the hub's activity line (store.jsx audit → logActivity), so it says only what was done:
+ * which kit and device are in `detail`, kept in the tracker's own audit log (searchable there by asset number).
+ */
+export function kitAddedAudit(kind, kitKey, assetNo) {
+  const trigger = kind === 'trigger'
+  return [trigger ? 'kit_trigger_added' : 'kit_accessory_added', trigger ? 'Trigger device added to a kit' : 'Accessory added to a kit',
+    { kit: kitKey, assetNo: String(assetNo || '').trim() }]
+}
 
 /** Whether a kit already has this device, as a trigger or an accessory. */
 export const kitHas = (kit, assetNo) => !!assetKey(assetNo) && kitAssetKeys(kit).has(assetKey(assetNo))

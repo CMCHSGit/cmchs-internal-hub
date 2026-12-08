@@ -2,7 +2,7 @@
 // the kit; each accessory model offers every unit of it, the kit's own ticked first when free.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { kitDeviceChoices, kitFor, kitHas, modelKey, unitsOfModel } from '../src/model.js'
+import { AUDIT_LABELS, auditTone, filterAudit, kitAddedAudit, kitDeviceChoices, kitFor, kitHas, modelKey, unitsOfModel } from '../src/model.js'
 
 const unit = (no, Model, o = {}) => ({ id: 'id' + no, CHSAssetNo: no, Model, Returned: 'Yes', OnLoanTo: '', ...o })
 const out = (to, start, end) => ({ OnLoanTo: to, Returned: 'No', LoanStartDate: start, LoanEndDate: end })
@@ -141,4 +141,20 @@ test('kit boxes: a device typed that is already in the kit, either way, is said 
   assert.equal(kitHas(vet.icu, '200569'), false)
   assert.equal(kitHas(undefined, '200569'), false)
   assert.equal(kitHas(vet.icu, ''), false)
+})
+
+test('a device added to a kit: one audit entry, its summary (the activity line) in words only', () => {
+  const [type, summary, detail] = kitAddedAudit('trigger', 'kit_123', ' 200568 ')
+  assert.equal(type, 'kit_trigger_added')
+  assert.equal(summary, 'Trigger device added to a kit')
+  assert.deepEqual(detail, { kit: 'kit_123', assetNo: '200568' })
+  const acc = kitAddedAudit('accessory', 'kit_123', '200571')
+  assert.deepEqual(acc.slice(0, 2), ['kit_accessory_added', 'Accessory added to a kit'])
+  for (const [, words] of [kitAddedAudit('trigger', 'Vet ICU cabin', '200568'), acc]) assert.doesNotMatch(words, /\d|Vet|kit_/, 'no asset number or kit in the activity line')
+  // The tracker's own audit log labels them, and still finds them by asset number.
+  assert.equal(AUDIT_LABELS.kit_trigger_added, 'Kit trigger added')
+  assert.equal(AUDIT_LABELS.kit_accessory_added, 'Kit accessory added')
+  assert.equal(auditTone('kit_accessory_added'), 'green')
+  const entries = [{ type, summary, detail }, { type: acc[0], summary: acc[1], detail: acc[2] }]
+  assert.deepEqual(filterAudit(entries, { q: '200571' }).map((e) => e.type), ['kit_accessory_added'])
 })

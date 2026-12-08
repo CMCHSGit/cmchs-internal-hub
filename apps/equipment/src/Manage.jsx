@@ -11,7 +11,7 @@ import ManageChecklists from './ManageChecklists.jsx'
 import { setCutover } from './db.js'
 import { TRACKER_ROLES, removeMember, setMemberRole } from '../../admin/src/tracker.js'
 import {
-  EXPORT_COLUMNS, HISTORY_COLUMNS, RETIRED_COLUMNS, RETIRE_REASONS, filterRetired, fmtDate, importRow, kitDeviceChoices, kitHas, loanSections, loansMissingJobs, newId, roleOf, stampMs, toCsv, unitsOfModel,
+  EXPORT_COLUMNS, HISTORY_COLUMNS, RETIRED_COLUMNS, RETIRE_REASONS, filterRetired, fmtDate, importRow, kitAddedAudit, kitDeviceChoices, kitHas, loanSections, loansMissingJobs, newId, roleOf, stampMs, toCsv, unitsOfModel,
 } from './model.js'
 import { save } from './download.js'
 
@@ -223,10 +223,10 @@ function Kits({ s, onDone }) {
             }}>Delete kit</Button>
           </div>
           <KitList title="Trigger devices" kind="trigger" equipment={s.equipment} kits={kits} kitKey={key} items={(kit.triggers || []).map((t) => ({ assetNo: t }))} find={find}
-            onAdd={(no) => run(() => s.changeKits((k) => ({ ...k, [key]: { ...k[key], triggers: [...new Set([...(k[key]?.triggers || []), no])] } })))}
+            onAdd={(no) => run(() => s.changeKits((k) => ({ ...k, [key]: { ...k[key], triggers: [...new Set([...(k[key]?.triggers || []), no])] } }), kitAddedAudit('trigger', key, no)))}
             onRemove={(no) => run(() => s.changeKits((k) => ({ ...k, [key]: { ...k[key], triggers: (k[key]?.triggers || []).filter((t) => t !== no) } })))} />
           <KitList title="Accessories" kind="accessory" equipment={s.equipment} kits={kits} kitKey={key} items={kit.accessories || []} find={find}
-            onAdd={(no) => { const e = find(no); return run(() => s.changeKits((k) => ({ ...k, [key]: { ...k[key], accessories: [...(k[key]?.accessories || []).filter((a) => a.assetNo !== no), { assetNo: no, model: e?.Model || '', desc: e?.Description || '' }] } }))) }}
+            onAdd={(no) => { const e = find(no); return run(() => s.changeKits((k) => ({ ...k, [key]: { ...k[key], accessories: [...(k[key]?.accessories || []).filter((a) => a.assetNo !== no), { assetNo: no, model: e?.Model || '', desc: e?.Description || '' }] } }), kitAddedAudit('accessory', key, no))) }}
             onRemove={(no) => run(() => s.changeKits((k) => ({ ...k, [key]: { ...k[key], accessories: (k[key]?.accessories || []).filter((a) => a.assetNo !== no) } }), ['kit_accessory_removed', `${no} removed from kit "${kit.label || key}"`, { kit: key, assetNo: no }]))} />
         </section>
       ))}
