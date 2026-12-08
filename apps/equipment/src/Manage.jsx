@@ -11,7 +11,7 @@ import ManageChecklists from './ManageChecklists.jsx'
 import { setCutover } from './db.js'
 import { TRACKER_ROLES, removeMember, setMemberRole } from '../../admin/src/tracker.js'
 import {
-  EXPORT_COLUMNS, HISTORY_COLUMNS, RETIRED_COLUMNS, RETIRE_REASONS, filterRetired, fmtDate, importRow, kitAddedAudit, kitDeviceChoices, kitHas, loanSections, loansMissingJobs, newId, roleOf, stampMs, toCsv, unitsOfModel,
+  EXPORT_COLUMNS, HISTORY_COLUMNS, RETIRED_COLUMNS, RETIRE_REASONS, filterRetired, fmtDate, importRow, kitAddedAudit, kitDeviceChoices, kitHas, kitMatchesInKit, loanSections, loansMissingJobs, newId, roleOf, stampMs, toCsv, unitsOfModel,
 } from './model.js'
 import { save } from './download.js'
 
@@ -255,6 +255,7 @@ function KitList({ title, kind, equipment, kits, kitKey, items, find, onAdd, onR
   const already = known && kitHas(kits?.[kitKey], known.CHSAssetNo)
   const matches = useMemo(() => kitDeviceChoices(equipment, kits, kitKey, no), [equipment, kits, kitKey, no])
   const pick = already ? null : known || (matches.length === 1 ? matches[0].item : null)
+  const allInKit = no.trim().length >= 2 && !known && !matches.length ? kitMatchesInKit(equipment, kits, kitKey, no) : 0
   const add = (e) => { onAdd(e.CHSAssetNo); setNo(''); box.current?.focus() }
   return (
     <div className="eq-kit-list">
@@ -291,7 +292,8 @@ function KitList({ title, kind, equipment, kits, kitKey, items, find, onAdd, onR
         </ul>
       )}
       {already && <p className="eq-note">{known.CHSAssetNo} is already in this kit.</p>}
-      {no.trim().length >= 2 && !known && !matches.length && <p className="eq-note eq-problem">Nothing in the equipment list matches that.</p>}
+      {allInKit > 0 && <p className="eq-note">{allInKit === 1 ? 'The one device that matches is' : `All ${allInKit} devices that match are`} already in this kit.</p>}
+      {no.trim().length >= 2 && !known && !matches.length && !allInKit && <p className="eq-note eq-problem">Nothing in the equipment list matches that.</p>}
     </div>
   )
 }

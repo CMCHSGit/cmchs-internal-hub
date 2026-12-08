@@ -2,7 +2,7 @@
 // the kit; each accessory model offers every unit of it, the kit's own ticked first when free.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AUDIT_LABELS, auditTone, filterAudit, kitAddedAudit, kitDeviceChoices, kitFor, kitHas, modelKey, unitsOfModel } from '../src/model.js'
+import { AUDIT_LABELS, auditTone, filterAudit, kitAddedAudit, kitDeviceChoices, kitFor, kitHas, kitMatchesInKit, modelKey, unitsOfModel } from '../src/model.js'
 
 const unit = (no, Model, o = {}) => ({ id: 'id' + no, CHSAssetNo: no, Model, Returned: 'Yes', OnLoanTo: '', ...o })
 const out = (to, start, end) => ({ OnLoanTo: to, Returned: 'No', LoanStartDate: start, LoanEndDate: end })
@@ -157,4 +157,15 @@ test('a device added to a kit: one audit entry, its summary (the activity line) 
   assert.equal(auditTone('kit_accessory_added'), 'green')
   const entries = [{ type, summary, detail }, { type: acc[0], summary: acc[1], detail: acc[2] }]
   assert.deepEqual(filterAudit(entries, { q: '200571' }).map((e) => e.type), ['kit_accessory_added'])
+})
+
+test('kit boxes: matches all in the kit already are counted, so the box can say so', () => {
+  assert.equal(kitMatchesInKit(fleet, vet, 'icu', 'capnography'), 1, 'its accessory')
+  assert.deepEqual(kitDeviceChoices(fleet, vet, 'icu', 'capnography'), [])
+  const both = { two: { label: 'Two monitors', triggers: ['200568'], accessories: [{ assetNo: '200569' }] } }
+  assert.equal(kitMatchesInKit(fleet, both, 'two', 'vicare'), 2)
+  assert.deepEqual(kitDeviceChoices(fleet, both, 'two', 'vicare'), [])
+  assert.equal(kitMatchesInKit(fleet, vet, 'icu', 'nothing like it'), 0)
+  assert.equal(kitMatchesInKit(fleet, vet, 'icu', 'c'), 0, 'under two characters')
+  assert.equal(kitMatchesInKit(fleet, vet, 'kit_new', 'vicare'), 0, 'an empty kit')
 })

@@ -2947,6 +2947,16 @@ export function kitAddedAudit(kind, kitKey, assetNo) {
     { kit: kitKey, assetNo: String(assetNo || '').trim() }]
 }
 
+/**
+ * How many devices matching what's typed are already in this kit (kitDeviceChoices leaves them out), so a box with
+ * no matches can say they're all in the kit rather than that nothing matches. 0 under two characters.
+ */
+export function kitMatchesInKit(equipment, kits, kitKey, q) {
+  if (String(q || '').trim().length < 2) return 0
+  const inThis = kitAssetKeys(kits?.[kitKey])
+  return searchEquipment((equipment || []).filter((e) => e && e.CHSAssetNo && inThis.has(assetKey(e.CHSAssetNo))), q).length
+}
+
 /** Whether a kit already has this device, as a trigger or an accessory. */
 export const kitHas = (kit, assetNo) => !!assetKey(assetNo) && kitAssetKeys(kit).has(assetKey(assetNo))
 
