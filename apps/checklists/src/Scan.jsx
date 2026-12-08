@@ -45,7 +45,8 @@ async function loadZxing() {
     const px = canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data
     const lum = new Uint8ClampedArray(w * h)
     for (let i = 0, j = 0; i < lum.length; i++, j += 4) lum[i] = (px[j] * 306 + px[j + 1] * 601 + px[j + 2] * 117) >> 10
-    try { return reader.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.RGBLuminanceSource(lum, w, h)))).getText() } catch { return '' }
+    // decodeWithState keeps the hints set above: decode() with none drops them (TRY_HARDER and the formats).
+    try { return reader.decodeWithState(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.RGBLuminanceSource(lum, w, h)))).getText() } catch { return '' }
   }
 }
 
