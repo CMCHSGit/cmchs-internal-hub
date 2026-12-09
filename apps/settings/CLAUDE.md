@@ -50,7 +50,7 @@ asks for the admin password, compared as a SHA-256 in the browser and remembered
 | `trackerRole` (`am`/`service`) | People and access **and** the tracker's Manage → Team, both via `apps/admin/src/tracker.js` | tracker `teamFrom` (`apps/equipment/src/model.js`), proxy `trackerTeam_` | admin |
 | `trackerTester` | **no screen** (console) | `shared/can.js` `equipment.testMode` | admin |
 | `hr` | hub People → Job tab (admins) | rules `isHR()`, `apps/hub/src/people.js` | admin |
-| `notifications.{scheduleReminder, asksSummary, demoReminders}` | You → Notifications (own); Everyone's notifications (admin) | `remind.mjs`, `summary.mjs`, proxy `hubDemoOff_` | own via `isOwnNotifications` (exactly these keys, booleans); admin. **Missing means on.** |
+| `notifications.{scheduleReminder, asksSummary, demoReminders, deliveries}` | You → Notifications (own); Everyone's notifications (admin) | `remind.mjs`, `summary.mjs`, proxy `hubDemoOff_` | own via `isOwnNotifications` (exactly these keys, booleans); admin. **Missing means on.** |
 | `fcmTokens[]` | the turn-on flows (below) | every push sender; device counts in Everyone's notifications | own (no shape check) |
 | `homeLayout {quick}` | home hero → Customise (`apps/hub/src/home-layout.js`) | the home page | own via `isHomeLayout` |
 | `displayName`, `workMobile`, `email` | hub People (own, HR) | everywhere | own (name, mobile), HR, admin |
@@ -68,6 +68,7 @@ whole rules file into the Firebase console (a push does not publish it; say so).
 | `settings/equipment` | `simproConfig.createJobs`, `demoTypes` | tracker Manage → Simpro (`demoTypes` grows on its own, no screen) | staff; only turning jobs **on** needs admin |
 | `settings/equipmentCutover` | where the tracker's data lives | tracker Manage → Source (admin) | admin |
 | `settings/toolNews` | new tools nobody needs to announce | hub Manage → News | `canEditProjects` |
+| `settings/deliveries` | `bookers` (uids): who books the delivery trucks and is told | Deliveries → Who books (`/deliveries/#/settings`) | admin |
 | `oncallHistory/engineers` | the on-call engineers list | `/oncall/` (admin) | admin |
 
 ### Per device (localStorage, shared by the whole site)
@@ -133,6 +134,9 @@ request per token through `sendHubPush_`; the GitHub scripts use the Admin SDK. 
 | Demo starting / upcoming | daily 08:00 (Apps Script timer) | `sendDemoRemindersRun_` → `sendPushToPerson_` | push | Service & Projects (`trackerRole`) | the loan (`?open=`) | `demoReminders` |
 | Booking stuck | every 4 h | `processStuckLoan` | push | the booking's account manager | `/equipment/?reassign=<id>` | `demoReminders` |
 | Due back soon | daily 08:00 | `sendReturnRemindersRun_` | push | the account manager; Service & Projects | `?return=<token>` / `?open=` | `demoReminders` |
+| Delivery truck asked for / cancelled | on the change (New loan, a loan's Delivery truck, New delivery, Cancel) | `notifyDelivery_` (`deliveryRecipients_`, `deliveryMessage_`) | push; email (`sendAskEmail_`) with no working device | the bookers (`settings/deliveries`) | `/deliveries/#/<id>` | `deliveries` |
+| Delivery truck booked | on the change | `notifyDelivery_` | push; email with no device | whoever asked for it | `/deliveries/#/<id>` | `deliveries` |
+| Delivery trucks to book | daily 08:00, run by `sendDemoReminders` (`delivery-reminders` in `shared/jobs.js`) | `sendDeliveryRemindersRun_` (marks `remindedOn`) | push; email with no device | the bookers | the trip, or `/deliveries/` for several | `deliveries` |
 | Test notification | tracker Manage → Notify | `sendTestPush_` | push | one team member | `/equipment/?mobile=1` | ignores it (on purpose) |
 | Loan form | finishing a loan | `emailForm` in `apps/equipment/src/store.jsx` (browser, **EmailJS**); `sendMissedLoanEmailsRun_` (Resend) if the browser never sent it | email | the loan's account manager | the loan's links | **none** |
 | Backup failed | nightly backup | `backend/apps-script/backup/Code.js` (`MailApp`) | email | the script's owner | — | — |

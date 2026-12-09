@@ -143,6 +143,17 @@
     "visible": true
   },
   {
+    "id": "deliveries",
+    "name": "Deliveries",
+    "short": "Deliveries",
+    "description": "Truck deliveries and collections for demo loans and anything else: what to book, the Delivery Process sheet, and reminders to whoever books them",
+    "link": "/deliveries/",
+    "category": "Service",
+    "icon": "truck",
+    "opens": "here",
+    "visible": true
+  },
+  {
     "id": "maintenance",
     "name": "PM Schedule",
     "short": "PM Schedule",

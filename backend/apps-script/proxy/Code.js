@@ -189,6 +189,9 @@ function handlePayload(payload) {
   // Checklists: tell the people (and teams) a checklist has just been shared with.
   if (payload.action === 'notifyChecklistShared') return notifyChecklistShared_(payload, caller);
 
+  // Deliveries: a truck asked for, booked or cancelled; tell whoever books them, or whoever asked.
+  if (payload.action === 'notifyDelivery') return notifyDelivery_(payload, caller);
+
   // The hub's company news: a new post to everyone, a comment to the thread.
   if (payload.action === 'notifyNews') return notifyNews_(payload);
 
@@ -375,7 +378,12 @@ function installDemoReminderTrigger() {
   Logger.log('Daily demo reminder trigger installed (8am NZ time).');
 }
 
-function sendDemoReminders() { trackJob_('demo-reminders', sendDemoRemindersRun_); }
+// The 08:00 trigger also sends Deliveries' morning reminders (sendDeliveryReminders, below), even when the demo
+// reminders fail: each reports to the jobs page on its own.
+function sendDemoReminders() {
+  try { trackJob_('demo-reminders', sendDemoRemindersRun_); }
+  finally { sendDeliveryReminders(); }
+}
 
 function sendDemoRemindersRun_() {
   const todayStr = today();
@@ -1309,6 +1317,206 @@ function notifyChecklistShared_(payload, caller) {
   return respond({ success: true, people: uids.length, pushed: pushed, unreached: unreached });
 }
 
+// ── Deliveries (internal.chsnz.co.nz/deliveries/, apps/deliveries) ──────────────────────────────
+// Truck deliveries and collections: for demo loans (asked for in the tracker) and anything else. One trip is
+// deliveries/{id}; who books them is settings/deliveries.bookers (uids, chosen in Deliveries by an admin).
+//
+// notifyDelivery_: after a change, the browser sends only the trips' ids. Each is read back and its latest `event`
+// must be the caller's, new (ten minutes) and not told already (as notifyAsk_), and not a test-mode loan's. Then:
+//   requested -> the bookers ("Delivery truck to book")       cancelled -> the bookers
+//   booked    -> whoever asked for it
+// never the person who made the change. Push, else email (Resend) with no working device; anyone with
+// notifications.deliveries === false is skipped (Settings -> You -> Notifications). Logs counts only.
+//
+// sendDeliveryRemindersRun_ (08:00, from sendDemoReminders): each trip still to book whose day is today or in the
+// next 7 days, and not reminded today, goes to the bookers, one message per run; then its remindedOn is today.
+// A trip from a loan follows the loan's dates (its start for a delivery, its end for a collection).
+//
+// The pure part (between the two "Deliveries, pure" lines) is read by apps/hub/tests/deliveries-proxy.test.mjs and
+// checked against the page's own rules (apps/deliveries/src/model.js): change both together.
+const DELIVERIES_URL = 'https://internal.chsnz.co.nz/deliveries/';
+
+// ── Deliveries, pure ──
+const DELIVERY_KIND_ = { deliver: 'Delivery', collect: 'Collection' };
+const DELIVERY_MONTHS_ = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DELIVERY_WEEKDAYS_ = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+function deliveryIsoDay_(v) {
+  const s = String(v === undefined || v === null ? '' : v).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
+  return m ? m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : '';
+}
+function deliveryUtc_(iso) { return Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)); }
+function deliveryDaysBetween_(from, to) { return Math.round((deliveryUtc_(to) - deliveryUtc_(from)) / 86400000); }
+function deliveryFmtDay_(iso) {
+  if (!iso) return 'no day yet';
+  const d = new Date(deliveryUtc_(iso));
+  return DELIVERY_WEEKDAYS_[d.getUTCDay()] + ' ' + d.getUTCDate() + '-' + DELIVERY_MONTHS_[d.getUTCMonth()];
+}
+// The trip's day: its loan's while the loan can be read (a long-term loan's collection has none), else its own.
+function deliveryDay_(t, loan) {
+  if (!t) return '';
+  if (t.batchId && loan) {
+    if (t.kind === 'deliver') return deliveryIsoDay_(loan.startDate);
+    return loan.longTerm ? '' : deliveryIsoDay_(loan.endDate);
+  }
+  return deliveryIsoDay_(t.date);
+}
+function deliveryRemindToday_(t, loan, todayStr) {
+  if (!t || t.test === true || t.status !== 'to-book' || t.remindedOn === todayStr) return false;
+  if (t.batchId && loan && loan.status === 'closed') return false; // its devices are back, or it was deleted
+  const day = deliveryDay_(t, loan);
+  if (!day) return false;
+  const n = deliveryDaysBetween_(todayStr, day);
+  return n >= 0 && n <= 7;
+}
+function deliveryWhere_(t) {
+  return String(t.customer || String(t.deliverTo || '').split('\n')[0] || 'no customer given').slice(0, 80);
+}
+function deliveryWhen_(n) { return n === 0 ? 'today' : n === 1 ? 'tomorrow' : 'in ' + n + ' days'; }
+// Who hears about a change: uids, never the person who made it.
+function deliveryRecipients_(type, t, bookers, byUid) {
+  const to = type === 'booked' ? [t.requestedBy] : type === 'requested' || type === 'cancelled' ? (bookers || []) : [];
+  const out = [];
+  to.forEach(function(u) { if (u && u !== byUid && out.indexOf(u) < 0) out.push(u); });
+  return out;
+}
+// The message about a change to some trips (several only when a loan asks for both at once): { title, body }.
+// items: [{ t, day }]. actor: the first name of whoever made the change.
+function deliveryMessage_(type, items, actor) {
+  const t = items[0].t, b = t.booking || {};
+  const what = function(x) {
+    return DELIVERY_KIND_[x.t.kind] + (x.t.kind === 'collect' ? ' from ' : ' to ') + deliveryWhere_(x.t) + ', ' + deliveryFmtDay_(x.day);
+  };
+  if (type === 'requested') {
+    return { title: (actor || 'Someone') + (items.length > 1 ? ' asked for ' + items.length + ' delivery trucks' : ' asked for a delivery truck'),
+      body: items.map(what).join('; ') + '. Book it in Deliveries.' };
+  }
+  if (type === 'booked') {
+    const when = [deliveryFmtDay_(deliveryIsoDay_(b.day)), b.time].filter(Boolean).join(', ');
+    return { title: 'Delivery truck booked', body: DELIVERY_KIND_[t.kind] + (t.kind === 'collect' ? ' from ' : ' to ') + deliveryWhere_(t) + ': ' +
+      [b.company, when].filter(Boolean).join(', ') + '.' };
+  }
+  if (type === 'cancelled') {
+    return { title: 'Delivery truck cancelled', body: what(items[0]) + ': no longer needed.' + (t.dateWhenBooked ? ' It was booked' + (b.company ? ' with ' + b.company : '') + ': cancel the truck.' : '') };
+  }
+  return null;
+}
+// The morning reminder for the trips due ([{ t, day, n }], soonest first): { title, body, id } (id: the trip to open, or '').
+function deliveryReminder_(due) {
+  if (due.length === 1) {
+    const x = due[0];
+    return { id: x.t.__id || '', title: 'Book a delivery truck: ' + deliveryWhen_(x.n),
+      body: DELIVERY_KIND_[x.t.kind] + (x.t.kind === 'collect' ? ' from ' : ' to ') + deliveryWhere_(x.t) + ', ' + deliveryFmtDay_(x.day) + '.' };
+  }
+  return { id: '', title: due.length + ' delivery trucks to book', body: due.slice(0, 5).map(function(x) {
+    return deliveryFmtDay_(x.day) + ': ' + DELIVERY_KIND_[x.t.kind].toLowerCase() + ', ' + deliveryWhere_(x.t);
+  }).join('; ') + (due.length > 5 ? '; and ' + (due.length - 5) + ' more.' : '.') };
+}
+// ── Deliveries, pure (end) ──
+
+function deliveryPeople_() {
+  return fsList_('users', ['displayName', 'email', 'pending', 'fcmTokens', 'notifications']).map(function(u) {
+    return { uid: u.__id, email: String(u.email || '').trim(), pending: u.pending === true,
+      tokens: (u.fcmTokens || []).filter(function(x) { return typeof x === 'string' && x; }),
+      off: !!(u.notifications && u.notifications.deliveries === false) };
+  });
+}
+// Push, else email; counts only.
+function tellDeliveryPeople_(uids, people, msg, url) {
+  const emailOn = askEmailOn_();
+  const out = { people: uids.length, pushed: 0, emailed: 0, unreached: 0, off: 0 };
+  uids.forEach(function(uid) {
+    const u = people.filter(function(p) { return p.uid === uid; })[0];
+    if (!u || u.pending) { out.unreached++; return; }
+    if (u.off) { out.off++; return; }
+    if (u.tokens.length && sendHubPush_(u.tokens, msg.title, msg.body, url).some(function(r) { return r.ok; })) { out.pushed++; return; }
+    if (emailOn && u.email) {
+      try {
+        if (sendAskEmail_(u.email, msg, url, { button: 'Open in Deliveries',
+          why: 'You got this by email because notifications aren\'t turned on on your phone. Open the hub on your phone and turn them on (Settings, Notifications) to get them there instead.' })) { out.emailed++; return; }
+      } catch (err) { /* counted below */ }
+    }
+    out.unreached++;
+  });
+  return out;
+}
+function addDeliveryCounts_(a, b) { Object.keys(b).forEach(function(k) { a[k] = (a[k] || 0) + b[k]; }); return a; }
+
+function notifyDelivery_(payload, caller) {
+  const ids = (Array.isArray(payload.ids) ? payload.ids : []).map(String).filter(function(id) { return /^[A-Za-z0-9]{8,40}$/.test(id); }).slice(0, 4);
+  if (!ids.length) return respond({ success: false, error: 'Bad trip id' });
+  const cache = CacheService.getScriptCache();
+  const fresh = [];
+  let refused = 0;
+  ids.forEach(function(id) {
+    const t = fsGetDoc_('deliveries/' + id);
+    if (!t) { refused++; return; }
+    const ev = t.event || {};
+    if (ev.by !== caller.uid || !ev.atMs || Math.abs(Date.now() - ev.atMs) > 10 * 60 * 1000 || !/^[a-z0-9]{6,24}$/.test(String(ev.id || ''))) { refused++; return; }
+    if (t.test === true) return; // a test-mode loan's: nobody is told
+    const key = 'delivery:' + id + ':' + ev.id;
+    if (cache.get(key)) return;
+    cache.put(key, '1', 21600);
+    t.__id = id;
+    fresh.push(t);
+  });
+  if (refused) Logger.log('notifyDelivery_: ' + refused + ' refused (not found, not the caller’s change, or not new).');
+  const out = { people: 0, pushed: 0, emailed: 0, unreached: 0, off: 0 };
+  if (!fresh.length) return respond(Object.assign({ success: !refused }, out));
+
+  const bookers = ((fsGetDoc_('settings/deliveries') || {}).bookers || []).map(String);
+  const people = deliveryPeople_();
+  const actor = String(caller.name || '').split(/\s+/)[0].slice(0, 40);
+  const loans = {};
+  const dayOf = function(t) {
+    if (t.batchId && !(t.batchId in loans)) loans[t.batchId] = fsGetDoc_('loans/' + t.batchId);
+    return deliveryDay_(t, t.batchId ? loans[t.batchId] : null);
+  };
+  // A loan's two trips asked for together are one message; anything else, one each.
+  const groups = {};
+  fresh.forEach(function(t) {
+    const k = t.event.type === 'requested' ? 'requested:' + (t.batchId || t.__id) : t.event.type + ':' + t.__id;
+    (groups[k] = groups[k] || []).push({ t: t, day: dayOf(t) });
+  });
+  Object.keys(groups).forEach(function(k) {
+    const items = groups[k], type = items[0].t.event.type;
+    const msg = deliveryMessage_(type, items, actor);
+    if (!msg) return;
+    const to = deliveryRecipients_(type, items[0].t, bookers, caller.uid);
+    addDeliveryCounts_(out, tellDeliveryPeople_(to, people, msg, DELIVERIES_URL + '#/' + items[0].t.__id));
+  });
+  Logger.log('notifyDelivery_: ' + fresh.length + ' change(s); ' + out.people + ' to tell: ' + out.pushed + ' pushed, ' + out.emailed + ' emailed, ' +
+    out.off + ' switched off, ' + out.unreached + ' not reached.');
+  return respond(Object.assign({ success: true }, out));
+}
+
+function sendDeliveryReminders() { trackJob_('delivery-reminders', sendDeliveryRemindersRun_); }
+
+function sendDeliveryRemindersRun_() {
+  const todayStr = today();
+  const open = fsList_('deliveries').filter(function(t) { return t.status === 'to-book' && t.test !== true && t.remindedOn !== todayStr; });
+  const loans = {};
+  const due = [];
+  open.forEach(function(t) {
+    if (t.batchId && !(t.batchId in loans)) loans[t.batchId] = fsGetDoc_('loans/' + t.batchId);
+    const loan = t.batchId ? loans[t.batchId] : null;
+    t.__id = t.__id || '';
+    if (!deliveryRemindToday_(t, loan, todayStr)) return;
+    const day = deliveryDay_(t, loan);
+    due.push({ t: t, day: day, n: deliveryDaysBetween_(todayStr, day) });
+  });
+  if (!due.length) { Logger.log('sendDeliveryReminders: nothing to book this week.'); return; }
+  due.sort(function(a, b) { return a.day < b.day ? -1 : a.day > b.day ? 1 : 0; });
+  const bookers = ((fsGetDoc_('settings/deliveries') || {}).bookers || []).map(String);
+  if (!bookers.length) { Logger.log('sendDeliveryReminders: ' + due.length + ' to book, but nobody is chosen to book them (Deliveries, Who books).'); return; }
+  const msg = deliveryReminder_(due);
+  const out = tellDeliveryPeople_(bookers, deliveryPeople_(), msg, DELIVERIES_URL + (msg.id ? '#/' + msg.id : ''));
+  due.forEach(function(x) { fsPatch_('deliveries/' + x.t.__id, { remindedOn: todayStr }, true); });
+  Logger.log('sendDeliveryReminders: ' + due.length + ' to book; ' + out.people + ' booker(s): ' + out.pushed + ' pushed, ' + out.emailed + ' emailed, ' +
+    out.off + ' switched off, ' + out.unreached + ' not reached.');
+}
+
 // ── Hub Asks ─────────────────────────────────────────────────────────────
 // internal.chsnz.co.nz/asks/: quick requests between staff. After a change
 // that should tell someone (a new ask, picked up, handed back, given to
@@ -1424,7 +1632,10 @@ function askEmailOn_() {
   return !!(p.getProperty('RESEND_API_KEY') && p.getProperty('RESEND_FROM'));
 }
 
-function sendAskEmail_(to, msg, url) {
+function sendAskEmail_(to, msg, url, opts) {
+  const o = opts || {};
+  const button = o.button || 'Open in Asks';
+  const why = o.why || 'You got this by email because notifications aren\'t turned on for Asks on your phone. Open Asks on your phone and tap "Turn on" to get them there instead.';
   const p = PropertiesService.getScriptProperties();
   const esc = function(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
   const html =
@@ -1432,8 +1643,8 @@ function sendAskEmail_(to, msg, url) {
     '<div style="height:4px;background:linear-gradient(90deg,#554596 33.3%,#80bd01 33.3% 66.6%,#ef7d00 66.6%);margin-bottom:24px;"></div>' +
     '<h2 style="font-size:20px;margin:0 0 8px;color:#1d1d1d;">' + esc(msg.title) + '</h2>' +
     '<p style="line-height:1.6;margin:0 0 24px;white-space:pre-wrap;">' + esc(msg.body) + '</p>' +
-    '<a href="' + esc(url) + '" style="display:inline-block;background:#554596;color:#fff;text-decoration:none;padding:12px 24px;border-radius:6px;font-size:16px;font-weight:600;">Open in Asks</a>' +
-    '<p style="color:#747577;font-size:13px;margin-top:32px;">You got this by email because notifications aren\'t turned on for Asks on your phone. Open Asks on your phone and tap "Turn on" to get them there instead.</p>' +
+    '<a href="' + esc(url) + '" style="display:inline-block;background:#554596;color:#fff;text-decoration:none;padding:12px 24px;border-radius:6px;font-size:16px;font-weight:600;">' + esc(button) + '</a>' +
+    '<p style="color:#747577;font-size:13px;margin-top:32px;">' + esc(why) + '</p>' +
     '</div>';
   const resp = UrlFetchApp.fetch('https://api.resend.com/emails', {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true,

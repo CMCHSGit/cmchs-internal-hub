@@ -3,7 +3,8 @@
    Extend, Return to active, Return items, Make long-term, the loan form,
    Add items, Transfer (to another loan, or a new one), Copy (a new loan
    with the same devices), Accessories (its accessory list, by code and
-   quantity, changed without opening the form), Edit and Delete. */
+   quantity, changed without opening the form), Delivery truck (Trucks.jsx:
+   ask Deliveries for a truck at its start or end), Edit and Delete. */
 import AutoText from './AutoText.jsx'
 import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronUp, FileText } from 'lucide-react'
@@ -11,16 +12,17 @@ import { Alert, Button, Dialog, useConfirm } from '../../../shared/ui/index.jsx'
 import AssetPicker from './AssetPicker.jsx'
 import LoanForm from './LoanForm.jsx'
 import TestReports from './TestReports.jsx'
+import { TruckDialog } from './Trucks.jsx'
 import { AccessoryEditor, AccessoryNotesHint } from './Accessories.jsx'
 import { useNarrow } from './useNarrow.js'
 import { addedText, canExtend, cleanAccessories, decodeQueue, demoTypeOptions, formItems, jobNumber, linkTarget, jobOf, loanLabel, matchLoan, transferTargets, loanDocKey, editProblem, extendProblem, fmtDate, fmtWhen, nzNow, nzStampAt, readinessButtons, readinessKey, returnToActiveProblem, suggestedReturnDate } from './model.js'
 
 const LABEL = { tested: 'tested', dispatched: 'dispatched', noTestRequired: 'no test required' }
 
-export default function LoanActions({ g, s, all = [], go, onDone, start = null, onStarted }) {
+export default function LoanActions({ g, s, trips = [], all = [], go, onDone, start = null, onStarted }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [asking, setAsking] = useState(null) // 'tested' | 'dispatched' | 'extend' | 'return' | 'longTerm' | 'active' | 'edit' | 'delete' | 'form' | 'add' | 'transfer' | 'reports' | 'job'
+  const [asking, setAsking] = useState(null) // 'tested' | 'dispatched' | 'extend' | 'return' | 'longTerm' | 'active' | 'edit' | 'delete' | 'form' | 'add' | 'transfer' | 'reports' | 'job' | 'truck'
   const [confirmDialog, confirm] = useConfirm()
   const narrow = useNarrow()
   const [more, setMore] = useState(false) // the less-used buttons, on a phone
@@ -90,12 +92,14 @@ export default function LoanActions({ g, s, all = [], go, onDone, start = null, 
       }}>Reassign / transfer</Button>
     ),
     copy: hasItems && go && <Button key="copy" size="sm" variant="secondary" disabled={busy} onClick={() => go('new', { copy: g.kind + ':' + g.key })}>Copy</Button>,
+    // Only a loan with a BatchID: a trip names its loan by it (loans from before BatchIDs can use New delivery in Deliveries).
+    truck: g.batchId && <Button key="truck" size="sm" variant="secondary" disabled={busy} onClick={() => setAsking('truck')}>{trips.length ? `Delivery truck (${trips.length})` : 'Delivery truck'}</Button>,
     job: g.kind !== 'booking' && <Button key="job" size="sm" variant="ghost" disabled={busy} onClick={() => setAsking('job')}>Job number</Button>,
     delete: <Button key="delete" size="sm" variant="ghost" className="eq-danger" disabled={busy} onClick={() => setAsking('delete')}>{g.kind === 'booking' ? 'Cancel booking' : 'Delete'}</Button>,
   }
   const pick = (names) => names.map((n) => btn[n]).filter(Boolean)
   const main = pick(['reassign', 'extend', 'return', 'transfer', 'add', 'accessories', 'active', 'form'])
-  const rest = pick(['edit', 'longTerm', 'reports', 'copy', 'job', 'delete'])
+  const rest = pick(['truck', 'edit', 'longTerm', 'reports', 'copy', 'job', 'delete'])
 
   return (
     <div className="eq-actions" data-working={busy ? '' : undefined}>
@@ -108,7 +112,7 @@ export default function LoanActions({ g, s, all = [], go, onDone, start = null, 
         </>
       ) : (
         <>
-          <div className="eq-actions-row">{[...pick(['extend', 'return']), btn.form, ...pick(['add', 'accessories', 'transfer', 'edit', 'active', 'longTerm', 'reports', 'reassign', 'copy', 'job']), btn.delete]}</div>
+          <div className="eq-actions-row">{[...pick(['extend', 'return']), btn.form, ...pick(['add', 'accessories', 'transfer', 'truck', 'edit', 'active', 'longTerm', 'reports', 'reassign', 'copy', 'job']), btn.delete]}</div>
           {readiness}
         </>
       )}
@@ -146,6 +150,7 @@ export default function LoanActions({ g, s, all = [], go, onDone, start = null, 
         )
       })()}
       {asking === 'reports' && <TestReports s={s} g={g} onClose={() => setAsking(null)} />}
+      {asking === 'truck' && <TruckDialog g={g} s={s} trips={trips} onClose={() => setAsking(null)} onDone={(msg) => { setAsking(null); onDone?.(msg) }} />}
       {asking === 'job' && (
         <JobDialog g={g} current={jobNumber((s.loanDocs?.[loanDocKey(g)] || g.doc)?.simproJobId)} busy={busy} error={error} onClose={() => { setAsking(null); setError('') }}
           onSave={(n) => run(() => s.setJobNumber(loanDocKey(g), n, g.loanTo), n == null ? `Job number cleared for ${g.loanTo}.` : `Job #${n} linked to ${g.loanTo}.`)} />

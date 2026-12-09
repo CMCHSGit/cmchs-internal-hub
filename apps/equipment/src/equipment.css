@@ -84,6 +84,14 @@
 .eq-demo { color: var(--accent-fg); }
 .eq-demo.clinical { color: var(--status-critical); font-weight: 600; }
 .eq-ready { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+/* Delivery trucks (Trucks.jsx): New loan's ticks, and the line on a loan card (purple while one is still to book). */
+.eq-truck { display: flex; flex-direction: column; gap: 2px; padding-top: 4px; }
+.eq-truck > .field-label { display: inline-flex; align-items: center; gap: 6px; }
+.eq-truck .eq-check { min-height: 36px; }
+.eq-truck > .field { margin-top: 6px; max-width: 420px; }
+.eq-truck-line { display: inline-flex; align-items: center; gap: 6px; color: var(--accent-fg); font-weight: var(--weight-semibold); }
+.eq-truck-line.booked { color: #5b8801; }
+:root[data-theme="dark"] .eq-truck-line.booked { color: var(--chs-green-60); }
 .eq-loading-extras { display: flex; align-items: center; gap: 8px; margin: 0; }
 
 /* Overview (Overview.jsx): yours, then everyone's, side by side on a wide screen */

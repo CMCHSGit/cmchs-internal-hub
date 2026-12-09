@@ -22,6 +22,7 @@ export const APP_LABELS = {
   ansurtopdf: 'Ansur',
   testbench: 'Test Bench',
   'new-equipment': 'New equipment testing',
+  deliveries: 'Deliveries',
 }
 export const appLabel = (app) => APP_LABELS[app] || app || 'Hub'
 

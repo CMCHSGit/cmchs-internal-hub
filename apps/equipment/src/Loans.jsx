@@ -9,6 +9,7 @@ import { ChevronDown } from 'lucide-react'
 import { Badge, Dialog, Toast, useToast } from '../../../shared/ui/index.jsx'
 import { save } from './download.js'
 import LoanActions from './LoanActions.jsx'
+import { TruckLine, useLoanTrips } from './Trucks.jsx'
 import { AccessoryList } from './Accessories.jsx'
 import { AdminDialog } from './Items.jsx'
 import { auditTone, AUDIT_LABELS, clashesFor, dateRange, daysBetween, filterLoans, fmtDate, fmtWhen, heldUpBy, jobOf, loanSections, loanUpdates, OVERDUE_COLUMNS, overdueRows, toCsv, readinessOf, reassignGroups, reassignParams, relTime, stampMs, startsSoon } from './model.js'
@@ -23,6 +24,8 @@ export default function Loans({ s, params, setParams, go }) {
   // The newest audit entries, for each loan's "updated … ago" (old: auditLog, loaded with the data), again after each change.
   const [audit, setAudit] = useState([])
   useEffect(() => { s.loadAudit().then(setAudit, () => setAudit([])) }, [s.loadedAt]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Each loan's delivery trucks (Deliveries), for the line on its card and its Delivery truck button.
+  const trucks = useLoanTrips()
   useEffect(() => {
     if (params.open) setOpenKey(params.open)
     const el = params.open ? document.querySelector(`[data-loan="${CSS.escape(params.open)}"]`) : params.at && document.getElementById('loans-' + params.at)
@@ -92,7 +95,7 @@ export default function Loans({ s, params, setParams, go }) {
         <section key={id} id={'loans-' + id} className={`eq-loans eq-loans-${id}`} aria-label={title}>
           <h2 className="eq-section-title">{title} <span className="eq-count">{list.length}</span></h2>
           {hint && <p className="eq-note">{hint}</p>}
-          {list.map((g) => { const k = g.kind + ':' + g.key; return <LoanCard key={k} g={g} s={s} audit={audit} all={all} go={go} onDone={showToast} start={params.open === k && params.act ? { act: params.act, to: params.to, nos: params.nos, queue: params.queue } : null} onStarted={() => setParams({ ...params, act: undefined, to: undefined, nos: undefined, queue: undefined })} open={openKey === k} onToggle={() => setOpenKey(openKey === k ? null : k)} /> })}
+          {list.map((g) => { const k = g.kind + ':' + g.key; return <LoanCard key={k} g={g} s={s} trips={trucks[g.batchId]} audit={audit} all={all} go={go} onDone={showToast} start={params.open === k && params.act ? { act: params.act, to: params.to, nos: params.nos, queue: params.queue } : null} onStarted={() => setParams({ ...params, act: undefined, to: undefined, nos: undefined, queue: undefined })} open={openKey === k} onToggle={() => setOpenKey(openKey === k ? null : k)} /> })}
         </section>
       ))}
       {lists.every(([, , , l]) => !l.length) && <p className="data-table-empty">{all.length ? 'No loans match that.' : 'No active loans.'}</p>}
@@ -101,7 +104,7 @@ export default function Loans({ s, params, setParams, go }) {
   )
 }
 
-function LoanCard({ g, s, audit = [], all, go, open, onToggle, onDone, start, onStarted }) {
+function LoanCard({ g, s, trips, audit = [], all, go, open, onToggle, onDone, start, onStarted }) {
   const [removing, setRemoving] = useState(null) // { e } a device on the loan, or { p } one on its booking list
   const count = g.items.length
   const upcomingKind = g.kind === 'scheduled' || g.kind === 'booking'
@@ -164,6 +167,7 @@ function LoanCard({ g, s, audit = [], all, go, open, onToggle, onDone, start, on
               {demoType && <span className={demoType === 'Clinical Trial' ? 'eq-demo clinical' : 'eq-demo'}>{demoType}</span>}
             </span>
           )}
+          {trips && <TruckLine trips={trips} />}
           {(ready.noTestRequired || ready.tested || ready.dispatched) && (
             <span className="eq-small eq-ready">
               {ready.noTestRequired && <span>— No test required</span>}
@@ -187,7 +191,7 @@ function LoanCard({ g, s, audit = [], all, go, open, onToggle, onDone, start, on
       </button>
       {open && (
         <div className="eq-loan-body">
-          <LoanActions g={g} s={s} all={all} go={go} onDone={onDone} start={start} onStarted={onStarted} />
+          <LoanActions g={g} s={s} trips={trips} all={all} go={go} onDone={onDone} start={start} onStarted={onStarted} />
           {g.notes && <p className="eq-loan-notes">{g.notes}</p>}
           <AccessoryList list={g.doc?.accessories} />
           <ul className="eq-devices">

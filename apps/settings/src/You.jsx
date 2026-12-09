@@ -72,6 +72,8 @@ const MINE = [
   ['asksSummary', 'Asks morning summary', 'At 8:30 on weekdays, if you have asks waiting. Pushes about a single ask always come.'],
   // Step 5D: the demo tracker's reminders (due back soon, a booking waiting on a transfer, a demo starting), sent by the Simpro proxy.
   ['demoReminders', 'Demo tracker reminders', 'Loans due back soon, bookings waiting on a transfer, and (for Service & Projects) demos starting.'],
+  // Deliveries (apps/deliveries), sent by the proxy's notifyDelivery_ and the 8am delivery reminders.
+  ['deliveries', 'Delivery trucks', 'When a truck you asked for is booked. If you book the trucks: when one is asked for or cancelled, and each morning from a week before until it’s booked.'],
 ]
 
 export function MyNotifications() {
