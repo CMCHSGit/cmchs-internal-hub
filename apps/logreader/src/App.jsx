@@ -137,7 +137,7 @@ export default function App() {
     <div className="lr" onDragOver={over} onDragLeave={() => setDrag(false)} onDrop={dropFiles} data-drag={drag ? '' : undefined} data-working={session || found ? '' : undefined}>
       {input}{dirInput}{confirmDialog}
       <div className="lr-top">
-        <h1 className="lr-title"><FileText size={20} aria-hidden /> Log Reader</h1>
+        <h1 className="lr-title"><FileText size={20} aria-hidden /> Mindray Log Reader</h1>
         {session && <span className="lr-source" title={session.source}>{session.source}</span>}
         <span className="lr-privacy"><Lock size={14} aria-hidden /> Read on this device only. Nothing is uploaded or saved.</span>
         <span className="lr-spacer" />
@@ -177,7 +177,7 @@ export default function App() {
           <div className="lr-drop">
             <FileText size={40} aria-hidden />
             <h2>Open a device’s logs</h2>
-            <p>Drop a <b>folder</b> here and the Log Reader finds every export in it, or drop a device’s <b>log.tar</b> or service <b>.zip</b> (a defibrillator’s Orbit export, an A5 service export, a monitor’s log tar), or loose <b>.log</b>, <b>.txt</b> and <b>.lzo</b> files.</p>
+            <p>Drop a <b>folder</b> here and the Log Reader finds every export in it, or drop a device’s <b>log.tar</b> or service <b>.zip</b> (an anaesthesia machine’s service export from an A3, A5, A7 or A9, a defibrillator’s Orbit export, a monitor’s log tar), or loose <b>.log</b>, <b>.txt</b> and <b>.lzo</b> files.</p>
             <div className="lr-drop-btns">
               <Button iconLeft={<FolderOpen size={16} />} onClick={() => dirRef.current.click()} disabled={!!busy}>Open a folder</Button>
               <Button variant="secondary" onClick={() => fileRef.current.click()} disabled={!!busy}>Choose files</Button>

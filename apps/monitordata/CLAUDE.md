@@ -1,4 +1,8 @@
-# Monitor Data Review (`/monitordata/`, and for customers `/monitor-review/`)
+# uMEC12 Patient Data (`/monitordata/`, and for customers `/monitor-review/`)
+
+Named "Monitor Data Review" until 10-Dec-2026; renamed because it has only been checked against **uMEC12** exports.
+Its addresses kept their old names so links don't break. Name it for another monitor only once that monitor's export
+has been checked.
 
 In the Service menu ("Testing and checks"): the `monitordata` card in `tools.json`, its id in `SERVICE_TOOL_IDS` and
 `GROUP_OF` in `apps/hub/src/tools.js`.
