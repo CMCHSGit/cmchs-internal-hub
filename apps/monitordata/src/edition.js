@@ -1,6 +1,6 @@
 /* One tool, two editions, built from this same code so every change reaches both:
 
-   - 'hub': the section at /monitordata/, for signed-in staff (section.jsx).
+   - 'hub': the uMEC12 block of the hub's Log Viewer (/logreader/#umec12), for signed-in staff.
    - 'customer': the stand-alone page at /monitor-review/ (customer/), with no sign-in, no hub header and
      nothing else from the hub in it, to share with customers.
 

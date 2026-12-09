@@ -3,7 +3,7 @@
    are never uploaded, never saved in the hub and never cached; closing the tab
    (or "Close logs") forgets them. Which device it is decides the extras (the
    defibrillator gets a shock table); other devices just get the viewer. */
-import { useCallback, useMemo, useReducer, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { FileArchive, FileText, FolderOpen, Folders, Lock, X } from 'lucide-react'
 import { Alert, Button, Spinner, useConfirm } from '../../../shared/ui/index.jsx'
 import { openFiles, loadFamily } from './load.js'
@@ -18,7 +18,8 @@ import { ALARM_FAMILY } from './alarms.js'
 const mb = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'
 const day = (t) => fmtTime(t).slice(0, 10)
 
-export default function App() {
+/** `incoming`: files the Log Viewer's start page sorted out for this reader (LogViewer.jsx), `{ items, label }`. */
+export default function App({ incoming = null }) {
   const [session, setSession] = useState(null)
   const [found, setFound] = useState(null) // the exports found in a chosen folder or files: { list, label, skipped, more }
   const [on, setOn] = useState([]) // ticked log names, in the order they were ticked
@@ -63,6 +64,7 @@ export default function App() {
     if (f.exports.length === 1) await openExport(f.exports[0])
     else { setSession(null); setOn([]); setJump(null) }
   }, [openExport])
+  useEffect(() => { if (incoming) ingest(incoming.items, incoming.label) }, [incoming]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggle = async (name) => {
     if (on.includes(name)) { setOn(on.filter(n => n !== name)); return }

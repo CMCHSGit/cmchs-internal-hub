@@ -19,3 +19,10 @@ test('the schedule settings tabs that stayed still forward to the schedule setti
   assert.equal(movedTo('/admin/', ''), '/settings/people')
   assert.equal(movedTo('/schedule/my', ''), null)
 })
+
+test('uMEC12 Patient Data moved into the Log Viewer: its old address opens that block', () => {
+  assert.equal(movedTo('/monitordata/', ''), '/logreader/#umec12')
+  assert.equal(movedTo('/monitordata', ''), '/logreader/#umec12')
+  assert.equal(movedTo('/logreader/', ''), null)
+  assert.equal(movedTo('/monitor-review/', ''), null) // the customer page stays its own page
+})

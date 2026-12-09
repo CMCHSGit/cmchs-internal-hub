@@ -4,15 +4,17 @@ Named "Monitor Data Review" until 10-Dec-2026; renamed because it has only been 
 Its addresses kept their old names so links don't break. Name it for another monitor only once that monitor's export
 has been checked.
 
-In the Service menu ("Testing and checks"): the `monitordata` card in `tools.json`, its id in `SERVICE_TOOL_IDS` and
-`GROUP_OF` in `apps/hub/src/tools.js`.
+**Inside the hub it is a block of the Log Viewer** (since 10-Dec-2026): `/logreader/#umec12`, rendered by
+`apps/logreader/src/LogViewer.jsx` (see `apps/logreader/CLAUDE.md`), which may hand it files through the `incoming`
+prop. `/monitordata/` forwards there; there is no separate section or Service menu entry any more. The customer page
+below is unchanged and still its own page.
 
 ## Customer page (`/monitor-review/`) — read before changing anything here
 
 The same tool, built a second time as a stand-alone page to share with customers: **no sign-in, no hub header or
 menu, no service worker, nothing else from the hub**. Asked for 08-Dec-2026.
 
-- **One codebase, two editions** (`src/edition.js`): the hub section renders `<App />`; `customer/main.jsx` renders
+- **One codebase, two editions** (`src/edition.js`): the hub (the Log Viewer's uMEC12 block) renders `<App />`; `customer/main.jsx` renders
   the same `<App />` inside `EditionContext` = `'customer'`. **Every change to the tool reaches both** (the owner's
   rule): never copy code into `customer/`, never fork a component for the customer page. Where the two must differ,
   branch on `useEdition()` / `isCustomer()` in place, and check both pages before merging.
