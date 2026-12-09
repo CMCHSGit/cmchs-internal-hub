@@ -36,7 +36,7 @@ const PmTypes = lazy(() => import('../../maintenance/src/PmTypes.jsx'))
 const PAGES = [
   { group: 'You', to: '/', label: 'Appearance', Icon: Palette, title: 'Appearance', sub: 'Light or dark, and where the hub opens. For this device.' },
   { group: 'You', to: '/you/notifications', label: 'Notifications', Icon: Bell, title: 'Your notifications', sub: 'This phone, and the reminders you get.' },
-  { group: 'Admin', admin: true, to: '/people', label: 'People and access', Icon: Users, title: 'People and access', sub: 'Teams, roles, Simpro access and demo tracker roles, for every tool.' },
+  { group: 'Admin', admin: true, to: '/people', label: 'People and access', Icon: Users, title: 'People and access', sub: 'Teams, roles, Simpro access, knowledge base editors, stock take and demo tracker roles, for every tool.' },
   { group: 'Admin', admin: true, to: '/notifications', label: 'Everyone’s notifications', Icon: ShieldCheck, title: 'Everyone’s notifications', sub: 'Who gets which reminders, across the tools.' },
   { group: 'Admin', admin: true, to: '/jobs', label: 'Background jobs', Icon: Activity, title: 'Background jobs', sub: 'Backups, reminders and the Excel copies: when each last ran, and which have failed.' },
   { group: 'Admin', admin: true, to: '/activity', label: 'Activity log', Icon: ScrollText, title: 'Activity log', sub: 'Who did what and when, across the whole hub.' },

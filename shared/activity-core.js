@@ -14,6 +14,7 @@ export const APP_LABELS = {
   asks: 'Asks',
   checklists: 'Checklists',
   knowledge: 'Knowledge base',
+  stock: 'Stock take',
   admin: 'Admin',
   settings: 'Settings',
   'pdf-editor': 'PDF editor',

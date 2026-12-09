@@ -56,7 +56,7 @@ service cloud.firestore {
     // Since the hub's People page: people may also change their own name and
     // work mobile; HR may add placeholders (with a work email), change anyone's
     // name, team, work email and work mobile, and remove anyone but an admin.
-    // Only an admin can set role, simproAccess, hr or kbEditor (the knowledge base's editor switch).
+    // Only an admin can set role, simproAccess, hr, kbEditor (the knowledge base's editor switch) or stockRole (the stock take).
     match /users/{uid} {
       allow read: if isSignedIn();
       allow create: if isAdmin() || (isOwner(uid) && isNewOwnProfile()) || (isHR() && isHRNewPerson());
@@ -763,6 +763,131 @@ service cloud.firestore {
       allow read: if isSignedIn();
       allow create, update: if canEditKb() && isKbJob(request.resource.data);
       allow delete: if canEditKb();
+    }
+
+    // Stock take (internal.chsnz.co.nz/stock/, apps/stock, STOCKTAKE-PLAN.md): the store is counted on phones and accounts
+    // types the differences into MoneyWorks (the hub never writes to MoneyWorks). Who: admins, plus users/{uid}.stockRole,
+    // which only an admin sets (isOwnSafeUpdate and the HR rules never list it): 'counter' counts; 'admin', a stock admin,
+    // sets up, reviews and asks for recounts; 'approver' signs off. Both of those count too. shared/can.js checks the same.
+    // Blind counts: what MoneyWorks expects, and every cost, is only in expected/, which counters cannot read.
+    //   stocktakes/{id}               no quantities or costs. Status: setup → counting → review → signoff → signedoff →
+    //                                 entered, or cancelled before sign-off. Never deleted.
+    //   stocktakes/{id}/items/{n}     what is counted, in chunks; written only while it is being set up
+    //   stocktakes/{id}/expected/{n}  MoneyWorks' quantity and cost, the same chunks
+    //   stocktakes/{id}/counts/{cid}  one count each, by the person who counted (build step 2)
+    //   stockCodes/{barcode}          a barcode a counter taught the hub → a product code (build step 2)
+    // That the approver didn't count on the stock take they sign off is checked by the page, not here.
+    function stockRole()        { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('stockRole', ''); }
+    function canCountStock()    { return isSignedIn() && (isAdmin() || stockRole() in ['counter', 'admin', 'approver']); }
+    function canManageStock()   { return isSignedIn() && (isAdmin() || stockRole() == 'admin'); }
+    function canSignOffStock()  { return isSignedIn() && (isAdmin() || stockRole() == 'approver'); }
+    function stStr(v, max)      { return v is string && v.size() <= max; }
+    function stocktakeNow(id)   { return get(/databases/$(database)/documents/stocktakes/$(id)).data; }
+    // As it will be once this write (or batch) is done: the stock take and its chunks are saved in one batch.
+    function stocktakeAfter(id) { return getAfter(/databases/$(database)/documents/stocktakes/$(id)).data; }
+    function isStocktake(d) {
+      return d.keys().hasOnly(['name', 'status', 'areas', 'scope', 'source', 'productCount', 'chunkCount',
+          'createdBy', 'createdByName', 'createdAt', 'updatedBy', 'updatedAt', 'statusBy', 'statusByName', 'statusAt',
+          'signedOffBy', 'signedOffByName', 'signedOffAt', 'enteredBy', 'enteredByName', 'enteredAt', 'note'])
+        && stStr(d.name, 100) && d.name.size() > 0
+        && d.status in ['setup', 'counting', 'review', 'signoff', 'signedoff', 'entered', 'cancelled']
+        && d.areas is list && d.areas.size() > 0 && d.areas.size() <= 40 && d.scope is map && d.source is map
+        && d.productCount is int && d.productCount >= 0 && d.productCount <= 20000
+        && d.chunkCount is int && d.chunkCount >= 0 && d.chunkCount <= 60
+        && stStr(d.createdByName, 120) && stStr(d.get('note', ''), 1000)
+        && d.updatedBy == request.auth.uid && d.updatedAt == request.time;
+    }
+    // A status change says who made it and when.
+    function stockStatusStamped() {
+      let d = request.resource.data;
+      return d.statusBy == request.auth.uid && stStr(d.statusByName, 120) && d.statusAt == request.time;
+    }
+    // A stock admin: renames and changes areas while it runs, and moves it along up to sending it for sign-off (or takes
+    // it back from there), or cancels it; never the sign-off or entered fields.
+    function stockAdminMove() {
+      let from = resource.data.status;
+      let to = request.resource.data.status;
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return canManageStock()
+        && !changed.hasAny(['signedOffBy', 'signedOffByName', 'signedOffAt', 'enteredBy', 'enteredByName', 'enteredAt'])
+        && ((from == to && from in ['setup', 'counting', 'review'])
+          || (from == 'setup' && to in ['counting', 'cancelled'])
+          || (from == 'counting' && to in ['review', 'cancelled'])
+          || (from == 'review' && to in ['counting', 'signoff', 'cancelled'])
+          || (from == 'signoff' && to == 'review'))
+        && (from == to || stockStatusStamped());
+    }
+    // An approver: signs off what was sent for sign-off, as themselves, or sends it back for review.
+    function stockSignOff() {
+      let d = request.resource.data;
+      let changed = d.diff(resource.data).affectedKeys();
+      return canSignOffStock() && resource.data.status == 'signoff' && stockStatusStamped()
+        && changed.hasOnly(['status', 'note', 'updatedBy', 'updatedAt', 'statusBy', 'statusByName', 'statusAt', 'signedOffBy', 'signedOffByName', 'signedOffAt'])
+        && ((d.status == 'signedoff' && d.signedOffBy == request.auth.uid && stStr(d.signedOffByName, 120) && d.signedOffAt == request.time)
+          || (d.status == 'review' && !changed.hasAny(['signedOffBy', 'signedOffByName', 'signedOffAt'])));
+    }
+    // Once it's signed off: a stock admin or an approver marks it entered in MoneyWorks, as themselves.
+    function stockEntered() {
+      let d = request.resource.data;
+      let changed = d.diff(resource.data).affectedKeys();
+      return (canManageStock() || canSignOffStock()) && resource.data.status == 'signedoff' && d.status == 'entered' && stockStatusStamped()
+        && changed.hasOnly(['status', 'note', 'updatedBy', 'updatedAt', 'statusBy', 'statusByName', 'statusAt', 'enteredBy', 'enteredByName', 'enteredAt'])
+        && d.enteredBy == request.auth.uid && stStr(d.enteredByName, 120) && d.enteredAt == request.time;
+    }
+    match /stocktakes/{id} {
+      allow read: if canCountStock();
+      allow create: if canManageStock() && isStocktake(request.resource.data) && request.resource.data.status == 'setup'
+        && request.resource.data.createdBy == request.auth.uid && request.resource.data.createdAt == request.time
+        && !request.resource.data.keys().hasAny(['signedOffBy', 'signedOffByName', 'signedOffAt', 'enteredBy', 'enteredByName', 'enteredAt']);
+      allow update: if isStocktake(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'status', 'areas', 'note', 'updatedBy', 'updatedAt',
+            'statusBy', 'statusByName', 'statusAt', 'signedOffBy', 'signedOffByName', 'signedOffAt', 'enteredBy', 'enteredByName', 'enteredAt'])
+        && (stockAdminMove() || stockSignOff() || stockEntered());
+    }
+    function isStockChunk(n) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['n', 'rows']) && d.n is int && string(d.n) == n && d.rows is list && d.rows.size() <= 500;
+    }
+    match /stocktakes/{id}/items/{n} {
+      allow read: if canCountStock();
+      allow create, update: if canManageStock() && stocktakeAfter(id).status == 'setup' && isStockChunk(n);
+      allow delete: if canManageStock() && stocktakeNow(id).status == 'setup';
+    }
+    match /stocktakes/{id}/expected/{n} {
+      allow read: if canManageStock() || canSignOffStock();
+      allow create, update: if canManageStock() && stocktakeAfter(id).status == 'setup' && isStockChunk(n);
+      allow delete: if canManageStock() && stocktakeNow(id).status == 'setup';
+    }
+    function isStockCount(d) {
+      return d.keys().hasOnly(['code', 'desc', 'qty', 'area', 'by', 'byName', 'at', 'recheckOf', 'barcode', 'lot', 'expiry', 'note'])
+        && stStr(d.code, 80) && stStr(d.get('desc', ''), 200) && (d.code.size() > 0 || d.get('desc', '').size() > 0)
+        && d.qty is number && d.qty >= 0 && d.qty <= 1000000 && stStr(d.area, 60) && d.area.size() > 0
+        && d.by is string && stStr(d.byName, 120) && d.at == request.time
+        && stStr(d.get('recheckOf', ''), 40) && stStr(d.get('barcode', ''), 80) && stStr(d.get('lot', ''), 40)
+        && stStr(d.get('expiry', ''), 10) && stStr(d.get('note', ''), 500);
+    }
+    match /stocktakes/{id}/counts/{cid} {
+      allow read: if canCountStock();
+      // Their own, while counting is open, and recounts during review.
+      allow create: if canCountStock() && stocktakeNow(id).status in ['counting', 'review']
+        && isStockCount(request.resource.data) && request.resource.data.by == request.auth.uid;
+      // Changed or removed by whoever counted it, or a stock admin, until it is sent for sign-off. Who counted stays.
+      allow update: if stocktakeNow(id).status in ['counting', 'review'] && isStockCount(request.resource.data)
+        && request.resource.data.by == resource.data.by
+        && ((canCountStock() && resource.data.by == request.auth.uid) || canManageStock());
+      allow delete: if stocktakeNow(id).status in ['counting', 'review']
+        && ((canCountStock() && resource.data.by == request.auth.uid) || canManageStock());
+    }
+    function isStockCode(barcode) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['code', 'by', 'byName', 'at']) && stStr(d.code, 80) && d.code.size() > 0 && barcode.size() <= 80
+        && d.by == request.auth.uid && stStr(d.byName, 120) && d.at == request.time;
+    }
+    match /stockCodes/{barcode} {
+      allow read: if canCountStock();
+      allow create: if canCountStock() && isStockCode(barcode);
+      allow update: if canManageStock() && isStockCode(barcode);
+      allow delete: if canManageStock();
     }
 
     // Assets recorded on the new-equipment page while testing (internal.chsnz.co.nz/new-equipment/),
