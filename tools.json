@@ -91,7 +91,7 @@
     "id": "logreader",
     "name": "Log Viewer",
     "short": "Log Viewer",
-    "description": "Every kind of log in one place: Mindray anaesthesia machines (A3, A5, A7, A9) and defibrillators, uMEC12 patient data, with PACS / IMPAX to come. Read in your browser, nothing is uploaded",
+    "description": "Every kind of log in one place: Mindray device logs (anaesthesia machines, defibrillators, N-series and VS-9 monitors, SV800 ventilators, TM80 telemetry, central stations), uMEC12 patient data, with PACS / IMPAX to come. Read in your browser, nothing is uploaded",
     "link": "/logreader/",
     "category": "Service",
     "icon": "file-text",

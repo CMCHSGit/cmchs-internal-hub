@@ -7,7 +7,7 @@ because the owner wanted them in one place rather than separate tools. The Servi
 
 | Block (`#hash`) | Reader |
 |---|---|
-| Mindray anaesthesia machines and defibrillators (`#mindray`) | `src/App.jsx`, the rest of this folder |
+| Mindray device logs (`#mindray`) | `src/App.jsx`, the rest of this folder |
 | Mindray uMEC12 patient data (`#umec12`) | `apps/monitordata/src/App.jsx` (its own `CLAUDE.md`; its customer page `/monitor-review/` stays a page of its own) |
 | PACS / IMPAX logs (`#pacs`) | **Not built**: waiting for sample logs from a test system (they hold patient details, so never real ones), which IMPAX logs, and what to look for in them |
 
@@ -22,11 +22,15 @@ because the owner wanted them in one place rather than separate tools. The Servi
 
 ## The Mindray log reader (`#mindray`)
 
-Named "Log Reader", then "Mindray Log Reader" until it became a block. **Which devices:** BeneHeart defibrillators (the
-only device it recognises by name: `defib.js`, with the shock-to-print table) and the **A-series anaesthesia machines:
-A3, A5, A7 and A9 all write the same logs** (the owner, 10-Dec-2026; the A5 is the one seen in a test export), which
-open in the shared viewer with the Alarms tab; TMS80 telemetry logs open too. An anaesthesia profile (a file like
-`defib.js`) has not been written yet.
+Named "Log Reader", then "Mindray Log Reader" until it became a block ("Mindray device logs"). **Which devices: any
+Mindray log export** (the owner, 10-Dec-2026). The block lists the device types the service team exports logs from (the
+names in SharePoint `CMCHS Files\Service\Mindray\Export Logs`, read by file and folder name only, never opened):
+anaesthesia machines A3, A5, A7, A9 (one log format, per the owner), BeneHeart defibrillators D30 and D60, BeneVision N1
+and N17 monitors, VS-9, SV800 ventilators, TM80 / TMS80 telemetry, central stations, workstations and eGateway (CMS).
+Jonathan Nasrun's first version (20-Nov-2026) was tried on a defibrillator, an A5, TMS80s and a ward's central station
+and workstation (his "7B" = Ward 7B, Dunedin CCU). Only defibrillators have device-specific extras (`defib.js`: the
+shock-to-print table); everything else opens in the shared viewer with the Alarms tab. Add a profile like `defib.js` for
+a device that needs more.
 
 Opens a Mindray device's log export in the browser and lets you search it. **The logs
 never leave the tab:** no upload, no Firestore, no localStorage / IndexedDB / cache. They are
