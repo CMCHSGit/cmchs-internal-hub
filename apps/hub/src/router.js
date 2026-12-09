@@ -28,7 +28,6 @@ export const SECTIONS = [
   { id: 'new-equipment', prefix: '/new-equipment/' },
   { id: 'pdf-editor', prefix: '/pdf-editor/' },
   { id: 'logreader', prefix: '/logreader/' },
-  { id: 'monitordata', prefix: '/monitordata/' },
   { id: 'qr', prefix: '/qr/' },
   { id: 'deliveries', prefix: '/deliveries/' },
   // The rebuilt demo tracker while it's built (INTEGRATION-PLAN.md step 4).
@@ -54,6 +53,8 @@ export function movedTo(path, hash = '') {
     return '/settings/people'
   }
   if (path === '/schedule/settings' || path === '/schedule/settings/') return hash === '#activity' ? '/settings/activity' : '/settings/schedule' + hash
+  // uMEC12 Patient Data is a block of the Log Viewer since 10-Dec-2026 (apps/logreader/src/LogViewer.jsx)
+  if (path === '/monitordata' || path.startsWith('/monitordata/')) return '/logreader/#umec12'
   return null
 }
 

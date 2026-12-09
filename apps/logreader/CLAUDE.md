@@ -1,12 +1,32 @@
-# Mindray Log Reader (`/logreader/`)
+# Log Viewer (`/logreader/`) and the Mindray log reader in it
 
-Named "Log Reader" until 10-Dec-2026. **Which devices:** BeneHeart defibrillators (the only device it recognises by
-name: `defib.js`, with the shock-to-print table) and the **A-series anaesthesia machines: A3, A5, A7 and A9 all write
-the same logs** (the owner, 10-Dec-2026; the A5 is the one seen in a test export), which open in the shared viewer with
-the Alarms tab; TMS80 telemetry logs open too. An anaesthesia profile (a file like `defib.js`) has not been written yet.
+**The Log Viewer** (10-Dec-2026, `src/LogViewer.jsx`, `logviewer.css`): one page for every kind of log, as **blocks**,
+because the owner wanted them in one place rather than separate tools. The Service menu has one entry for it: the
+`logreader` card in `tools.json` ("Log Viewer"), its id in `SERVICE_TOOL_IDS` and "Testing and checks" in
+`apps/hub/src/tools.js`.
 
-**In the Service menu** (since 01-Dec-2026): the `logreader` card in `tools.json` (category Service), its id in
-`SERVICE_TOOL_IDS` and the "Testing and checks" group (`GROUP_OF`) in `apps/hub/src/tools.js`.
+| Block (`#hash`) | Reader |
+|---|---|
+| Mindray anaesthesia machines and defibrillators (`#mindray`) | `src/App.jsx`, the rest of this folder |
+| Mindray uMEC12 patient data (`#umec12`) | `apps/monitordata/src/App.jsx` (its own `CLAUDE.md`; its customer page `/monitor-review/` stays a page of its own) |
+| PACS / IMPAX logs (`#pacs`) | **Not built**: waiting for sample logs from a test system (they hold patient details, so never real ones), which IMPAX logs, and what to look for in them |
+
+- **Adding a kind of log** = a reader of its own (its own folder or file), a row in `BLOCKS` in `LogViewer.jsx`, and a
+  rule in `src/detect.js` so "drop anything" sends its files there (`tests/detect.test.mjs`). Readers take an optional
+  `incoming` prop (`{ items, label }`) for files the start page sorted out for them.
+- **Drop anything** on the start page: `detect.js` sorts the files by reader (every file in a uMEC12 patient folder is
+  that reader's; the rest go to the Mindray reader if it recognises them), each reader gets its share, the first opens.
+- A reader once opened stays mounted (hidden) while another block is shown, so switching loses nothing.
+- **`/monitordata/` forwards to `/logreader/#umec12`** (`movedTo` in `apps/hub/src/router.js`, `MOVED` in
+  `apps/hub/public/404.html`): it was its own section until 10-Dec-2026.
+
+## The Mindray log reader (`#mindray`)
+
+Named "Log Reader", then "Mindray Log Reader" until it became a block. **Which devices:** BeneHeart defibrillators (the
+only device it recognises by name: `defib.js`, with the shock-to-print table) and the **A-series anaesthesia machines:
+A3, A5, A7 and A9 all write the same logs** (the owner, 10-Dec-2026; the A5 is the one seen in a test export), which
+open in the shared viewer with the Alarms tab; TMS80 telemetry logs open too. An anaesthesia profile (a file like
+`defib.js`) has not been written yet.
 
 Opens a Mindray device's log export in the browser and lets you search it. **The logs
 never leave the tab:** no upload, no Firestore, no localStorage / IndexedDB / cache. They are

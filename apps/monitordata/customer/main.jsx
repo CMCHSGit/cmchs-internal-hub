@@ -1,5 +1,5 @@
 /* Monitor Data Review for customers: the stand-alone page at /monitor-review/, built by
-   ../vite.customer.config.js. The same tool as the hub's /monitordata/ section (../src), in its
+   ../vite.customer.config.js. The same tool as the hub Log Viewer's uMEC12 block (../src), in its
    customer edition (../src/edition.js): no sign-in, no hub header or menu, no service worker, and
    nothing else from the hub. tests/customer.test.mjs checks that nothing here reaches the hub's
    shell, Firebase or the activity log. */

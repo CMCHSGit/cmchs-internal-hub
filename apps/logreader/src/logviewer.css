@@ -1,0 +1,41 @@
+/* The Log Viewer page (LogViewer.jsx): the blocks, the switcher, and the readers filling the rest of the window. */
+.lv { display: flex; flex-direction: column; height: calc(100dvh - var(--shell-header-h, 64px)); min-height: 460px; background: var(--surface-subtle); color: var(--text-body); font: var(--type-body-sm); }
+.lv-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.lv-reader { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.lv-reader[hidden] { display: none; }
+/* the readers size themselves to the window; inside the Log Viewer they fill what is left under the switcher */
+.lv-reader > .lr, .lv-reader > .md { height: 100%; min-height: 0; flex: 1; }
+
+.lv-switch { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 6px 14px; background: var(--surface-card); border-bottom: 1px solid var(--border-subtle); flex: none; }
+.lv-tab { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--border-subtle); border-radius: 999px; background: var(--surface-card); color: var(--text-muted); cursor: pointer; font: var(--weight-semibold) 13px/1.2 var(--font-body); }
+.lv-tab:hover:not(:disabled) { color: var(--text-strong); border-color: var(--border-hairline); }
+.lv-tab.on { background: var(--surface-brand-tint); color: var(--text-strong); border-color: var(--border-brand); }
+.lv-tab:disabled { cursor: default; opacity: .6; }
+.lv-soon { margin-left: 4px; padding: 0 6px; border-radius: 999px; background: var(--surface-subtle); color: var(--text-muted); font-size: 11px; font-weight: normal; }
+
+.lv-start { flex: 1; overflow: auto; padding: 18px 14px 24px; }
+.lv-start.lv-drag { outline: 3px dashed var(--border-brand); outline-offset: -6px; }
+.lv-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; max-width: 1100px; margin: 0 auto 14px; }
+.lv-title { display: flex; align-items: center; gap: 8px; margin: 0; font: var(--type-h3); }
+.lv-title svg { color: var(--chs-purple); }
+.lv-privacy { display: inline-flex; align-items: center; gap: 5px; color: var(--text-muted); }
+.lv-alert, .lv-busy { max-width: 1100px; margin: 0 auto 12px; }
+.lv-busy { display: flex; align-items: center; gap: 8px; color: var(--text-muted); }
+.lv-fine { margin: 0; color: var(--text-muted); }
+
+.lv-blocks { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; max-width: 1100px; margin: 0 auto; }
+.lv-block { display: flex; flex-direction: column; gap: 8px; padding: 16px; background: var(--surface-card); border: 1px solid var(--border-subtle); border-top: 4px solid var(--chs-purple); border-radius: 10px; }
+.lv-block h2 { display: flex; align-items: center; gap: 8px; margin: 0; font: var(--type-h4); }
+.lv-block h2 svg { flex: none; color: var(--chs-purple); }
+.lv-block p { margin: 0; }
+.lv-block-btns { margin-top: auto; padding-top: 4px; }
+.lv-block-soon { border-top-color: var(--border-hairline); background: transparent; border-style: dashed; color: var(--text-muted); }
+.lv-block-soon h2, .lv-block-soon h2 svg { color: var(--text-muted); }
+
+.lv-anything { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 1100px; margin: 18px auto 0; padding: 20px; text-align: center; border: 2px dashed var(--border-hairline); border-radius: 12px; }
+.lv-anything p { margin: 0; }
+
+@media (max-width: 760px) {
+  .lv-tab { padding: 5px 10px; }
+  .lv-privacy { display: none; }
+}

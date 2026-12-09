@@ -22,7 +22,8 @@ import { NibpView, PatientList, TrendTable } from './Tables.jsx'
 
 const TABS = [['details', 'Patient'], ['trends', 'Trends'], ['table', 'Trend table'], ['nibp', 'NIBP'], ['ecg12', '12-lead'], ['alarms', 'Alarms'], ['clips', 'Waveforms'], ['waves', 'Full disclosure']]
 
-export default function App() {
+/** `incoming`: files the Log Viewer's start page sorted out for this reader (apps/logreader/src/LogViewer.jsx), `{ items, label }`. */
+export default function App({ incoming = null }) {
   const [found, setFound] = useState(null) // { list, label }
   const [summaries, setSummaries] = useState({})
   const [x, setX] = useState(null) // the open patient
@@ -59,6 +60,7 @@ export default function App() {
       setSummaries(out)
     } finally { setBusy('') }
   }, [open])
+  useEffect(() => { if (incoming) ingest(incoming.items, incoming.label) }, [incoming]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const close = () => { setX(null); setView(null); setFound(null); setSummaries({}); setError(''); setPicked(null) }
   const pickDir = (files) => { if (files && files.length) ingest(itemsFromInput(files), files[0]?.webkitRelativePath?.split('/')[0]) }
