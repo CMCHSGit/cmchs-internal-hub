@@ -1,4 +1,9 @@
-# Log Reader (`/logreader/`)
+# Mindray Log Reader (`/logreader/`)
+
+Named "Log Reader" until 10-Dec-2026. **Which devices:** BeneHeart defibrillators (the only device it recognises by
+name: `defib.js`, with the shock-to-print table) and the **A-series anaesthesia machines: A3, A5, A7 and A9 all write
+the same logs** (the owner, 10-Dec-2026; the A5 is the one seen in a test export), which open in the shared viewer with
+the Alarms tab; TMS80 telemetry logs open too. An anaesthesia profile (a file like `defib.js`) has not been written yet.
 
 **In the Service menu** (since 01-Dec-2026): the `logreader` card in `tools.json` (category Service), its id in
 `SERVICE_TOOL_IDS` and the "Testing and checks" group (`GROUP_OF`) in `apps/hub/src/tools.js`.

@@ -1,4 +1,4 @@
-/* Monitor Data Review: open a Mindray uMec monitor's patient data export (the PAT
+/* uMEC12 Patient Data (named Monitor Data Review until 10-Dec-2026): open a Mindray uMEC12 monitor's patient data export (the PAT
    folder it writes to a USB stick, or the DATA\PAT folder of Mindray's Patient
    Data Management and Review) and review it: patient details, trends over any
    time range, a trend table, NIBP, alarms with their waveforms, 12-lead and
@@ -49,7 +49,7 @@ export default function App() {
   const ingest = useCallback(async (items, label) => {
     setError(''); setX(null); setView(null)
     const list = findPatients(items)
-    if (!list.length) { setFound(null); setError(`No uMec patient data was found in that (${items.length.toLocaleString('en-NZ')} files looked at). Choose the PAT folder the monitor exported, or one patient’s folder inside it.`); return }
+    if (!list.length) { setFound(null); setError(`No uMEC12 patient data was found in that (${items.length.toLocaleString('en-NZ')} files looked at). Choose the PAT folder the uMEC12 exported, or one patient’s folder inside it.`); return }
     setFound({ list, label }); setSummaries({})
     if (list.length === 1) { await open(list[0]); return }
     setBusy('Reading the patient list…')
@@ -72,7 +72,7 @@ export default function App() {
   const who = x ? (x.info?.name || x.info?.medicalId || `Patient ${x.folder}`) : ''
   const showInTrends = (t) => { setView(v => ({ ...v, range: { from: t - 5 * 60e3, to: t + 5 * 60e3 } })); setTab('trends') }
   const openAlarm = (a) => { setPicked(`${a.kind}:${a.seq}:${a.t}`); setTab('alarms') }
-  useEffect(() => { document.title = x ? `${who} · Monitor Data Review` : 'Monitor Data Review' }, [x, who])
+  useEffect(() => { document.title = x ? `${who} · uMEC12 Patient Data` : 'uMEC12 Patient Data' }, [x, who])
 
   // data-working: opened patient data exists only in this tab, so the app must not reload onto a new version under it (shared/updateGuard.js).
   return (
@@ -83,7 +83,7 @@ export default function App() {
       )}
       <div className="md-top md-noprint">
         {customer && <span className="md-logo"><Logo width={132} /></span>}
-        <h1 className="md-title">{!customer && <Activity size={20} aria-hidden />} Monitor Data Review</h1>
+        <h1 className="md-title">{!customer && <Activity size={20} aria-hidden />} uMEC12 Patient Data</h1>
         {x && <span className="md-who" title={x.dir}>{who}{x.info?.medicalId && x.info?.name ? ` · ${x.info.medicalId}` : ''}</span>}
         <span className="md-privacy"><Lock size={14} aria-hidden /> {customer ? 'Your files are read on this computer only. Nothing is uploaded or sent anywhere.' : 'Patient data: read on this device only. Nothing is uploaded or saved.'}</span>
         <span className="md-spacer" />
@@ -104,7 +104,7 @@ export default function App() {
         <div className="md-start">
           <div className="md-drop">
             <Activity size={40} aria-hidden />
-            <h2>Open a uMec monitor’s patient data</h2>
+            <h2>Open a uMEC12’s patient data</h2>
             <p>Drop the <b>PAT</b> folder the monitor exported to a USB stick here, or one patient’s folder inside it. Mindray’s <b>Patient Data Management and Review</b> keeps the same folders in its <b>DATA\PAT</b> folder.</p>
             <Button iconLeft={<FolderOpen size={16} />} onClick={() => dirRef.current.click()} disabled={!!busy}>Open a folder</Button>
             <p className="md-fine">Choosing a folder may make your browser say it will “upload” the files. That is just its wording: they stay on this {customer ? 'computer' : 'device'}.</p>
