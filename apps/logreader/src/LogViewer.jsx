@@ -19,8 +19,9 @@ import { sortByKind } from './detect.js'
 
 export const BLOCKS = [
   {
-    id: 'mindray', icon: FileText, title: 'Mindray anaesthesia machines and defibrillators',
-    what: 'Service log exports from the A3, A5, A7 and A9, and BeneHeart defibrillators’ Orbit exports: log.tar, .zip, .tar.gz, or loose .log, .txt and .lzo files.',
+    id: 'mindray', icon: FileText, title: 'Mindray device logs',
+    what: 'Any Mindray log export: log.tar, .zip, .tar.gz, or loose .log, .txt and .lzo files.',
+    devices: 'Anaesthesia machines (A3, A5, A7, A9), BeneHeart defibrillators (D30, D60), BeneVision N-series monitors (N1, N17), VS-9 vital signs monitors, SV800 ventilators, TM80 / TMS80 telemetry, and central stations, workstations and eGateway (CMS).',
     gets: 'Every log line to search and filter, the alarms, and a defibrillator’s shock-to-print times.',
   },
   {
@@ -112,6 +113,7 @@ export default function LogViewer() {
                 <section key={b.id} className={'lv-block' + (b.soon ? ' lv-block-soon' : '')} aria-labelledby={'lv-' + b.id}>
                   <h2 id={'lv-' + b.id}><b.icon size={20} aria-hidden /> {b.title}</h2>
                   <p>{b.what}</p>
+                  {b.devices && <p><b>For:</b> {b.devices}</p>}
                   {b.gets && <p className="lv-fine">{b.gets}</p>}
                   {b.patient && <p className="lv-fine">Patient information (QP33): read in this tab only, never sent anywhere.</p>}
                   {!b.soon && <div className="lv-block-btns"><Button size="sm" onClick={() => show(b.id)}>Open</Button></div>}

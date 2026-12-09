@@ -178,8 +178,8 @@ export default function App({ incoming = null }) {
         <div className="lr-start">
           <div className="lr-drop">
             <FileText size={40} aria-hidden />
-            <h2>Open a device’s logs</h2>
-            <p>Drop a <b>folder</b> here and the Log Reader finds every export in it, or drop a device’s <b>log.tar</b> or service <b>.zip</b> (an anaesthesia machine’s service export from an A3, A5, A7 or A9, a defibrillator’s Orbit export, a monitor’s log tar), or loose <b>.log</b>, <b>.txt</b> and <b>.lzo</b> files.</p>
+            <h2>Open a Mindray device’s logs</h2>
+            <p>Drop a <b>folder</b> here and the Log Reader finds every export in it, or drop a device’s <b>log.tar</b> or service <b>.zip</b> (an anaesthesia machine, a defibrillator’s Orbit export, a monitor, ventilator, telemetry, central station or workstation log tar), or loose <b>.log</b>, <b>.txt</b> and <b>.lzo</b> files.</p>
             <div className="lr-drop-btns">
               <Button iconLeft={<FolderOpen size={16} />} onClick={() => dirRef.current.click()} disabled={!!busy}>Open a folder</Button>
               <Button variant="secondary" onClick={() => fileRef.current.click()} disabled={!!busy}>Choose files</Button>
