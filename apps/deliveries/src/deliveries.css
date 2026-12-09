@@ -1,0 +1,63 @@
+/* Deliveries (App.jsx). Buttons, fields, tags, badges, alerts and dialogs are the kit's; this is the page around them. */
+.dl-page { max-width: 1100px; margin: 0 auto; padding: 22px 24px 48px; display: flex; flex-direction: column; gap: 14px; }
+.dl-back { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; color: var(--text-muted); font: var(--type-body-sm); text-decoration: none; }
+.dl-back:hover { color: var(--accent-fg); text-decoration: none; }
+.dl-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 20px; }
+.dl-head > div:first-child { flex: 1 1 360px; min-width: 0; }
+.dl-title { display: flex; align-items: center; gap: 10px; margin: 0; font: var(--type-h2); color: var(--text-strong); overflow-wrap: anywhere; }
+.dl-title svg { color: var(--accent-fg); flex: none; }
+.dl-sub { margin: 4px 0 0; font: var(--type-body-sm); color: var(--text-muted); max-width: 70ch; }
+.dl-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dl-h2 { margin: 0; font: var(--type-h4, var(--weight-semibold) 18px/1.3 var(--font-display)); color: var(--text-strong); }
+.dl-note { margin: 0; font: var(--type-body-sm); color: var(--text-muted); }
+.dl-card { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; }
+.dl-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.dl-foot { display: flex; justify-content: flex-end; }
+.dl-danger { color: var(--status-critical); }
+.dl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 12px; }
+
+/* The list */
+.dl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.dl-views { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 auto; }
+.dl-search { flex: 0 1 280px; min-width: 180px; }
+.dl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.dl-row { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
+  background: var(--surface-card); box-shadow: var(--shadow-card); color: var(--text-body); text-decoration: none; }
+.dl-row:hover { text-decoration: none; border-color: var(--accent-fg); }
+.dl-day { flex: none; width: 54px; display: flex; flex-direction: column; align-items: center; padding: 4px 0; border-radius: var(--radius-md, 8px);
+  background: var(--surface-subtle); color: var(--text-strong); border-top: 4px solid var(--border-strong, #a7a9ac); }
+.dl-day b { font: var(--weight-semibold) 22px/1.1 var(--font-display); }
+.dl-day small { font: var(--type-caption, 12px/1.3 var(--font-body)); color: var(--text-muted); }
+.dl-day.tone-orange { border-top-color: var(--chs-orange); }
+.dl-day.tone-critical { border-top-color: var(--status-critical); }
+.dl-day.tone-green { border-top-color: var(--chs-green); }
+.dl-day.tone-purple { border-top-color: var(--chs-purple); }
+.dl-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.dl-row-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dl-row-who { font: var(--weight-semibold) 16px/1.3 var(--font-body); color: var(--text-strong); overflow-wrap: anywhere; }
+.dl-row-meta { font: var(--type-body-sm); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-empty { padding: 28px 20px; border: 1px dashed var(--border-strong, var(--border-subtle)); border-radius: var(--radius-lg); background: var(--surface-card); color: var(--text-body); }
+
+/* One trip */
+.dl-booked { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
+.dl-booked dt { color: var(--text-muted); font: var(--type-body-sm); }
+.dl-booked dd { margin: 0; color: var(--text-strong); }
+.dl-sheet { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px; }
+.dl-sheet-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.dl-sheet textarea { resize: vertical; }
+.dl-ticks { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.dl-tick { display: flex; align-items: center; gap: 10px; color: var(--text-body); cursor: pointer; }
+.dl-tick input { width: 18px; height: 18px; accent-color: var(--chs-purple); }
+.dl-qr { width: 120px; height: 120px; padding: 4px; background: #fff; border-radius: 6px; }
+.dl-qr svg { width: 100%; height: 100%; display: block; }
+.dl-devices p { margin: 2px 0 0; font: var(--type-body-sm); color: var(--text-body); }
+.dl-people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+
+@media (max-width: 759px) {
+  .dl-page { padding: 16px 16px 40px; }
+  .dl-sheet { grid-template-columns: 1fr; }
+  .dl-search { flex: 1 1 100%; }
+  .dl-row { gap: 6px 10px; padding: 10px; flex-wrap: wrap; }
+  .dl-row-main { flex: 1 1 calc(100% - 70px); }
+  .dl-row > .badge { margin-left: 64px; }
+}

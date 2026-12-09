@@ -79,6 +79,8 @@ await check('user turns their own schedule reminder off (Settings → Your notif
   updateDoc(doc(as('bob'), 'users/bob'), { 'notifications.scheduleReminder': false }))
 await check('user turns their own Asks summary back on', true, () =>
   updateDoc(doc(as('bob'), 'users/bob'), { 'notifications.asksSummary': true }))
+await check('user turns their own delivery truck notices off', true, () =>
+  updateDoc(doc(as('bob'), 'users/bob'), { 'notifications.deliveries': false }))
 await check('user can\'t put anything else in their notifications', false, () =>
   updateDoc(doc(as('bob'), 'users/bob'), { 'notifications.everything': true }))
 await check('user can\'t set a reminder to something that isn\'t on or off', false, () =>

@@ -20,6 +20,7 @@ import { Alert, Button, useConfirm } from '../../../shared/ui/index.jsx'
 import AssetPicker from './AssetPicker.jsx'
 import LoanForm from './LoanForm.jsx'
 import { AccessoryEditor, AccessoryNotesHint } from './Accessories.jsx'
+import { TruckFields, askForTrucks } from './Trucks.jsx'
 import { ISLANDS, JOB_TYPES, assetStatus, cleanAccessories, demoTypeOptions, findAsset, loanSections, newLoanProblem, roleOf } from './model.js'
 
 const blank = (today) => ({ loanTo: '', location: '', startDate: today, endDate: '', longTerm: false, am: '', email: '', contact: '', jobType: 'Demo', demoType: '', island: '', notes: '', shipping: '' })
@@ -43,6 +44,9 @@ export default function NewLoan({ s, params, go, onDone }) {
   // Accessories (cuffs, sensors, leads…) by code and quantity: optional, off until ticked. A copied loan brings its own.
   const [accessories, setAccessories] = useState(() => (params.copy && source?.doc?.accessories ? cleanAccessories(source.doc.accessories) : []))
   const [withAcc, setWithAcc] = useState(() => accessories.length > 0)
+  // A delivery truck at the start and/or the end (Trucks.jsx, Deliveries): asked for once the loan is made.
+  const [truck, setTruck] = useState({ deliver: false, collect: false, customerContact: '' })
+  const [truckNote, setTruckNote] = useState('')
   const models = useMemo(() => [...new Set(picked.map((no) => findAsset(s.equipment, no)?.Model).filter(Boolean))], [picked, s.equipment])
   // An account manager books as themselves (old phone: mpResetBookWizard): their name and email filled in, once the team has loaded.
   useEffect(() => {
@@ -73,6 +77,15 @@ export default function NewLoan({ s, params, go, onDone }) {
     setBusy(true); setError('')
     try {
       const r = await s.createLoan({ ...f, endDate: f.longTerm ? '' : f.endDate, accessories: withAcc ? cleanAccessories(accessories) : [] }, picked, params.move && source ? { from: { key: source.batchId || source.key, loanTo: source.loanTo, items: source.items } } : {})
+      if (truck.deliver || truck.collect) {
+        try {
+          const n = await askForTrucks(s, { batchId: r.batchId, loanTo: f.loanTo, location: f.location, startDate: f.startDate, endDate: f.endDate, longTerm: f.longTerm, am: f.am, email: f.email,
+            contact: f.contact, shipping: f.shipping, devices: [...r.loaned, ...r.booked] }, truck)
+          setTruckNote(`${n === 1 ? 'A delivery truck was' : `${n} delivery trucks were`} asked for: whoever books them is told.`)
+        } catch (err) {
+          setTruckNote(`The delivery truck wasn’t asked for (${err?.code === 'permission-denied' ? 'the deliveries rule may not be published yet' : err.message || err}). Ask again from the loan’s Delivery truck button.`)
+        }
+      }
       setMade(r)
       if (params.ref) {
         const msg = { type: 'chs-demo-loan-created', ref: params.ref, batchId: r.batchId, loanTo: f.loanTo, location: f.location, startDate: f.startDate, endDate: f.longTerm ? '' : f.endDate,
@@ -87,6 +100,7 @@ export default function NewLoan({ s, params, go, onDone }) {
     return (
       <>
         <Alert tone="success" title={`Loan to ${f.loanTo} made`}>{made.loaned.length} {made.loaned.length === 1 ? 'device' : 'devices'}{extra.length ? `: ${extra.join('; ')}` : ''}. Check its loan form and press Finish.</Alert>
+        {truckNote && <Alert tone={truckNote.startsWith('The delivery truck wasn’t') ? 'warning' : 'info'} title="Delivery truck">{truckNote}</Alert>}
         <LoanForm s={s} docKey={made.batchId} doc={made.doc} items={made.loaned}
           info={{ loanTo: f.loanTo, location: f.location, startDate: f.startDate, endDate: f.longTerm ? '' : f.endDate, accountManager: f.am, contactNumber: f.contact, jobType: f.jobType, demoType: f.demoType, island: f.island, longTerm: f.longTerm, email: f.email }}
           finishing={{ email: f.email, name: f.am, away: onDone }} onClose={() => {}}
@@ -152,6 +166,7 @@ export default function NewLoan({ s, params, go, onDone }) {
         <div className="field"><label className="field-label" htmlFor="eq-nl-notes">Notes</label><AutoText id="eq-nl-notes" rows={2} value={f.notes} onChange={set('notes')} />
           <AccessoryNotesHint text={f.notes} onUse={() => { setWithAcc(true); document.getElementById('eq-nl-acc')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }} /></div>
         <label className="field"><span className="field-label">Shipping details</span><AutoText rows={2} value={f.shipping} onChange={set('shipping')} /></label>
+        <TruckFields value={truck} onChange={setTruck} startDate={f.startDate} endDate={f.endDate} longTerm={f.longTerm} />
       </section>
       <section className="card eq-newloan-part">
         <h2 className="eq-section-title">Devices</h2>

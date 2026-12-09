@@ -28,6 +28,7 @@ export const SECTION_SOURCES = {
   logreader: 'apps/logreader/src/section.jsx',
   monitordata: 'apps/monitordata/src/section.jsx',
   qr: 'apps/qr/src/section.jsx',
+  deliveries: 'apps/deliveries/src/section.jsx',
   equipment: 'apps/equipment/src/section.jsx',
   schedule: 'apps/schedule/src/section.jsx',
 }

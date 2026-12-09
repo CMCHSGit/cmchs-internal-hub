@@ -112,11 +112,13 @@ service cloud.firestore {
 
     function isOwnNotifications(n) {
       return n is map
-        && n.keys().hasOnly(['scheduleReminder', 'asksSummary', 'demoReminders'])
+        && n.keys().hasOnly(['scheduleReminder', 'asksSummary', 'demoReminders', 'deliveries'])
         && n.get('scheduleReminder', true) is bool
         && n.get('asksSummary', true) is bool
         // The demo tracker's due-soon and booking pushes (step 5D).
-        && n.get('demoReminders', true) is bool;
+        && n.get('demoReminders', true) is bool
+        // Deliveries: trucks asked for, booked, cancelled, and the morning reminder (notifyDelivery_).
+        && n.get('deliveries', true) is bool;
     }
 
     function isHRNewPerson() {
@@ -911,6 +913,46 @@ service cloud.firestore {
     function turnsJobsOn() {
       let was = resource == null ? false : resource.data.get('simproConfig', {}).get('createJobs', false);
       return request.resource.data.get('simproConfig', {}).get('createJobs', false) == true && was != true;
+    }
+
+    // Deliveries (internal.chsnz.co.nz/deliveries/, apps/deliveries): truck deliveries and collections, for demo
+    // loans (asked for in the tracker, New loan or a loan's Delivery truck button) and anything else (New delivery).
+    // deliveries/{id} is one trip. Everyone on staff sees and changes them, as the tracker; nobody deletes one
+    // (cancelled is a status). Whoever asked for it (requestedBy) and its loan (batchId) never change. A change
+    // someone should hear about carries an `event` whose `by` is the caller's own: the proxy (notifyDelivery_) reads
+    // it to decide who to tell and refuses one that isn't the caller's; any other save keeps the event it had.
+    // `remindedOn` is the proxy's (the morning reminder; it writes with the service account, which rules don't hold).
+    function isDelivery() {
+      let d = request.resource.data;
+      return d.kind in ['deliver', 'collect']
+        && d.status in ['to-book', 'booked', 'done', 'cancelled']
+        && isShortText(d.batchId, 0, 80) && isShortText(d.date, 0, 10) && d.test is bool
+        && isShortText(d.customer, 0, 200) && isShortText(d.deliverTo, 0, 1000)
+        && isShortText(d.customerContact, 0, 300) && isShortText(d.repContact, 0, 300)
+        && isShortText(d.routeLink, 0, 1000) && isShortText(d.details, 0, 4000)
+        && d.checks is map && d.checks.size() <= 10
+        && d.booking is map && d.booking.size() <= 5
+        && d.devices is list && d.devices.size() <= 60
+        && isShortText(d.dateWhenBooked, 0, 10) && isShortText(d.remindedOn, 0, 10)
+        && isShortText(d.updatedByName, 0, 120)
+        && (!('event' in d) || d.event.by == request.auth.uid
+            || (resource != null && resource.data.get('event', null) == d.event));
+    }
+    match /deliveries/{id} {
+      allow read: if isStaff();
+      allow create: if isStaff() && isDelivery()
+        && request.resource.data.requestedBy == request.auth.uid
+        && isShortText(request.resource.data.requestedByName, 0, 120);
+      allow update: if isStaff() && isDelivery()
+        && request.resource.data.requestedBy == resource.data.requestedBy
+        && request.resource.data.batchId == resource.data.batchId;
+      allow delete: if false;
+    }
+    // settings/deliveries: who books the trucks and is told ({ bookers: [uid], by, at }), chosen in Deliveries by
+    // an admin. Staff read it, so the page can say who is told.
+    match /settings/deliveries {
+      allow read: if isStaff();
+      allow create, update: if isAdmin() && request.resource.data.bookers is list && request.resource.data.bookers.size() <= 20;
     }
   }
 }

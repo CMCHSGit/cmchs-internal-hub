@@ -76,6 +76,9 @@ Change a field and check each of these:
   `?reassign=`, `?newLoan=`, `?tab=`, via `/demo/` or demo.chsnz.co.nz, from old emails, bookmarks and pushes.
 - **Project tracker → New loan**: "Create loan form" opens `/demo/?newLoan=1&ref=…` in a pop-up; `NewLoan.jsx` posts
   `{ type: 'chs-demo-loan-created', ref, batchId, … }` back, same origin only. Change both sides together.
+- **Deliveries** (`apps/deliveries`, `src/Trucks.jsx` here): New loan's Delivery truck ticks and a loan's Delivery truck
+  button make trips in `deliveries/{id}` that name the loan by `batchId` and follow its `startDate` / `endDate` /
+  `longTerm` / `status` (read from `loans/{batchId}` by the Deliveries page and the proxy). Keep those fields' meaning.
 - **QR labels** encode `https://internal.chsnz.co.nz/equipment/#/equipment?item=<assetNo>` (`labelUrl`). Labels are
   stuck on devices: never change that address form, only add to what it accepts.
 
