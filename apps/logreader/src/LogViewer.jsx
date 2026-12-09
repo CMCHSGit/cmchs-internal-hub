@@ -4,7 +4,7 @@
    - Mindray anaesthesia machines and defibrillators: this folder's App.jsx (the Mindray Log Reader).
    - Mindray uMEC12 patient data: apps/monitordata (its customer page, /monitor-review/, is built from the
      same code and stays a page of its own: apps/monitordata/CLAUDE.md).
-   - PACS / IMPAX: to come, once sample logs from a test system are available.
+   - PACS / IMPAX: impax/ImpaxApp.jsx (Agfa IMPAX's impax.log; other PACS logs to come).
 
    Choose a block, or drop anything on the start page: detect.js sends each kind of file to its reader. A reader
    once opened stays mounted (hidden) while another is shown, so switching back loses nothing. The block in view is
@@ -14,6 +14,7 @@ import { Activity, ArrowLeft, FileText, FolderOpen, Lock, ScanLine } from 'lucid
 import { Alert, Button, Spinner } from '../../../shared/ui/index.jsx'
 import MindrayLogs from './App.jsx'
 import Umec12 from '../../monitordata/src/App.jsx'
+import Impax from './impax/ImpaxApp.jsx'
 import { itemsFromDrop, itemsFromInput } from './folder.js'
 import { sortByKind } from './detect.js'
 
@@ -31,8 +32,11 @@ export const BLOCKS = [
     patient: true,
   },
   {
-    id: 'pacs', icon: ScanLine, title: 'PACS / IMPAX logs', soon: true,
-    what: 'Coming: this block is added once there are sample logs from a test system to build it from.',
+    id: 'pacs', icon: ScanLine, title: 'PACS / IMPAX logs',
+    what: 'An Agfa IMPAX log (impax.log, with its older copies), a folder of them, or a .zip they are in.',
+    devices: 'Agfa IMPAX. Other PACS logs to come.',
+    gets: 'Errors and events grouped by kind (how many, first and last seen), errors over time, quiet periods, start and stop lines, and every line to filter by level, program, kind, text and time.',
+    patient: true,
   },
 ]
 const LIVE = BLOCKS.filter(b => !b.soon).map(b => b.id)
@@ -66,7 +70,7 @@ export default function LogViewer() {
     const kinds = sortByKind(items)
     const found = LIVE.filter(id => kinds[id])
     if (!found.length) {
-      setError(`Nothing in that (${items.length.toLocaleString('en-NZ')} files looked at) is a kind of log this page reads yet: a Mindray log.tar, .zip or loose .log / .txt / .lzo files, or a uMEC12’s PAT folder.`)
+      setError(`Nothing in that (${items.length.toLocaleString('en-NZ')} files looked at) is a kind of log this page reads yet: a Mindray log.tar, .zip or loose .log / .txt / .lzo files, a uMEC12’s PAT folder, or an impax.log.`)
       return
     }
     const next = {}
@@ -129,6 +133,7 @@ export default function LogViewer() {
         )}
         {opened.has('mindray') && <div className="lv-reader" hidden={active !== 'mindray'}><MindrayLogs incoming={incoming.mindray} /></div>}
         {opened.has('umec12') && <div className="lv-reader" hidden={active !== 'umec12'}><Umec12 incoming={incoming.umec12} /></div>}
+        {opened.has('pacs') && <div className="lv-reader" hidden={active !== 'pacs'}><Impax incoming={incoming.pacs} /></div>}
       </div>
     </div>
   )
