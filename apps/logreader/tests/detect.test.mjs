@@ -35,7 +35,16 @@ test('a folder holding both kinds gives each block its share', () => {
   assert.ok(k.mindray.items.every(it => !it.path.includes('/PAT/')))
 })
 
-test('nothing readable: both empty', () => {
+test('IMPAX logs go to the PACS / IMPAX block, not the Mindray reader', () => {
+  const items = [item('server/impax.log', 4000), item('server/impax.log.1', 4000), item('server/IMPAX_logs.zip'), item('server/other.log')]
+  const k = sortByKind(items)
+  assert.equal(k.pacs.count, 3)
+  assert.deepEqual(k.pacs.items.map(i => i.path), ['server/impax.log', 'server/impax.log.1', 'server/IMPAX_logs.zip'])
+  assert.ok(k.mindray.items.every(i => !/impax/i.test(i.path)))
+  assert.equal(k.mindray.count, 1) // other.log, loose
+})
+
+test('nothing readable: all empty', () => {
   const k = sortByKind([item('photos/IMG_0001.jpg'), item('notes.docx')])
-  assert.deepEqual(k, { umec12: null, mindray: null })
+  assert.deepEqual(k, { umec12: null, pacs: null, mindray: null })
 })

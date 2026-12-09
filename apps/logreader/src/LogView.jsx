@@ -1,6 +1,16 @@
 /* The timeline: every selected log merged in time order, with search, level
    and time filters, marked lines, and a detail strip for the line picked.
-   Only the rows on screen are drawn, so a million lines scroll smoothly. */
+   Only the rows on screen are drawn, so a million lines scroll smoothly.
+
+   Shared by the Mindray reader (App.jsx) and the IMPAX reader (impax/ImpaxApp.jsx). The props after `jump` are for
+   a reader with its own levels and filters; left out, it behaves as the Mindray reader always had it:
+     levelList, levelLabel  the level chips and their names
+     keep                   a reader's own filter (line → bool), applied before the rest; `toolbar` holds its controls,
+                            `onClearExtra` clears them with "Clear filters" (shown while `hasExtra`)
+     labels                 what the colour column and the bracketed number are called ({ fam, thr })
+     timeFmt, csvName, emptyText, className
+   `jump` = { t, line } goes to a line with the filters cleared; it may also carry `levels` (to show) and `range`
+   ({ from, to }) to set those filters instead, with or without a `t`. */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Download, Search, X } from 'lucide-react'
 import { Button } from '../../../shared/ui/index.jsx'
@@ -12,8 +22,14 @@ import { alarmMarker } from './alarms.js'
 
 const ROW = 22
 const OVERSCAN = 12
+const LABELS = { fam: 'Log', thr: 'Thread' }
+const same = (lv) => lv
 
-export function LogView({ lines, famNames, profile, jump }) {
+export function LogView({
+  lines, famNames, profile, jump,
+  levelList = LEVELS, levelLabel = same, keep = null, toolbar = null, onClearExtra = null, hasExtra = false,
+  labels = LABELS, timeFmt = fmtTime, csvName = 'log-export.csv', emptyText = 'Tick a log on the left to read it.', className = '',
+}) {
   const [q, setQ] = useState('')
   const [regex, setRegex] = useState(false)
   const [context, setContext] = useState(0)
@@ -29,10 +45,13 @@ export function LogView({ lines, famNames, profile, jump }) {
 
   const matcher = useMemo(() => makeMatcher(q, regex), [q, regex])
   const markFn = profile?.marker || alarmMarker
-  const fromT = parseLocalInput(from), toT = parseLocalInput(to)
-  const rows = useMemo(() => filterIndexes(lines, {
-    levels, from: fromT, to: toT, test: matcher.test, context, marked: markedOnly && markFn ? markFn : null,
-  }), [lines, levels, fromT, toT, matcher, context, markedOnly, markFn])
+  // "To" means to the end of that second (IMPAX times have milliseconds; the box has seconds)
+  const fromT = parseLocalInput(from), toT = parseLocalInput(to) + 999
+  const rows = useMemo(() => {
+    const onlyMarked = markedOnly && markFn ? markFn : null
+    const pass = keep && onlyMarked ? (l) => keep(l) && onlyMarked(l) : (keep || onlyMarked)
+    return filterIndexes(lines, { levels, from: fromT, to: toT, test: matcher.test, context, marked: pass })
+  }, [lines, levels, fromT, toT, matcher, context, markedOnly, markFn, keep])
 
   useLayoutEffect(() => {
     const el = box.current
@@ -54,8 +73,11 @@ export function LogView({ lines, famNames, profile, jump }) {
   // "Show in the log" from the shock table: clear the filters, then go to that time.
   useEffect(() => {
     if (!jump) return
-    setQ(''); setLevels(new Set()); setFrom(''); setTo(''); setMarkedOnly(false); setContext(0)
-    setGoto({ t: jump.t, line: jump.line })
+    setQ(''); setMarkedOnly(false); setContext(0)
+    setLevels(new Set(jump.levels || []))
+    setFrom(jump.range ? toLocalInput(jump.range.from) : ''); setTo(jump.range ? toLocalInput(jump.range.to) : '')
+    if (Number.isFinite(jump.t)) setGoto({ t: jump.t, line: jump.line })
+    else { setPick(-1); if (box.current) box.current.scrollTop = 0; setScrollTop(0) }
   }, [jump])
   // Runs after the filters above have been applied (state changes are batched), so `rows` is the new list.
   useEffect(() => {
@@ -85,17 +107,17 @@ export function LogView({ lines, famNames, profile, jump }) {
     if (r >= 0) scrollToRow(r)
   }
   const around = (l) => {
-    setQ(''); setLevels(new Set()); setMarkedOnly(false)
+    setQ(''); setLevels(new Set()); setMarkedOnly(false); if (onClearExtra) onClearExtra()
     setFrom(toLocalInput(l.t - 30e3)); setTo(toLocalInput(l.t + 30e3))
     setGoto({ t: l.t, line: l })
   }
   const exportCsv = () => {
-    const out = ['Time,Log,Thread,Level,Message,Source']
+    const out = [`Time,${labels.fam},${labels.thr},Level,Message,Source`]
     for (const i of rows) {
       const l = lines[i]
-      out.push([l.early ? '' : fmtTime(l.t), l.fam, l.thr, l.lvl, l.msg, l.src].map(csvCell).join(','))
+      out.push([l.early ? '' : timeFmt(l.t), l.fam, l.thr, levelLabel(l.lvl), l.msg, l.src].map(csvCell).join(','))
     }
-    download('log-export.csv', out.join('\r\n') + '\r\n', 'text/csv')
+    download(csvName, out.join('\r\n') + '\r\n', 'text/csv')
   }
 
   // The span the ticked logs cover (real dates only), so a time filter outside it can be explained.
@@ -113,7 +135,7 @@ export function LogView({ lines, famNames, profile, jump }) {
   const famIdx = useMemo(() => new Map(famNames.map((n, i) => [n, i])), [famNames])
 
   return (
-    <div className="lr-logview">
+    <div className={'lr-logview' + (className ? ' ' + className : '')}>
       <div className="lr-bar">
         <label className="lr-search">
           <Search size={15} aria-hidden />
@@ -126,11 +148,12 @@ export function LogView({ lines, famNames, profile, jump }) {
           </select>
         </label>
         <div className="lr-levels" role="group" aria-label="Levels">
-          {LEVELS.map(lv => (
-            <button key={lv} type="button" className={'lr-lv lr-lv-' + lv + (levels.has(lv) ? ' on' : '')} aria-pressed={levels.has(lv)} onClick={() => toggleLevel(lv)}>{lv}</button>
+          {levelList.map(lv => (
+            <button key={lv} type="button" className={'lr-lv lr-lv-' + lv + (levels.has(lv) ? ' on' : '')} aria-pressed={levels.has(lv)} onClick={() => toggleLevel(lv)}>{levelLabel(lv)}</button>
           ))}
         </div>
         {markFn && <label className="lr-check"><input type="checkbox" checked={markedOnly} onChange={e => setMarkedOnly(e.target.checked)} /> Marked lines only</label>}
+        {toolbar}
       </div>
       <div className="lr-bar">
         <label className="lr-field">From
@@ -140,8 +163,8 @@ export function LogView({ lines, famNames, profile, jump }) {
           <input className="input" type="datetime-local" step="1" value={to} min={span ? toLocalInput(span.from) : undefined} max={span ? toLocalInput(span.to) : undefined} onChange={e => setTo(e.target.value)} />
         </label>
         <Button variant="secondary" size="sm" onClick={jumpTo} disabled={!Number.isFinite(fromT)}>Jump to “From”</Button>
-        {(q || levels.size || from || to || markedOnly) && (
-          <Button variant="ghost" size="sm" iconLeft={<X size={14} />} onClick={() => { setQ(''); setLevels(new Set()); setFrom(''); setTo(''); setMarkedOnly(false) }}>Clear filters</Button>
+        {(q || levels.size || from || to || markedOnly || hasExtra) && (
+          <Button variant="ghost" size="sm" iconLeft={<X size={14} />} onClick={() => { setQ(''); setLevels(new Set()); setFrom(''); setTo(''); setMarkedOnly(false); if (onClearExtra) onClearExtra() }}>Clear filters</Button>
         )}
         {span && <span className="lr-muted lr-spanhint" title="The dates in the logs you have ticked">Logs cover {fmtTime(span.from)} → {fmtTime(span.to)}</span>}
         <span className="lr-count" aria-live="polite">
@@ -151,7 +174,7 @@ export function LogView({ lines, famNames, profile, jump }) {
       </div>
 
       <div className="lr-list" ref={box} onScroll={e => setScrollTop(e.currentTarget.scrollTop)} role="listbox" aria-label="Log lines" tabIndex={0}>
-        {!lines.length && <p className="lr-empty">Tick a log on the left to read it.</p>}
+        {!lines.length && <p className="lr-empty">{emptyText}</p>}
         {lines.length > 0 && !rows.length && outside && (
           <p className="lr-empty">
             There are no lines in that time range. The logs ticked cover <b>{fmtTime(span.from)}</b> to <b>{fmtTime(span.to)}</b>.{' '}
@@ -167,7 +190,7 @@ export function LogView({ lines, famNames, profile, jump }) {
             return (
               <div key={li} role="option" aria-selected={hit} className={`lr-row lr-l-${l.lvl}${hit ? ' sel' : ''}${mk ? ' mk mk-' + mk.kind : ''}`}
                 style={{ top: (start + k) * ROW }} onClick={() => setPick(li)} title={mk ? mk.label : undefined}>
-                <span className={'lr-t' + (l.early ? ' early' : '')} title={l.early ? 'The device clock was not set yet; this takes the time of the nearest dated line.' : undefined}>{l.early ? '~' : ''}{fmtTime(l.t)}</span>
+                <span className={'lr-t' + (l.early ? ' early' : '')} title={l.early ? 'The device clock was not set yet; this takes the time of the nearest dated line.' : undefined}>{l.early ? '~' : ''}{timeFmt(l.t)}</span>
                 <span className={'lr-fam lr-f' + ((famIdx.get(l.fam) ?? 0) % 6)} title={l.fileName}>{l.fam}</span>
                 <span className="lr-lvl">{l.lvl === 'ERROR' ? 'ERR' : l.lvl.slice(0, 4)}</span>
                 <span className="lr-msg">{mk && <b className="lr-mk">{mk.label}</b>}{l.msg.split('\n')[0]}</span>
@@ -181,9 +204,10 @@ export function LogView({ lines, famNames, profile, jump }) {
         {cur ? (
           <>
             <div className="lr-detail-meta">
-              <span>{cur.early ? 'Clock not set' : fmtTime(cur.t)}</span>
+              <span>{cur.early ? 'Clock not set' : timeFmt(cur.t)}</span>
               <span>{cur.fileName} · line {cur.n.toLocaleString('en-NZ')}</span>
-              {cur.thr && <span>thread {cur.thr}</span>}
+              {labels !== LABELS && cur.fam && <span>{labels.fam.toLowerCase()} {cur.fam}</span>}
+              {cur.thr && <span>{labels.thr.toLowerCase()} {cur.thr}</span>}
               {cur.src && <span>{cur.src}</span>}
               <Button variant="ghost" size="sm" onClick={() => around(cur)}>Show ±30 s around this</Button>
             </div>

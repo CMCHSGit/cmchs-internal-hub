@@ -1,0 +1,83 @@
+/* The IMPAX reader (impax/*.jsx). It shares the Mindray reader's frame (.lr-*, logreader.css); these are its own parts. */
+.ix .lr-tabs { align-items: flex-end; }
+.ix-files { align-self: center; padding-bottom: 6px; font-size: 12px; }
+.ix-lines { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ix-lines[hidden] { display: none; }
+.lr-ms .lr-t { width: 23ch; }
+
+/* Levels: IMPAX's A lines, and the level labels in the tables */
+.lr-lv-A.on { background: var(--status-attention-tint); border-color: var(--status-attention); color: #7a3e00; }
+.ix-lvl { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: var(--weight-semibold); background: var(--surface-subtle); color: var(--text-body); }
+.ix-lvl-ERROR { background: var(--status-critical-tint); color: var(--status-critical); }
+.ix-lvl-WARN, .ix-lvl-A { background: var(--status-attention-tint); color: #7a3e00; }
+.ix-lvl-DEBUG { color: var(--text-muted); }
+.mk-gap .lr-mk { background: var(--status-attention-tint); color: #7a3e00; }
+
+/* The timeline's "only this kind" chip */
+.ix-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 46ch; padding: 3px 4px 3px 10px; border-radius: 999px; background: var(--surface-brand-tint); border: 1px solid var(--border-brand); color: var(--text-strong); white-space: nowrap; overflow: hidden; font-size: 12px; }
+.ix-chip b { font-weight: var(--weight-semibold); }
+.ix-chip button { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; margin-left: auto; border: 0; border-radius: 50%; background: transparent; color: var(--text-muted); cursor: pointer; }
+.ix-chip button:hover { background: var(--surface-card); color: var(--text-strong); }
+.ix-chip button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+/* Overview */
+.ix-over { flex: 1; min-height: 0; overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 14px; }
+.ix-fine { margin: 0; color: var(--text-muted); font-size: 12.5px; }
+.ix-tiles { display: flex; flex-wrap: wrap; gap: 10px; }
+.ix-tile { display: flex; flex-direction: column; gap: 2px; min-width: 120px; padding: 10px 14px; text-align: left; background: var(--surface-card); border: 1px solid var(--border-subtle); border-radius: 10px; color: var(--text-body); font: inherit; }
+.ix-tile-btn { cursor: pointer; }
+.ix-tile-btn:hover { border-color: var(--border-brand); background: var(--surface-brand-tint); }
+.ix-tile-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.ix-tile-n { font: var(--weight-semibold) 20px/1.2 var(--font-body); color: var(--text-strong); font-variant-numeric: tabular-nums; }
+.ix-tile-l { color: var(--text-muted); font-size: 12px; }
+.ix-tile-ERROR { border-left: 4px solid var(--status-critical); }
+.ix-tile-ERROR .ix-tile-n { color: var(--status-critical); }
+.ix-tile-A, .ix-tile-WARN { border-left: 4px solid var(--status-attention); }
+.ix-tile-wide { flex: 1 1 280px; }
+.ix-tile-span { font-size: 15px; }
+
+.ix-card { padding: 12px 14px; background: var(--surface-card); border: 1px solid var(--border-subtle); border-radius: 10px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.ix-card-h { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; }
+.ix-card-h h3 { margin: 0; font: var(--type-h4); }
+.ix-card .lr-table { white-space: normal; }
+.ix-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 14px; align-items: start; }
+.ix-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 420px; overflow: auto; }
+.ix-row { display: flex; align-items: baseline; gap: 12px; width: 100%; padding: 6px 8px; text-align: left; border: 0; border-radius: 6px; background: transparent; color: var(--text-body); cursor: pointer; font: inherit; }
+.ix-row:hover { background: var(--surface-brand-tint); }
+.ix-row:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.ix-row-n { flex: none; min-width: 7ch; text-align: right; font-weight: var(--weight-semibold); color: var(--text-strong); font-variant-numeric: tabular-nums; }
+.ix-row-time { min-width: 15ch; text-align: left; font: 12px/1.4 var(--font-mono); font-weight: normal; color: var(--text-muted); }
+.ix-row-t { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.ix-row-t .lr-muted { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ix-row .ix-pat { font: 12.5px/1.4 var(--font-mono); color: var(--text-strong); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.ix-progs td { padding: 5px 10px; }
+.ix-err { color: var(--status-critical); font-weight: var(--weight-semibold); }
+
+/* Activity charts: one count per chart, recessive grid, rounded bar ends on the baseline */
+.ix-chart { margin: 0; }
+.ix-chart-h { margin-bottom: 2px; font-size: 13px; }
+.ix-chart-plot { position: relative; }
+.ix-chart svg { display: block; overflow: visible; }
+.ix-grid { stroke: var(--border-subtle); stroke-dasharray: 2 3; }
+.ix-base { stroke: var(--border-hairline); }
+.ix-axis { fill: var(--text-muted); font: 11px var(--font-body); }
+.ix-bar-brand { fill: var(--chs-purple); }
+.ix-bar-critical { fill: var(--status-critical); }
+.ix-bar.on { opacity: .7; }
+.ix-hit { fill: transparent; cursor: pointer; }
+.ix-tip { position: absolute; top: 0; z-index: 2; display: flex; flex-direction: column; gap: 2px; width: 180px; padding: 6px 9px; border-radius: 8px; background: var(--surface-card); border: 1px solid var(--border-hairline); box-shadow: 0 4px 14px rgba(0, 0, 0, .12); font-size: 12px; pointer-events: none; }
+
+/* Errors and Events tables */
+.ix-kinds { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ix-intro { margin: 8px 14px; color: var(--text-muted); flex: none; }
+.ix-table .ix-num { text-align: right; }
+.ix-table td.ix-src { max-width: 28ch; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); }
+.ix-table td.ix-pat { max-width: min(70ch, 50vw); overflow: hidden; text-overflow: ellipsis; font: 12.5px/1.4 var(--font-mono); color: var(--text-strong); }
+.ix-spark { display: block; fill: var(--chs-purple); }
+.ix-table tr:has(.ix-lvl-ERROR) .ix-spark { fill: var(--status-critical); }
+
+@media (max-width: 760px) {
+  .ix-grid2 { grid-template-columns: 1fr; }
+  .lr-ms .lr-t { width: auto; }
+  .ix-files { display: none; }
+}

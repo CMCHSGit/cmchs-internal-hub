@@ -9,16 +9,44 @@ because the owner wanted them in one place rather than separate tools. The Servi
 |---|---|
 | Mindray device logs (`#mindray`) | `src/App.jsx`, the rest of this folder |
 | Mindray uMEC12 patient data (`#umec12`) | `apps/monitordata/src/App.jsx` (its own `CLAUDE.md`; its customer page `/monitor-review/` stays a page of its own) |
-| PACS / IMPAX logs (`#pacs`) | **Not built**: waiting for sample logs from a test system (they hold patient details, so never real ones), which IMPAX logs, and what to look for in them |
+| PACS / IMPAX logs (`#pacs`) | `src/impax/ImpaxApp.jsx` (Agfa IMPAX `impax.log`; below). Other PACS logs to come |
 
 - **Adding a kind of log** = a reader of its own (its own folder or file), a row in `BLOCKS` in `LogViewer.jsx`, and a
   rule in `src/detect.js` so "drop anything" sends its files there (`tests/detect.test.mjs`). Readers take an optional
   `incoming` prop (`{ items, label }`) for files the start page sorted out for them.
 - **Drop anything** on the start page: `detect.js` sorts the files by reader (every file in a uMEC12 patient folder is
-  that reader's; the rest go to the Mindray reader if it recognises them), each reader gets its share, the first opens.
+  that reader's; files with "impax" in the name go to the IMPAX block; the rest go to the Mindray reader if it
+  recognises them), each reader gets its share, the first opens.
 - A reader once opened stays mounted (hidden) while another block is shown, so switching loses nothing.
 - **`/monitordata/` forwards to `/logreader/#umec12`** (`movedTo` in `apps/hub/src/router.js`, `MOVED` in
   `apps/hub/public/404.html`): it was its own section until 10-Dec-2026.
+
+## The IMPAX reader (`#pacs`, `src/impax/`)
+
+Asked for 10-Dec-2026: "see errors and events, including filters by them and anything that can be useful for
+troubleshooting". **IMPAX logs hold patient names, IDs and accession numbers (QP33).** The format was worked out from
+one real customer `impax.log` (in SharePoint `Customer Logs Restricted`) **without reading it**: a script on the
+owner's PC printed only counts and masked shapes (every letter and digit replaced), and the parser was checked against
+it the same way (counts only). Do the same for any new IMPAX or PACS format: never open, paste, screenshot or commit a
+real log, and never read one in the browser pane while testing (use made-up lines, as `tests/impax.test.mjs` does).
+
+- **Line format** (`parse.js`): `E 2026.12.08 10:15:00.123 (1234) program Class::method: message`. Letters seen:
+  E error, I info, D debug, A (65 of 258,538 lines in the first log; meaning **not confirmed**, shown as "A"); W kept
+  in case. The bracketed number is a **thread**, not a process (the busy programs write under hundreds of them), so
+  restarts can't be told from it. Some A lines have no number. Lines that don't start this way join the line above.
+  Times have milliseconds and are shown as written.
+- **Kinds** (`analyse.js` `groupKinds`, `patternOf`): lines with the same level, program, source and message pattern
+  (numbers, GUIDs, DICOM UIDs, quoted values, `A^B` person names, paths and hex taken out). The first log: 22,909
+  errors in 26 kinds (one kind was 21,793 lines), 601 debug kinds.
+- **Tabs**: Overview (level tiles, activity and errors per time step with a log-scale switch that starts on when one
+  burst dwarfs the rest, most frequent errors, quiet periods, start / stop lines, programs), Errors and Events (kind
+  tables, `KindsTable.jsx`: level, program, text, sort, the "when" spark, CSV), Log lines (the shared `LogView.jsx`
+  with the reader's own level chips, a program filter, an "only this kind" chip, and marks on start / stop lines and
+  the line after each quiet period).
+- **Start / stop** = info, warning, error and A lines saying start / stop / restart / initialise / terminate / exit /
+  launch. Debug lines are left out (7,294 debug lines in the first log said so, against 65 info lines).
+- `LogView.jsx` is shared with the Mindray reader: its extra props (levelList, keep, toolbar, labels, timeFmt…) all
+  default to the Mindray behaviour. "To" in the time filter now runs to the end of that second.
 
 ## The Mindray log reader (`#mindray`)
 
