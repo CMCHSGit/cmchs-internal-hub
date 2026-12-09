@@ -35,3 +35,21 @@
   .admin-simpro .switch-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 
+
+/* People and access: search and which people show (signed in by default), above the list. */
+.admin-people-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.admin-people-search { flex: 1 1 240px; min-width: 0; max-width: 380px; }
+.admin-people-show { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: var(--radius-md); background: var(--surface-subtle); border: 1px solid var(--border-subtle); }
+.admin-people-show button { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border: 0; border-radius: calc(var(--radius-md) - 2px);
+  background: transparent; color: var(--text-body); font: var(--weight-semibold) var(--size-body-sm)/1.2 var(--font-body); cursor: pointer; }
+.admin-people-show button:hover { color: var(--text-strong); }
+.admin-people-show button.on { background: var(--surface-card); color: var(--accent-fg); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.admin-people-count { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--border-subtle); color: var(--text-muted); font-size: 12px; line-height: 18px; text-align: center; }
+.admin-people-show button.on .admin-people-count { background: var(--chs-purple-20); color: var(--accent-fg); }
+.admin-people-none { margin: 0; padding: 16px; }
+.admin-people-link { padding: 0; border: 0; background: none; color: var(--accent-fg); font: inherit; text-decoration: underline; cursor: pointer; }
+/* Desktop: the list scrolls in its own box, with the column headings frozen at its top. */
+@media (min-width: 1000px) {
+  .admin-list.admin-people { max-height: calc(100vh - var(--shell-header-h, 68px) - 190px); min-height: 320px; overflow-y: auto; }
+  .admin-people-head { position: sticky; top: 0; z-index: 2; border-bottom: 1px solid var(--border-subtle); }
+}

@@ -24,8 +24,18 @@ export function UsersTab() {
   const [toast,      setToast]      = useState(null)
   const [newName,    setNewName]    = useState('')
   const [newTeam,    setNewTeam]    = useState('')
+  const [search,     setSearch]     = useState('')
+  const [show,       setShow]       = useState('signed') // signed | pending | all
 
   useEffect(() => { load() }, [])
+
+  // Signed in = a real account; "Not signed in yet" = a placeholder added below (pending).
+  const counts = { signed: users.filter(u => !u.pending).length, pending: users.filter(u => u.pending).length, all: users.length }
+  const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const shown = users
+    .filter(u => show === 'all' || (show === 'pending' ? u.pending : !u.pending))
+    .filter(u => { const hay = `${u.displayName || ''} ${u.email || ''}`.toLowerCase(); return words.every(w => hay.includes(w)) })
+    .sort((a, b) => (a.displayName || a.email || '').localeCompare(b.displayName || b.email || ''))
 
   async function load() {
     const snap = await getDocs(collection(db, 'users'))
@@ -95,6 +105,8 @@ export function UsersTab() {
       await setDoc(doc(db, 'users', id), person)
       setUsers(prev => [...prev, { uid: id, ...person }])
       setNewName('')
+      // Show them: a new placeholder isn't in the default "Signed in" list.
+      setSearch(''); setShow(s => (s === 'signed' ? 'pending' : s))
       showToast(`Added ${name}.`)
       logActivity(user, `Added ${name} (${teamLabel(newTeam)}) in Settings.`)
     } catch (e) {
@@ -164,12 +176,35 @@ export function UsersTab() {
       </div>
 
       <div className="admin-main">
-      {loading ? <Loading /> : (
+      {loading ? <Loading /> : (<>
+        <div className="admin-people-tools">
+          <input
+            className="input admin-people-search"
+            type="search"
+            placeholder="Search by name or email"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            aria-label="Search people"
+          />
+          <div className="admin-people-show" role="radiogroup" aria-label="Show">
+            {[['signed', 'Signed in'], ['pending', 'Not signed in yet'], ['all', 'Everyone']].map(([id, label]) => (
+              <button key={id} type="button" role="radio" aria-checked={show === id} className={show === id ? 'on' : ''} onClick={() => setShow(id)}>
+                {label} <span className="admin-people-count">{counts[id]}</span>
+              </button>
+            ))}
+          </div>
+        </div>
         <div className="card admin-list admin-people">
           <div className="admin-item admin-people-head" aria-hidden="true">
             <span>Name</span><span>Team</span><span>Role</span><span>Simpro</span><span>Knowledge</span><span>Demo tracker</span>
           </div>
-          {users.map(u => (
+          {!shown.length && (
+            <p className="text-sm text-muted admin-people-none">
+              {words.length ? `No one matches “${search.trim()}”` : 'No one here'}
+              {show !== 'all' && counts.all > 0 ? <> in this list. <button type="button" className="admin-people-link" onClick={() => setShow('all')}>Show everyone</button></> : '.'}
+            </p>
+          )}
+          {shown.map(u => (
             <div key={u.uid} className="admin-item">
               <div style={{ flex: 1, minWidth: 180 }}>
                 <div className="admin-item-name">
@@ -211,7 +246,7 @@ export function UsersTab() {
             </div>
           ))}
         </div>
-      )}
+      </>)}
       </div>
 
       <Toast message={toast} />
