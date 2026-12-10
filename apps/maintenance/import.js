@@ -20,6 +20,9 @@ const FIELDS = [
   ['dueRaw', ['duedate', 'due', 'datedue', 'pmdue']],
   ['pmType', ['pmtype', 'type', 'pm']],
   ['status', ['status']],
+  ['scheduledRaw', ['scheduled', 'scheduleddate', 'datescheduled', 'booked', 'bookeddate']],
+  ['technician', ['technician', 'tech', 'engineer', 'technicians']],
+  ['simproJob', ['simprojobno', 'simprojob', 'simprojobnumber', 'jobno', 'jobnumber', 'job']],
   ['completeRaw', ['datecomplete', 'datecompleted', 'completed', 'completiondate']],
   ['notes', ['notes', 'note', 'comment', 'comments']],
   ['extraNotes', ['additionalnotes', 'extranotes', 'additionalnote', 'furthernotes']],
@@ -48,15 +51,16 @@ const cell = (row, i) => (i === undefined || row[i] == null ? '' : String(row[i]
 // String() on one yields "[object Object]", which parses as nothing.
 const raw = (row, i) => (i === undefined ? null : row[i] ?? null)
 
-function pickStatus(raw, dateComplete) {
+function pickStatus(raw, dateComplete, scheduled) {
   const s = norm(raw)
-  if (!s) return dateComplete ? 'Completed' : 'Not started'
+  if (!s) return dateComplete ? 'Completed' : scheduled ? 'Scheduled' : 'Not started'
   // "PACU - Completed" and similar: the sheet qualifies the status with which
   // part is done. Treat it as completed and keep the original wording in notes.
   // The sheet records who did it in the same breath as whether it is done.
   if (s.includes('complete')) return s.includes('biomed') ? 'Completed by Biomeds' : 'Completed'
   if (s.includes('progress')) return 'In progress'
   if (s.includes('hold')) return 'On hold'
+  if (s.includes('schedul') || s.includes('booked')) return 'Scheduled'
   return STATUSES.includes(String(raw).trim()) ? String(raw).trim() : 'Not started'
 }
 
@@ -118,13 +122,15 @@ export function parseSheet(rows, fallbackYear) {
       unreadable.push(typeof dueRaw === 'object' ? JSON.stringify(dueRaw) : String(dueRaw))
     }
     const complete = parseDue(raw(row, map.completeRaw))
-    const status = pickStatus(statusRaw, complete?.due)
+    const scheduled = parseDue(raw(row, map.scheduledRaw))
+    const status = pickStatus(statusRaw, complete?.due, scheduled?.due)
 
     // Keep the sheet's own wording when it said more than our four statuses do
     // ("PACU - Completed") rather than flattening it away.
     const original = String(statusRaw || '').trim()
     const keptStatus = original && norm(original) !== norm(status) ? `Sheet status: ${original}` : ''
-    const allNotes = [notes, keptStatus].filter(Boolean).join('\n')
+    // The page has one Notes field: the sheet's "Additional notes" go into it.
+    const allNotes = [notes, extraNotes, keptStatus].filter(Boolean).join('\n')
 
     entries.push({
       site,
@@ -137,9 +143,11 @@ export function parseSheet(rows, fallbackYear) {
       monthOnly: due ? due.monthOnly : true,
       pmType: pickPmType(cell(row, map.pmType)),
       status,
+      scheduled: scheduled?.due || '',
+      technician: cell(row, map.technician),
+      simproJob: cell(row, map.simproJob),
       dateComplete: complete?.due || '',
       notes: allNotes,
-      extraNotes,
     })
   }
 
