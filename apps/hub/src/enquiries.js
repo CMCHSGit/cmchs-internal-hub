@@ -12,6 +12,7 @@
 // The enquiry is written by the web-enquiries Apps Script (backend/apps-script/
 // web-enquiries), not by anyone's browser. The Sales and Management teams and the
 // admins read it and work it here: pick it up, note what happened, mark it done.
+// The Engineers team sees and works the "Service request" ones only.
 // firestore.rules enforces who sees and changes what. The activity log gets a line
 // when one is worked, never the customer's details.
 import { canView, sizeLabel, toBlob } from '../../asks/src/files.js'
@@ -29,6 +30,18 @@ export const statusOf = id => STATUSES.find(s => s.id === id) || STATUSES[0]
 /** Teams (besides admins) who see enquiries. The same list as isEnquiryTeam() in firestore.rules. */
 export const ENQUIRY_TEAMS = ['Sales', 'Management']
 export const isEnquiryTeam = me => !!me && (me.role === 'admin' || ENQUIRY_TEAMS.includes(me.team))
+
+/** The Engineers team sees the "Service request" enquiries only (firestore.rules: isServiceTeam, canSeeEnquiry). */
+export const SERVICE_TOPIC = 'Service request'
+export const SERVICE_TEAMS = ['Engineers']
+export const isServiceTeam = me => !!me && SERVICE_TEAMS.includes(me.team)
+/** What a person sees: 'all' (admins, Sales, Management), 'service' (Engineers), or null (nothing). */
+export const enquiryScope = me => (isEnquiryTeam(me) ? 'all' : isServiceTeam(me) ? 'service' : null)
+/** An Engineer's list and count must ask for the service requests, or the rules refuse them. */
+const scopedQuery = (f, db, scope, ...filters) => {
+  const rules = scope === 'service' ? [...filters, f.where('topic', '==', SERVICE_TOPIC)] : filters
+  return rules.length ? f.query(f.collection(db, 'webEnquiries'), ...rules) : f.collection(db, 'webEnquiries')
+}
 
 export const MAX_NOTE = 2000
 
@@ -56,14 +69,16 @@ async function fs() {
 }
 const withMs = d => ({ id: d.id, ...d.data(), createdMs: d.data().createdAt?.toMillis?.() || Date.now() })
 
-/** Every enquiry, ready sorted. Only the enquiry team may read them (the rules refuse anyone else). */
-export async function loadEnquiries() {
+/** Every enquiry this person may see, ready sorted: all of them, or for an Engineer the service requests (the rules refuse anyone else). */
+export async function loadEnquiries(me) {
+  const scope = enquiryScope(me)
   if (devMode) {
     if (!local.size) seedLocal()
-    return sortEnquiries([...local.values()])
+    const all = [...local.values()]
+    return sortEnquiries(scope === 'service' ? all.filter(e => e.topic === SERVICE_TOPIC) : all)
   }
   const { f, db } = await fs()
-  return sortEnquiries((await f.getDocs(f.collection(db, 'webEnquiries'))).docs.map(withMs))
+  return sortEnquiries((await f.getDocs(scopedQuery(f, db, scope))).docs.map(withMs))
 }
 
 /** The team member takes it on, so the others can see it's looked after. */
@@ -133,22 +148,22 @@ function seedLocal() {
 // ── The header's red count ────────────────────────────────────────────────
 
 /**
- * Whether this person is on the enquiry team (admin, Sales, Management), read from their
- * own user record: the header shows the Enquiries tab only to them.
+ * What this person sees (enquiryScope), read from their own user record: the header shows the Enquiries
+ * tab only to them. 'all', 'service' or null.
  */
-export async function canSeeEnquiries(uid) {
-  if (devMode) return true
+export async function enquiryAccess(uid) {
+  if (devMode) return 'all'
   const { f, db } = await fs()
   const snap = await f.getDoc(f.doc(db, 'users', uid))
-  return snap.exists() && isEnquiryTeam(snap.data())
+  return snap.exists() ? enquiryScope(snap.data()) : null
 }
 
 /**
  * Calls onCount(n) now and whenever the number of enquiries nobody has picked up yet changes,
  * as it happens. Returns the function that stops it. onError if the rules refuse (not the team).
  */
-export async function watchNewEnquiries(onCount, onError = () => {}) {
-  if (devMode) { if (!local.size) seedLocal(); onCount(newCount([...local.values()])); return () => {} }
+export async function watchNewEnquiries(onCount, onError = () => {}, scope = 'all') {
+  if (devMode) { if (!local.size) seedLocal(); onCount(newCount([...local.values()].filter(e => scope !== 'service' || e.topic === SERVICE_TOPIC))); return () => {} }
   const { f, db } = await fs()
-  return f.onSnapshot(f.query(f.collection(db, 'webEnquiries'), f.where('status', '==', 'new')), s => onCount(s.size), onError)
+  return f.onSnapshot(scopedQuery(f, db, scope, f.where('status', '==', 'new')), s => onCount(s.size), onError)
 }

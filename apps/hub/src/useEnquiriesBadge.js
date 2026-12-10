@@ -2,10 +2,11 @@
 // ("I'll take this" in Enquiries clears one). Worked out here for every page so it's there whichever section
 // is open, live as they arrive. It lands in shared/badges.js like Asks' and the demo tracker's, so it also
 // reaches the phone's bottom tabs and the app icon. Only the enquiry team (isEnquiryTeam) get the tab or the
-// count; everyone else's hook reads one user record and stops. Returns whether to show the tab.
+// count, and the Engineers team too, for the service requests only; everyone else's hook reads one user record
+// and stops. Returns whether to show the tab.
 import { useEffect, useState } from 'react'
 import { setBadge } from '../../../shared/badges.js'
-import { canSeeEnquiries, watchNewEnquiries } from './enquiries.js'
+import { enquiryAccess, watchNewEnquiries } from './enquiries.js'
 
 export default function useEnquiriesBadge(user, enabled) {
   const [allowed, setAllowed] = useState(false)
@@ -13,11 +14,11 @@ export default function useEnquiriesBadge(user, enabled) {
     if (!enabled || !user) { setAllowed(false); return }
     let live = true
     let off = () => {}
-    canSeeEnquiries(user.uid).then(async ok => {
+    enquiryAccess(user.uid).then(async scope => {
       if (!live) return
-      setAllowed(ok)
-      if (!ok) { setBadge('enquiries', 0); return }
-      const stop = await watchNewEnquiries(n => { if (live) setBadge('enquiries', n) }, () => { if (live) { setBadge('enquiries', 0); setAllowed(false) } })
+      setAllowed(!!scope)
+      if (!scope) { setBadge('enquiries', 0); return }
+      const stop = await watchNewEnquiries(n => { if (live) setBadge('enquiries', n) }, () => { if (live) { setBadge('enquiries', 0); setAllowed(false) } }, scope)
       if (live) off = stop; else stop()
     }).catch(e => console.warn('[shell] enquiries badge', e))
     return () => { live = false; off() }

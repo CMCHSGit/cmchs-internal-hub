@@ -173,11 +173,14 @@ The contact form on the public website (the chs-website repository, `FORM_ENDPOI
    form's fields and up to 5 attachments as base64.
 2. The script checks it (fields at their own lengths, the topic one of the form's, file
    types pdf / doc / docx / xls / xlsx / txt / png / jpg, 5 MB each and 10 MB together, a
-   hidden honeypot field, at most 40 an hour in all and 5 an hour from one address). Over
-   the limit it replies with a message that says to call 0800 424 797.
+   hidden honeypot field, a form sent in under 3 seconds, more than 3 web links in the message or
+   any in the name, the same message from the same address twice in 10 minutes counted once, at
+   most 40 an hour in all and 5 an hour from one address). Over the limit it replies with a message
+   that says to call 0800 424 797; a honeypot, a link in the name and a repeat are answered "sent"
+   and thrown away, and the first two are counted (never kept) as **Spam blocked** in Website stats.
 3. It writes the attachments' parts, then `webEnquiries/{id}`, and pushes the phones of the
-   **Sales** and **Management** teams and the **admins** ("New website enquiry", the topic
-   and the sender's first name, never the message). If `ENQUIRY_EMAIL_TO` is set it also **emails** them the details (name, organisation, email, phone, topic, product and the message, plus a link to the hub; no attachments, which stay in the hub), sent by Google's own mail from the account that owns the script, with Reply-To set to the customer so replying answers them. An email that fails never loses the enquiry: it is already saved. The **customer** also gets an automatic reply ("we have received your message and aim to reply within 1 working day", with 0800 424 797 for anything urgent) unless the property `AUTO_REPLY` is `off`. It is fixed wording plus the topic and a first name that is plain letters; nothing else they typed is repeated. Because the address is whatever the visitor typed, it is sent at most once per address in six hours and is skipped when fewer than 20 emails are left in the day's allowance, so the team's own email comes first. A customer who replies to it reaches `AUTO_REPLY_REPLY_TO`, or the first `ENQUIRY_EMAIL_TO` address if that isn't set.
+   **Sales** and **Management** teams and the **admins**, and for a **Service request** the
+   **Engineers** team too ("New website enquiry", the topic and the sender's first name, never the message). If `ENQUIRY_EMAIL_TO` is set it also **emails** them the details (name, organisation, email, phone, topic, product and the message, plus a link to the hub; no attachments, which stay in the hub), sent by Google's own mail from the account that owns the script, with Reply-To set to the customer so replying answers them. An email that fails never loses the enquiry: it is already saved. The **customer** also gets an automatic reply ("we have received your message and aim to reply within 1 working day", with 0800 424 797 for anything urgent) unless the property `AUTO_REPLY` is `off`. It is fixed wording plus the topic and a first name that is plain letters; nothing else they typed is repeated. Because the address is whatever the visitor typed, it is sent at most once per address in six hours and is skipped when fewer than 20 emails are left in the day's allowance, so the team's own email comes first. A customer who replies to it reaches `AUTO_REPLY_REPLY_TO`, or the first `ENQUIRY_EMAIL_TO` address if that isn't set.
 4. They work it in the Enquiries tab: **I'll take this**, a private note, Done. The
    hub never sends the customer anything; they reply from Outlook.
 
@@ -188,9 +191,31 @@ Script Properties. Logs give counts only, never names, addresses or messages.
 
 **Who sees them:** `isEnquiryTeam()` in `rules/firestore.rules` (Sales, Management, admins; the
 same list as `ENQUIRY_TEAMS` in the script and `apps/hub/src/enquiries.js`; a test checks they
-agree). Nobody creates one from a browser: the script's service account bypasses the rules.
-The team set status, note and who has it; only an admin deletes. **The rules must be published**
-(paste the whole `firestore.rules` into the Firebase console) or the tab says it can't read them.
+agree). The **Engineers** team (`isServiceTeam()`, `SERVICE_TEAMS`) sees and works the **Service request**
+enquiries only: their list asks for `topic == 'Service request'` (the rules refuse a list that doesn't),
+they get that tab and its red count and no Website stats. Nobody creates one from a browser: the script's
+service account bypasses the rules. The people who can see one set status, note and who has it; only an
+admin deletes. **The rules must be published** (paste the whole `firestore.rules` into the Firebase
+console) or the tab says it can't read them.
+
+### When something breaks, and the nightly backup
+
+- **At the moment it happens:** if an enquiry can't be saved, the visitor is told to call, and the
+  team is emailed **the enquiry itself** ("NOT SAVED IN THE HUB: …", attachments lost) so nothing is
+  lost, plus an alert. A failed phone push or team email also alerts. Alerts go to `ENQUIRY_ALERT_TO`
+  (else `ENQUIRY_EMAIL_TO`) and to the admins' phones, at most once an hour for each kind.
+- **Every day about 7am (`dailyCheck`, set up by running `installChecks()` once):** checks the service-account
+  key still works, the hub database can be read, the day's mail allowance isn't nearly used up (under 30
+  left), and that no enquiry has been waiting over a working day (the automatic reply promises one; a
+  Monday allows the weekend). Only a problem sends anything, plus a short "all well" email on Mondays
+  (with a note if no enquiry has arrived for 14 days, or no `ENQUIRY_EMAIL_TO` is set), so a silent
+  check can be told from a dead one. It reports to Settings → Background jobs as **Website form check**
+  (shows "Overdue" if the check itself stops). Alerts carry counts and topics only, never names or messages.
+- **Nightly backup:** `apps-script/backup` copies `webEnquiries` (and each attachment once) to Drive at 3am: folder
+  **CMCHS Website Enquiries Backups**, a JSON and a spreadsheet a night, kept a year, **Files/** for the
+  attachments. It holds customers' names, emails and messages, so keep that folder's sharing to the people who
+  need it. Run `checkWebEnquiriesBackup()` once and then `setupBackups()` is already covering it. It shows in
+  Background jobs as **Backup: website enquiries**. Restoring is by hand from the JSON.
 
 ### Setting it up (once)
 
@@ -201,9 +226,9 @@ The team set status, note and who has it; only an admin deletes. **The rules mus
 2. Project settings → Script properties: `FIREBASE_SERVICE_ACCOUNT_KEY` = the same JSON key as the
    proxy's `FCM_SERVICE_ACCOUNT_KEY`. (`FIREBASE_SCHEDULE_PROJECT_ID` only if it isn't
    `cmchsstaffschedule`.) Store it in LastPass as the other keys are; never paste it in chat.
-   Also `ENQUIRY_EMAIL_TO` = the addresses to email each enquiry to, separated by commas (leave it out for no email). Optional: `AUTO_REPLY` = `off` to stop the customer's automatic reply (it is on otherwise), and `AUTO_REPLY_REPLY_TO` = where their replies to it go.
+   Also `ENQUIRY_EMAIL_TO` = the addresses to email each enquiry to, separated by commas (leave it out for no email). Optional: `SERVICE_EMAIL_TO` = more addresses for the Service requests, and `ENQUIRY_ALERT_TO` = who hears when something breaks (the enquiry addresses otherwise). Optional: `AUTO_REPLY` = `off` to stop the customer's automatic reply (it is on otherwise), and `AUTO_REPLY_REPLY_TO` = where their replies to it go.
 3. Run `checkWebEnquiries` in the editor and approve the permissions (including sending email). It says whether
-   the key works, how many phones would be told, whether email and the customer's automatic reply are on, and saves nothing.
+   the key works, how many phones would be told (and for a service request), whether email and the customer's automatic reply are on, who hears about problems, and whether the daily check is scheduled; it saves nothing. Then run `installChecks()` once (approve the permission to set up a timer) and `dailyCheck()` once to see it work.
 4. Deploy → New deployment → Web app: **Execute as: Me**, **Who has access: Anyone**. Copy the
    `/exec` address (opening it in a browser should say "CHS website enquiries is live").
 5. Put that address in `FORM_ENDPOINT` in the website's `tools/build.mjs`, rebuild and push.
@@ -215,8 +240,8 @@ The team set status, note and who has it; only an admin deletes. **The rules mus
 
 **Changing the code:** `npx clasp push --force` does NOT make it live. Deploy a new version to the
 SAME deployment (`npx clasp deploy -i <deploymentId>`) and check the `/exec` address, as for the
-proxy. Not covered yet: a nightly backup of `webEnquiries` (the backup script doesn't copy it), and a
-per-person switch to mute the push.
+proxy. Not covered yet: a per-person switch to mute the push, and a CAPTCHA (Cloudflare Turnstile would be the
+free one; worth adding only if spam gets past the checks above).
 
 ### Website statistics
 

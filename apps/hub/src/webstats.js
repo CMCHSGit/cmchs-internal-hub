@@ -31,6 +31,7 @@ export const EVENT_LABELS = {
   phone: 'Phone number tapped',
   ask: '“Ask about this product” clicked',
   email: 'Email address clicked',
+  spam_blocked: 'Spam blocked (not saved)',
 }
 export const DEVICE_LABELS = { mobile: 'Phone', tablet: 'Tablet', desktop: 'Computer' }
 

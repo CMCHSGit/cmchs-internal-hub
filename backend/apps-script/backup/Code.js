@@ -94,6 +94,20 @@
  *   Same service account and IAM grant as the project tracker's backup;
  *   checkAsksBackup() says whether it can read. Independent of the others.
  *
+ * WEBSITE ENQUIRIES TOO (2026-12-11):
+ *   And what customers send through the public website's contact form
+ *   (webEnquiries, with their attachments' files/parts subcollections), kept
+ *   by the web-enquiries script. Drive folder "CMCHS Website Enquiries Backups":
+ *     - WebEnquiries-YYYY-MM-DD.json — every enquiry exactly as stored, and each
+ *       attachment's details (not its contents). Kept a year.
+ *     - WebEnquiries-YYYY-MM-DD.xlsx — one row per enquiry, to read without the hub.
+ *     - Files/<enquiryId>-<n>-<name> — each attachment saved once, the first night
+ *       it exists. Removed only when its enquiry is gone (an admin deleted it) and
+ *       it's over a year old.
+ *   These hold customers' names, emails, phone numbers and messages: keep the
+ *   folder's sharing to the few people who need it. Same service account as the
+ *   others; checkWebEnquiriesBackup() says whether it can read. Independent of the others.
+ *
  * THE HUB ACTIVITY LOG TOO (2026-10-30):
  *   And the hub's activity log — one line per action, who did what and when, from
  *   every tool (cmchs-internal-hub shared/activity.js; Firestore `activity` in the
@@ -168,6 +182,7 @@ function dailyBackup() {
   try { trackerJsonBackup_(); } catch (err) { console.error('Demo tracker JSON backup stopped:', err.toString()); }
   try { projectsBackup_(); } catch (err) { console.error('Project tracker backup stopped:', err.toString()); }
   try { asksBackup_(); } catch (err) { console.error('Asks backup stopped:', err.toString()); }
+  try { webEnquiriesBackup_(); } catch (err) { console.error('Website enquiries backup stopped:', err.toString()); }
   try { activityBackup_(); } catch (err) { console.error('Activity log backup stopped:', err.toString()); }
 }
 
@@ -729,6 +744,7 @@ function setupBackups() {
   checkTrackerJsonBackup();
   checkProjectsBackup();
   checkAsksBackup();
+  checkWebEnquiriesBackup();
   checkActivityBackup();
 }
 
@@ -911,6 +927,128 @@ function checkAsksBackup() {
 // Run from the editor to take an Asks backup now.
 function asksBackupNow() {
   asksBackup_();
+}
+
+// ── Website enquiries backup ─────────────────────────────────────────────────
+// See "WEBSITE ENQUIRIES TOO" at the top. Only counts go to the log, never names.
+
+const WEB_ENQUIRIES_FOLDER_NAME = 'CMCHS Website Enquiries Backups';
+const WEB_ENQUIRIES_FILES_FOLDER_NAME = 'Files';
+
+// Every enquiry, and what each attachment is (not its contents: webEnquiriesBackup_ reads those the night it first sees one).
+function readWebEnquiries_() {
+  const token = serviceAccountToken_('https://www.googleapis.com/auth/datastore', 'firestoreAccessToken');
+  if (!token) throw new Error('No service account token: set FIREBASE_SERVICE_ACCOUNT_KEY.');
+  const enquiries = readCollection_(token, 'webEnquiries');
+  const files = []; // { enquiryId, id, name, type, bytes, parts }
+  Object.keys(enquiries).forEach(function(id) {
+    if (!(enquiries[id].fileCount > 0)) return;
+    const f = readCollection_(token, 'webEnquiries/' + id + '/files');
+    Object.keys(f).forEach(function(n) { files.push(Object.assign({ enquiryId: id, id: n }, f[n])); });
+  });
+  return { enquiries: enquiries, files: files, token: token };
+}
+
+function webEnquiriesBackup_() {
+  try {
+    const r = readWebEnquiries_();
+    const folders = DriveApp.getFoldersByName(WEB_ENQUIRIES_FOLDER_NAME);
+    const folder  = folders.hasNext() ? folders.next() : DriveApp.createFolder(WEB_ENQUIRIES_FOLDER_NAME);
+    const sub     = folder.getFoldersByName(WEB_ENQUIRIES_FILES_FOLDER_NAME);
+    const fileFolder = sub.hasNext() ? sub.next() : folder.createFolder(WEB_ENQUIRIES_FILES_FOLDER_NAME);
+    const stamp   = Utilities.formatDate(new Date(), 'Pacific/Auckland', 'yyyy-MM-dd');
+    const name    = 'WebEnquiries-' + stamp;
+
+    // 1. Each attachment once, as <enquiryId>-<n>-<its name>. It never changes, so one already there is left alone.
+    const have = {};
+    const existing = fileFolder.getFiles();
+    while (existing.hasNext()) have[existing.next().getName().split('-').slice(0, 2).join('-')] = true;
+    let newFiles = 0;
+    r.files.forEach(function(f) {
+      const key = f.enquiryId + '-' + f.id;
+      f.file = WEB_ENQUIRIES_FILES_FOLDER_NAME + '/' + key + '-' + String(f.name || 'file').replace(/[\/:*?"<>|]/g, '_');
+      if (have[key]) return;
+      const parts = readCollection_(r.token, 'webEnquiries/' + f.enquiryId + '/files/' + f.id + '/parts');
+      const ids = Object.keys(parts);
+      if (ids.length < f.parts) return; // still being saved: tomorrow
+      const b64 = ids.sort(function(x, y) { return Number(x) - Number(y); }).map(function(n) { return parts[n].data || ''; }).join('');
+      fileFolder.createFile(Utilities.newBlob(Utilities.base64Decode(b64), f.type || 'application/octet-stream', f.file.split('/')[1]));
+      have[key] = true;
+      newFiles++;
+    });
+
+    // 2. Everything else exactly as stored.
+    const backup = {
+      kind: 'web-enquiries-backup',
+      version: 1,
+      takenAt: new Date().toISOString(),
+      source: 'nightly',
+      collections: { webEnquiries: r.enquiries },
+      files: r.files
+    };
+    folder.createFile(Utilities.newBlob(JSON.stringify(backup), 'application/json', name + '.json'));
+
+    // 3. A spreadsheet to read without the hub
+    const when = function(iso) { return iso ? Utilities.formatDate(new Date(iso), 'Pacific/Auckland', 'yyyy-MM-dd HH:mm') : ''; };
+    const STATUS = { new: 'New', picked: 'Being handled', done: 'Done' };
+    const list = Object.keys(r.enquiries).map(function(id) { return Object.assign({ id: id }, r.enquiries[id]); })
+      .sort(function(a, b) { return String(b.createdAt || '').localeCompare(String(a.createdAt || '')); });
+    const rows = [['Received (NZ)', 'Topic', 'Name', 'Organisation', 'Email', 'Phone', 'Product', 'Page', 'Status', 'Handled by', 'Note', 'Message', 'Attachments']]
+      .concat(list.map(function(e) {
+        return [when(e.createdAt), e.topic || '', e.name || '', e.organisation || '', e.email || '', e.phone || '', e.product || '', e.page || '',
+          STATUS[e.status] || e.status || '', e.handledBy || '', e.note || '', e.message || '', e.fileCount || 0];
+      }));
+    const ss = SpreadsheetApp.create('_temp_web_enquiries_backup');
+    const sheet = ss.getActiveSheet();
+    sheet.setName('Enquiries');
+    writeSheetRows_(sheet, rows, rows[0].length);
+    SpreadsheetApp.flush();
+    const blob = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + ss.getId() + '/export?format=xlsx', {
+      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }
+    }).getBlob().setName(name + '.xlsx');
+    folder.createFile(blob);
+    DriveApp.getFileById(ss.getId()).setTrashed(true);
+
+    // 4. Keep a year of nightly files. An attachment goes only once its enquiry has been deleted and it is over a year old.
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - 365);
+    const nightly = folder.getFiles();
+    while (nightly.hasNext()) {
+      const f = nightly.next();
+      if (f.getDateCreated() < cutoff) f.setTrashed(true);
+    }
+    const saved = fileFolder.getFiles();
+    while (saved.hasNext()) {
+      const f = saved.next();
+      if (f.getDateCreated() < cutoff && !r.enquiries[f.getName().split('-')[0]]) f.setTrashed(true);
+    }
+
+    reportJob_('backup-web-enquiries', true, 'Backup written: ' + list.length + ' enquiries, ' + r.files.length + ' attachments');
+    console.log('Website enquiries backup complete: ' + name + ' (' + list.length + ' enquiries, ' + r.files.length + ' attachments, ' + newFiles + ' new)');
+  } catch (err) {
+    reportJob_('backup-web-enquiries', false, err.toString());
+    console.error('Website enquiries backup failed:', err.toString());
+    try {
+      MailApp.sendEmail(NOTIFY_EMAIL, 'Website Enquiries Backup Failed - ' + new Date().toDateString(),
+        'The nightly website enquiries backup failed.\n\nError: ' + err.toString() + '\n\nRun checkWebEnquiriesBackup() in the Apps Script editor to see why.');
+    } catch (mailErr) { console.error('Could not send the failure email:', mailErr.toString()); }
+  }
+}
+
+// Run from the editor: reads the enquiries and logs counts, writes nothing.
+function checkWebEnquiriesBackup() {
+  CacheService.getScriptCache().remove('firestoreAccessToken');
+  try {
+    const r = readWebEnquiries_();
+    Logger.log('READY — the website enquiries backup can read: ' + Object.keys(r.enquiries).length + ' enquiries, ' + r.files.length + ' attachments.');
+  } catch (err) {
+    Logger.log('NOT READY — ' + String(err.message).replace(/\.+$/, '') + '. Same fix as checkProjectsBackup(): it uses the same service account.');
+  }
+}
+
+// Run from the editor to take a website enquiries backup now.
+function webEnquiriesBackupNow() {
+  webEnquiriesBackup_();
 }
 
 // ── Hub activity log backup ──────────────────────────────────────────────────
