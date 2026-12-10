@@ -15,6 +15,7 @@ import { auth, db } from '../../schedule/src/firebase.js'
 import { PROXY_URL } from '../../../shared/proxy.js'
 import { logActivity } from '../../../shared/activity.js'
 import { activityLine, addDays } from './model.js'
+import { toBlob } from './dockets.js'
 
 export const COL = 'deliveries'
 const SETTINGS = ['settings', 'deliveries']
@@ -32,7 +33,7 @@ const eventOf = (type, me) => ({ id: newEventId(), type, by: me.uid, atMs: Date.
 
 // ── Made-up data for npm run dev ───────────────────────────────────────────────────────────────────
 
-const local = { trips: null, settings: { bookers: ['dev-ops'] }, tripSubs: new Set(), setSubs: new Set() }
+const local = { trips: null, settings: { bookers: ['dev-ops'] }, tripSubs: new Set(), setSubs: new Set(), dockets: {}, docketSubs: {} }
 function localTrips() {
   if (local.trips) return local.trips
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Pacific/Auckland' }).format(new Date())
@@ -149,4 +150,66 @@ export async function saveBookers(uids, me) {
   const next = { bookers: [...new Set(uids)].slice(0, 20), by: me.name, at: Date.now() }
   if (!live) { local.settings = next; local.setSubs.forEach((cb) => cb({ ...next })) } else await setDoc(doc(db, ...SETTINGS), next)
   logActivity(me, activityLine('bookers', next.bookers), { app: 'deliveries' })
+}
+
+// ── Delivery dockets (dockets.js says how they're kept) ──────────────────────────────────────────
+
+const tellLocalDockets = (tripId) => {
+  const all = (local.dockets[tripId] || []).map(({ partsData, ...d }) => ({ ...d }))
+  ;(local.docketSubs[tripId] || new Set()).forEach((cb) => cb(all))
+}
+
+/** A trip's dockets (what each is, not its contents), oldest first, live: cb([{ id, uid, name, type, bytes, parts, atMs }]). */
+export function watchDockets(tripId, cb) {
+  if (!live) {
+    const subs = (local.docketSubs[tripId] ||= new Set())
+    subs.add(cb)
+    setTimeout(() => tellLocalDockets(tripId), 0)
+    return () => subs.delete(cb)
+  }
+  return onSnapshot(collection(db, COL, tripId, 'dockets'),
+    (s) => cb(s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.atMs || 0) - (b.atMs || 0))),
+    (e) => { console.warn('[deliveries] dockets not read', e?.code || e); cb([]) })
+}
+
+/** Attaches a docket (from dockets.js readDocket: { name, type, bytes, parts }) to a trip: what it is and its parts, in one batch. */
+export async function addDocket(trip, f, me) {
+  const meta = { uid: me.uid, name: f.name, type: f.type, bytes: f.bytes, parts: f.parts.length, atMs: Date.now() }
+  if (!live) {
+    ;(local.dockets[trip.id] ||= []).push({ id: 'dk' + newEventId(), ...meta, partsData: f.parts })
+    tellLocalDockets(trip.id)
+  } else {
+    const ref = doc(collection(db, COL, trip.id, 'dockets'))
+    const b = writeBatch(db)
+    b.set(ref, meta)
+    f.parts.forEach((data, i) => b.set(doc(db, COL, trip.id, 'dockets', ref.id, 'parts', String(i)), { data }))
+    await b.commit()
+  }
+  logActivity(me, activityLine('docket', [trip]), { app: 'deliveries' })
+}
+
+/** A docket's contents as a Blob (typed so the browser only shows the kinds that are safe to show). */
+export async function openDocket(trip, d) {
+  let parts
+  if (!live) parts = (local.dockets[trip.id] || []).find((x) => x.id === d.id)?.partsData || []
+  else {
+    const s = await getDocs(collection(db, COL, trip.id, 'dockets', d.id, 'parts'))
+    if (s.size < d.parts) throw new Error('It hasn’t finished uploading yet.')
+    parts = s.docs.sort((x, y) => Number(x.id) - Number(y.id)).map((x) => x.data().data)
+  }
+  return toBlob(parts, d.type)
+}
+
+/** Removes a docket: its parts, then what it is, in one batch (whoever added it, or an admin). */
+export async function removeDocket(trip, d, me) {
+  if (!live) {
+    local.dockets[trip.id] = (local.dockets[trip.id] || []).filter((x) => x.id !== d.id)
+    tellLocalDockets(trip.id)
+  } else {
+    const b = writeBatch(db)
+    for (let i = 0; i < (d.parts || 0); i++) b.delete(doc(db, COL, trip.id, 'dockets', d.id, 'parts', String(i)))
+    b.delete(doc(db, COL, trip.id, 'dockets', d.id))
+    await b.commit()
+  }
+  logActivity(me, activityLine('docket-removed', [trip]), { app: 'deliveries' })
 }

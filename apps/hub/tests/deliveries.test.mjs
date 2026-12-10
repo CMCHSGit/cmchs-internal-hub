@@ -214,6 +214,8 @@ test('the hired truck: hire company, size and fuel in a few words, on the sheetâ
   assert.ok(sheetHtml({ kind: 'deliver', booking: { company: 'Example Hire' }, truck: { collectDay: '2026-12-14', collectTime: '7:30 am' } })
     .includes('<span>Truck:</span> Example Hire Â· collect it 14-Dec-2026 7:30 am</div>'), 'when the driver collects the hired truck')
   assert.equal(activityLine('rebooked', [{ kind: 'deliver' }]), 'Changed the booking of a delivery')
+  assert.equal(activityLine('docket', [{ kind: 'collect' }]), 'Attached a delivery docket to a collection')
+  assert.equal(activityLine('docket-removed', [{ kind: 'deliver' }]), 'Removed a delivery docket from a delivery')
 })
 
 test('the email trail is never printed', () => {

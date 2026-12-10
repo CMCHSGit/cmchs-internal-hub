@@ -2,13 +2,14 @@
 
    #/            the trips: To book (soonest first), Booked, Done, All; search
    #/new         a trip added by hand (a sale, an install: anything not from a demo loan), the whole sheet on one page
-   #/<id>        one trip: when it's booked (day, time, company, driver), its sheet (kept until Save), print, done, cancel
+   #/<id>        one trip: when it's booked (day, time, company, driver), its sheet (kept until Save), its delivery
+                 dockets (optional; attached at once), print, done, cancel
    #/settings    who books the trucks (an admin changes it)
 
    Trips from a demo loan are asked for in the tracker (New loan, or a loan's Delivery truck button) and follow the
    loan's dates. Rules are model.js's, data store.js's. */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Plus, Printer, Settings2, Truck, X } from 'lucide-react'
+import { ArrowLeft, Paperclip, Plus, Printer, Settings2, Truck, X } from 'lucide-react'
 import { AuthProvider, useAuth } from '../../schedule/src/contexts/AuthContext'
 import { Alert, Badge, Button, Loading, Tag, Toast, useConfirm, useToast } from '../../../shared/ui/index.jsx'
 import { qrSvg } from '../../qr/src/qr.js'
@@ -16,7 +17,8 @@ import {
   BRANDS, CHECKS, FUELS, KINDS, MAPS_HOW, MAX_REPS, STATUSES, truckLine, brandOf, repText, repsOf, simproJobNo, simproJobUrl, VIEWS, activityLine, blankTrip, fmtDate, fmtDay, isoDay, loanFinished, movedSinceBooked, safeLink, sheetHtml,
   tripProblem, tripState, tripsFor, viewCounts,
 } from './model.js'
-import { addTrips, changeTrip, loadPeople, saveBookers, testMode, watchLoans, watchSettings, watchTrips } from './store.js'
+import { addDocket, addTrips, changeTrip, loadPeople, openDocket, removeDocket, saveBookers, testMode, watchDockets, watchLoans, watchSettings, watchTrips } from './store.js'
+import { canView, readDocket, sizeLabel } from './dockets.js'
 
 const todayNz = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Pacific/Auckland' }).format(new Date())
 const loanLink = (batchId) => `/equipment/#/loans?open=${encodeURIComponent('loan:' + batchId)}`
@@ -246,6 +248,7 @@ function TripView({ trip, ctx }) {
           <span className="dl-note" role="status">{dirty ? 'Changes not saved yet.' : 'All saved.'}</span>
         </div>
       </section>
+      <Dockets trip={trip} me={me} people={ctx.people} showToast={showToast} />
       {trip.status !== 'cancelled' && trip.status !== 'done' && (
         <div className="dl-foot"><Button variant="ghost" className="dl-danger" onClick={cancel} disabled={busy}>Cancel this trip</Button></div>
       )}
@@ -490,6 +493,85 @@ function RepRows({ reps, onChange, people }) {
   )
 }
 
+// ── Delivery dockets ─────────────────────────────────────────────────────────────────────────────
+
+const nzDay = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Pacific/Auckland' }).format(new Date(ms))
+
+/** Picks dockets (a PDF, or a photo of it; on a phone, the camera too) and hands the files to onFiles. */
+function AttachDocket({ busy, onFiles }) {
+  return (
+    <label className={`btn btn-secondary btn-sm dl-attach${busy ? ' is-busy' : ''}`}>
+      <Paperclip size={16} aria-hidden="true" /> {busy ? 'Attaching…' : 'Attach a docket'}
+      <input type="file" accept="application/pdf,image/*" multiple hidden disabled={busy}
+        onChange={(e) => { const files = [...e.target.files]; e.target.value = ''; if (files.length) onFiles(files) }} />
+    </label>
+  )
+}
+
+/** Opens a saved docket: a PDF or photo in a new tab on a computer, anything else (and anything on a phone) downloaded. */
+async function openSaved(trip, d) {
+  const view = canView(d.type) && !window.matchMedia('(pointer: coarse)').matches
+  const tab = view ? window.open('', '_blank') : null
+  try {
+    const url = URL.createObjectURL(await openDocket(trip, d))
+    if (tab) tab.location.href = url
+    else {
+      const a = document.createElement('a')
+      a.href = url
+      a.download = d.name
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 60000)
+  } catch (e) {
+    tab?.close()
+    throw e
+  }
+}
+
+/** A trip's delivery dockets: optional, attached as soon as they're picked (not with the sheet's Save). */
+function Dockets({ trip, me, people, showToast }) {
+  const [list, setList] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [confirmDialog, confirm] = useConfirm()
+  useEffect(() => watchDockets(trip.id, setList), [trip.id])
+  async function add(files) {
+    setBusy(true)
+    let n = 0
+    for (const file of files) {
+      try { await addDocket(trip, await readDocket(file), me); n++ } catch (e) { showToast('Not attached: ' + (e?.code ? readError(e) : e?.message || e)) }
+    }
+    setBusy(false)
+    if (n) showToast(n === 1 ? 'Docket attached.' : `${n} dockets attached.`)
+  }
+  async function remove(d) {
+    if (!(await confirm({ title: 'Remove this docket?', message: `${d.name} is removed from this ${KINDS[trip.kind]?.toLowerCase() || 'trip'} for everyone.`, confirmLabel: 'Remove it', cancelLabel: 'Keep it', danger: true }))) return
+    try { await removeDocket(trip, d, me); showToast('Removed.') } catch (e) { showToast('Not removed: ' + readError(e)) }
+  }
+  return (
+    <section className="card dl-card">
+      <h2 className="dl-h2">Delivery docket</h2>
+      <p className="dl-note">Optional: the delivery docket, a PDF or a photo of it, up to 5 MB each. It’s saved as soon as it’s attached.</p>
+      {list?.length > 0 && (
+        <ul className="dl-files">
+          {list.map((d) => (
+            <li key={d.id}>
+              <button type="button" className="link-btn dl-file" onClick={() => openSaved(trip, d).catch((e) => showToast(`Couldn’t open ${d.name}: ${e.message || e}`))}>
+                <Paperclip size={14} aria-hidden="true" /> {d.name}
+              </button>
+              <span className="dl-note">{sizeLabel(d.bytes)} · {people.find((p) => p.uid === d.uid)?.name || 'someone'}, {fmtDate(nzDay(d.atMs))}</span>
+              {(d.uid === me.uid || me.admin) && <button type="button" className="dl-x" onClick={() => remove(d)} aria-label={`Remove ${d.name}`}><X size={16} aria-hidden="true" /></button>}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div><AttachDocket busy={busy} onFiles={add} /></div>
+      {confirmDialog}
+    </section>
+  )
+}
+
 // ── New, by hand ─────────────────────────────────────────────────────────────────────────────────
 
 function NewTrip({ ctx }) {
@@ -497,7 +579,16 @@ function NewTrip({ ctx }) {
   const [f, setF] = useState(() => blankTrip(me, today))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [dockets, setDockets] = useState([]) // read (dockets.js readDocket), attached once the trip is saved
+  const [reading, setReading] = useState(false)
   const onField = (k, v) => setF((x) => ({ ...x, [k]: v }))
+  async function pick(files) {
+    setReading(true)
+    for (const file of files) {
+      try { const d = await readDocket(file); setDockets((x) => [...x, d]) } catch (e) { setError(e.message || String(e)) }
+    }
+    setReading(false)
+  }
   async function submit(e) {
     e.preventDefault()
     const problem = tripProblem(f)
@@ -507,7 +598,10 @@ function NewTrip({ ctx }) {
       const now = Date.now()
       const reps = repsOf(f)
       const [id] = await addTrips([{ ...f, reps, repContact: repText(reps), simproJob: String(f.simproJob || '').trim(), emails: String(f.emails || '').trim(), date: isoDay(f.date), createdAt: now, updatedAt: now }], me)
-      showToast(ctx.bookers.length ? `Saved. ${ctx.bookers.join(' and ')} ${ctx.bookers.length === 1 ? 'is' : 'are'} told.` : 'Saved.')
+      let unattached = 0
+      for (const d of dockets) { try { await addDocket({ id, kind: f.kind }, d, me) } catch { unattached++ } }
+      showToast((ctx.bookers.length ? `Saved. ${ctx.bookers.join(' and ')} ${ctx.bookers.length === 1 ? 'is' : 'are'} told.` : 'Saved.')
+        + (unattached ? ` ${unattached === 1 ? 'A docket wasn’t' : unattached + ' dockets weren’t'} attached: attach ${unattached === 1 ? 'it' : 'them'} again on the trip.` : ''))
       go(id)
     } catch (err) { setError(readError(err)) } finally { setBusy(false) }
   }
@@ -518,6 +612,22 @@ function NewTrip({ ctx }) {
       <p className="dl-sub">For a truck that isn’t for a demo loan (a demo loan asks for its own, in the tracker). Fill in the whole Delivery Process sheet here; whoever books the trucks is told when it’s saved.</p>
       <form className="card dl-card" onSubmit={submit}>
         <SheetFields f={f} onField={onField} people={ctx.people} isNew today={today} />
+        <div className="field">
+          <span className="field-label">Delivery docket</span>
+          {dockets.length > 0 && (
+            <ul className="dl-files">
+              {dockets.map((d, i) => (
+                <li key={i}>
+                  <span className="dl-file"><Paperclip size={14} aria-hidden="true" /> {d.name}</span>
+                  <span className="dl-note">{sizeLabel(d.bytes)}</span>
+                  <button type="button" className="dl-x" onClick={() => setDockets((x) => x.filter((_, j) => j !== i))} aria-label={`Leave ${d.name} out`}><X size={16} aria-hidden="true" /></button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div><AttachDocket busy={reading} onFiles={pick} /></div>
+          <p className="dl-note">Optional: a PDF or a photo of it, up to 5 MB each. It can be attached later on the trip too.</p>
+        </div>
         {error && <Alert tone="critical" title="Not saved yet">{error}</Alert>}
         <div className="dl-actions">
           <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save and tell the booker'}</Button>

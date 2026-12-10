@@ -14,6 +14,7 @@ the operations manager is told to book it, ideally a week before. The paper "Del
 | `src/store.js` | Firestore: `deliveries/{id}`, `settings/deliveries` (`bookers`), the loans the trips come from (read only). A change someone should hear about carries an `event` and only the ids go to the proxy (`notifyDelivery`). With no `.env` it keeps made-up trips in memory; `npm run dev` never tells anyone; nor does a test-mode loan's trip (`test`). |
 | `src/App.jsx`, `deliveries.css` | The page: the list (`#/`), a trip (`#/<id>`: book it, the sheet kept as typed until **Save** (asked before leaving with changes; Print saves first), print, done, cancel), New delivery (`#/new`: the whole sheet on one page, one Save), Who books (`#/settings`, an admin changes it). `SheetFields` is the sheet's boxes for both; `RepRows` the rep contacts (a name on the staff list fills in their work mobile and keeps their uid). |
 | A trip's fields | Beside the sheet's: `booking` `{ day, time, company, driver, ref }` (the truck delivery's day and time, the hire company; **at most 5 keys**, the rules' limit), `truck` `{ size, fuel: 'diesel' \| 'ev', collectDay, collectTime }` (the rest of the booking, kept apart so the rules needn't change), `driverUid` (the driver, one of our staff, picked from the list; a new booking starts with the last trip's driver), `emails` (the **email trail**: the chain already sent about it, pasted for reference; never printed, never sent, never logged; no patient details). The sheet prints the hire truck and when it's collected on its own Truck line. Booking a booked trip again is a `rebooked` event. |
+| `src/dockets.js` | **Delivery dockets** (optional): a PDF or a photo, up to 5 MB, kept as Asks keeps files (`apps/asks/src/files.js`): `deliveries/{id}/dockets/{did}` `{ uid, name, type, bytes, parts, atMs }` and its `parts/{0..9}` `{ data }`, written in one batch. A big photo is made a smaller JPEG first. Attached at once (not with the sheet's Save); New delivery attaches them once the trip is saved. Whoever added one, or an admin, removes it. Logged as attached / removed, never the file's name. |
 | `../equipment/src/Trucks.jsx` | The tracker's side: New loan's Delivery truck ticks, a loan's Delivery truck button, the truck line on a loan card. |
 
 **Who is told** (`backend/apps-script/proxy/Code.js`, "Deliveries"): a truck asked for → the bookers; booked or its booking
@@ -25,7 +26,8 @@ cancelled → the bookers, and everyone on it if it had been booked; each mornin
 Change both together, then deploy the proxy (`clasp push` **and** `clasp deploy -i <id>`, `backend/README.md`).
 
 **Rules** (`rules/firestore.rules`, `isDelivery`; `rules/tests/deliveries-rules.test.mjs`): staff read and change trips,
-nobody deletes one, who asked and the loan never change, an `event` is the caller's own; only an admin sets who books.
+nobody deletes one, who asked and the loan never change, an `event` is the caller's own; only an admin sets who books;
+a docket is added in its adder's name with no more parts than it says, never changed, removed by its adder or an admin.
 A push doesn't publish them: paste the whole file into the Firebase console.
 
 **Privacy:** a trip holds a customer, a site contact and an address for the driver; never patient details (QP33). Logs
