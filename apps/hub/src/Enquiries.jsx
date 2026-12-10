@@ -81,9 +81,12 @@ function EnquiryCard({ e, ctx, onChange, onDeleted }) {
   const [note, setNote] = useState(e.note || '')
   const [busy, setBusy] = useState(false)
   const [files, setFiles] = useState(null)
+  const [expanded, setExpanded] = useState(false)
+  const isDone = (e.status || 'new') === 'done'
+  const collapsed = isDone && !expanded // finished ones show one line, like an inbox row
   const dirty = status !== (e.status || 'new') || note !== (e.note || '')
   useEffect(() => { setStatus(e.status || 'new'); setNote(e.note || '') }, [e.status, e.note])
-  useEffect(() => { if (e.fileCount > 0) loadFiles(e).then(setFiles).catch(err => { console.error(err); setFiles([]) }) }, [e.id])
+  useEffect(() => { if (e.fileCount > 0 && !collapsed) loadFiles(e).then(setFiles).catch(err => { console.error(err); setFiles([]) }) }, [e.id, collapsed])
 
   async function run(fn, done) {
     setBusy(true)
@@ -104,6 +107,31 @@ function EnquiryCard({ e, ctx, onChange, onDeleted }) {
   }
   const when = e.createdMs ? shortDate(isoToday(new Date(e.createdMs))) : ''
 
+  if (collapsed) {
+    const clip = e.fileCount > 0 ? `${e.fileCount} attachment${e.fileCount === 1 ? '' : 's'}` : ''
+    return (
+      <article className="card mg-request mg-enq-done">
+        <button type="button" className="mg-enq-toggle" aria-expanded="false" onClick={() => setExpanded(true)}>
+          <span className="mg-row-text">
+            <span className="news-meta">
+              <EnquiryStatus id={e.status} />
+              <span className="caption">{e.topic}</span>
+              {e.product && <span className="caption">{e.product}</span>}
+              <span className="caption">{when}</span>
+              {clip && <span className="mg-clip" role="img" aria-label={clip} title={clip}><Icon name="paperclip" size={14} /></span>}
+            </span>
+            <span className="person-name">{e.name}{e.organisation ? ` · ${e.organisation}` : ''}</span>
+            <span className="caption">{e.email}{e.phone ? ` · ${e.phone}` : ''}</span>
+          </span>
+          <Icon name="chevron-down" size={16} />
+        </button>
+        {ctx.me.role === 'admin' && (
+          <button className="icon-btn" onClick={remove} aria-label="Delete" title="Delete"><Icon name="trash" size={16} /></button>
+        )}
+      </article>
+    )
+  }
+
   return (
     <article className="card mg-request">
       <div className="mg-row-text">
@@ -112,6 +140,7 @@ function EnquiryCard({ e, ctx, onChange, onDeleted }) {
           <span className="caption">{e.topic}</span>
           {e.product && <span className="caption">{e.product}</span>}
           <span className="caption">{when}</span>
+          {isDone && <button type="button" className="btn btn-secondary mg-enq-hide" aria-expanded="true" onClick={() => setExpanded(false)}>Hide details</button>}
         </div>
         <span className="person-name">{e.name}{e.organisation ? ` · ${e.organisation}` : ''}</span>
         <span className="caption">
