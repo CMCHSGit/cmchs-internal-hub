@@ -6,8 +6,10 @@
 //                  as the team-wide email (copies into Outlook formatted)
 //   Tool requests  anyone asks for a tool; others +1; engineering replies
 //   Feedback       a short survey per tool; engineering sees the averages
+//   Website enquiries  what customers send through the contact form on the public
+//                  website; Sales, Management and admins pick them up and finish them
 //
-// Data and who-can-do-what: news.js, requests.js, suggest.js, emailSplit.js.
+// Data and who-can-do-what: news.js, requests.js, enquiries.js, suggest.js, emailSplit.js.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Icon from './Icon.jsx'
 import { Dialog, Linked, Toast, failMsg, useToast } from './ui.jsx'
@@ -24,13 +26,17 @@ import {
   saveAnnouncement, shortDate, addDays,
 } from './news.js'
 import {
+  MAX_NOTE, STATUSES as ENQUIRY_STATUSES, canView, deleteEnquiry, isEnquiryTeam, loadEnquiries, loadFileBlob, loadFiles, newCount, pickUp, replyTo, saveWork, sizeLabel,
+  statusOf as enquiryStatusOf,
+} from './enquiries.js'
+import {
   STATUSES, URGENCY, deleteRequest, feedbackSummary, isEngineering, loadRequests, respond, sendRequest, statusOf, toggleVote,
 } from './requests.js'
 
 // New posts in these categories notify everyone's phones unless unticked.
 const NOTIFY_BY_DEFAULT = ['Announcements', 'Events']
 
-const TABS = [['news', 'News'], ['requests', 'Tool requests'], ['feedback', 'Feedback']]
+const TABS = [['news', 'News'], ['requests', 'Tool requests'], ['feedback', 'Feedback'], ['enquiries', 'Website enquiries']]
 const TOOL_NAMES = { hub: 'The Internal Hub overall', ...Object.fromEntries(tools.map(t => [t.id, t.name])) }
 
 export default function Manage({ user, route }) {
@@ -50,17 +56,18 @@ export default function Manage({ user, route }) {
         <div className="section-head-text">
           <span className="section-stripes" aria-hidden="true"><span style={{ background: '#ef7d00' }} /><span style={{ background: '#554596' }} /></span>
           <span className="chs-overline">Manage</span>
-          <h2>{tab === 'news' ? 'News and announcements' : tab === 'requests' ? 'Tool requests' : 'Feedback'}</h2>
+          <h2>{tab === 'news' ? 'News and announcements' : tab === 'requests' ? 'Tool requests' : tab === 'enquiries' ? 'Website enquiries' : 'Feedback'}</h2>
         </div>
       </div>
       <div className="pp-tabs" role="tablist">
-        {TABS.map(([id, label]) => (
+        {TABS.filter(([id]) => id !== 'enquiries' || isEnquiryTeam(ctx.me)).map(([id, label]) => (
           <a key={id} role="tab" aria-selected={tab === id} className={`pp-tab ${tab === id ? 'on' : ''}`} href={id === 'news' ? '#/manage' : `#/manage/${id}`}>{label}</a>
         ))}
       </div>
       {tab === 'news' && <NewsTab ctx={ctx} />}
       {tab === 'requests' && <RequestsTab ctx={ctx} />}
       {tab === 'feedback' && <FeedbackTab ctx={ctx} />}
+      {tab === 'enquiries' && <EnquiriesTab ctx={ctx} />}
       <Toast text={toast} />
     </main>
   )
@@ -881,5 +888,128 @@ function FeedbackTab({ ctx }) {
         </div>
       )}
     </div>
+  )
+}
+
+// ── Website enquiries ─────────────────────────────────────────────────────
+
+function EnquiriesTab({ ctx }) {
+  const [list, setList] = useState(null)
+  const [error, setError] = useState('')
+  const [show, setShow] = useState('open') // open | done | all
+  const allowed = isEnquiryTeam(ctx.me)
+  const reload = () => loadEnquiries().then(setList).catch(e => {
+    console.error(e)
+    setError(e?.code === 'permission-denied' ? 'Enquiries can’t be read yet: the Firestore rules for them haven’t been published.' : 'Couldn’t load them. Refresh to try again.')
+    setList([])
+  })
+  useEffect(() => { if (allowed) reload() }, [allowed])
+  if (!allowed) return <div className="alert">Website enquiries are for the Sales and Management teams and admins.</div>
+  if (!list) return <span className="caption">Loading…</span>
+
+  const shown = list.filter(e => show === 'all' || (show === 'done') === ((e.status || 'new') === 'done'))
+  const patch = (id, x) => setList(l => l.map(y => (y.id === id ? { ...y, ...x } : y)))
+  const waiting = newCount(list)
+
+  return (
+    <div className="stack-16">
+      <div className="card mg-note">
+        <span className="body-sm">What customers send through the contact form on the website. Sales, Management and admins get a push when one arrives. Pick it up so others know it’s looked after, reply to the customer from Outlook, then mark it done. Notes are private to the team.</span>
+        <span className="caption">{waiting ? `${waiting} waiting for someone to pick up` : 'Nothing waiting'}</span>
+      </div>
+      <div className="mg-actions" role="group" aria-label="Show">
+        {[['open', 'Open'], ['done', 'Done'], ['all', 'All']].map(([id, label]) => (
+          <button key={id} className={`btn ${show === id ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={show === id} onClick={() => setShow(id)}>{label}</button>
+        ))}
+      </div>
+      {error && <div className="alert">{error}</div>}
+      {shown.length
+        ? <div className="mg-list">{shown.map(e => <EnquiryCard key={e.id} e={e} ctx={ctx} onChange={x => patch(e.id, x)} onDeleted={reload} />)}</div>
+        : !error && <div className="card pp-empty">{show === 'done' ? 'Nothing finished yet.' : 'No open enquiries.'}</div>}
+    </div>
+  )
+}
+
+function EnquiryStatus({ id }) {
+  const s = enquiryStatusOf(id)
+  return <span className={`badge mg-status-${s.tone}`}>{s.label}</span>
+}
+
+function EnquiryCard({ e, ctx, onChange, onDeleted }) {
+  const [status, setStatus] = useState(e.status || 'new')
+  const [note, setNote] = useState(e.note || '')
+  const [busy, setBusy] = useState(false)
+  const [files, setFiles] = useState(null)
+  const dirty = status !== (e.status || 'new') || note !== (e.note || '')
+  useEffect(() => { setStatus(e.status || 'new'); setNote(e.note || '') }, [e.status, e.note])
+  useEffect(() => { if (e.fileCount > 0) loadFiles(e).then(setFiles).catch(err => { console.error(err); setFiles([]) }) }, [e.id])
+
+  async function run(fn, done) {
+    setBusy(true)
+    try { onChange(await fn()); ctx.showToast(done) } catch (err) { ctx.showToast(failMsg(err)) } finally { setBusy(false) }
+  }
+  async function open(file) {
+    try {
+      const blob = await loadFileBlob(e, file)
+      const url = URL.createObjectURL(blob)
+      if (canView(file.type)) window.open(url, '_blank', 'noopener')
+      else { const a = document.createElement('a'); a.href = url; a.download = file.name; a.click() }
+      setTimeout(() => URL.revokeObjectURL(url), 60000)
+    } catch (err) { ctx.showToast(failMsg(err)) }
+  }
+  async function remove() {
+    if (!confirm('Delete this enquiry and its attachments? This can’t be undone.')) return
+    try { await deleteEnquiry(e); onDeleted() } catch (err) { ctx.showToast(failMsg(err)) }
+  }
+  const when = e.createdMs ? shortDate(isoToday(new Date(e.createdMs))) : ''
+
+  return (
+    <article className="card mg-request">
+      <div className="mg-row-text">
+        <div className="news-meta">
+          <EnquiryStatus id={e.status} />
+          <span className="caption">{e.topic}</span>
+          {e.product && <span className="caption">{e.product}</span>}
+          <span className="caption">{when}</span>
+        </div>
+        <span className="person-name">{e.name}{e.organisation ? ` · ${e.organisation}` : ''}</span>
+        <span className="caption">
+          <a href={`mailto:${e.email}`}>{e.email}</a>{e.phone ? ` · ${e.phone}` : ''}
+        </span>
+        <span className="body-sm mg-pre">{e.message}</span>
+        {e.page && <span className="caption">Sent from {e.page}</span>}
+        {e.fileCount > 0 && (
+          <div className="stack-10">
+            <span className="chs-overline">Attachments</span>
+            {!files && <span className="caption">Loading…</span>}
+            {files && !files.length && <span className="caption">The attachments can’t be found.</span>}
+            {files && files.map(f => (
+              <button key={f.id} className="btn btn-secondary" onClick={() => open(f)}>
+                <Icon name="file-check" size={16} /> {f.name} · {sizeLabel(f.bytes)}
+              </button>
+            ))}
+          </div>
+        )}
+        {e.handledBy && <span className="caption">{e.status === 'done' ? 'Handled' : 'Being handled'} by {e.handledBy}</span>}
+        <div className="mg-reply">
+          <span className="chs-overline">Team note (private)</span>
+          <div className="mg-reply-row">
+            <select className="pp-input mg-select-sm" value={status} onChange={x => setStatus(x.target.value)} aria-label="Status">
+              {ENQUIRY_STATUSES.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
+            </select>
+            <input className="pp-input" value={note} onChange={x => setNote(x.target.value)} placeholder="What happened? (only the team sees this)" aria-label="Team note" maxLength={MAX_NOTE} />
+            <button className="btn btn-primary" disabled={!dirty || busy} onClick={() => run(() => saveWork(ctx.user, e, { status, note }), 'Saved.')}>Save</button>
+          </div>
+          {(e.status || 'new') === 'new' && (
+            <button className="btn btn-secondary" disabled={busy} onClick={() => run(() => pickUp(ctx.user, e), 'It’s yours.')}>
+              <Icon name="clipboard-check" size={16} /> I’ll take this
+            </button>
+          )}
+        </div>
+      </div>
+      {ctx.me.role === 'admin' && (
+        <button className="icon-btn" onClick={remove} aria-label="Delete" title="Delete"><Icon name="trash" size={16} /></button>
+      )}
+    </article>
   )
 }

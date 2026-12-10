@@ -1,0 +1,322 @@
+/**
+ * CMCHS Hub — Website enquiries
+ * =====================================================
+ * The contact form on the public website (chsnz.co.nz) posts here instead of
+ * sending an email. Each enquiry is saved to the hub's Firestore as
+ * `webEnquiries/{id}` (its attachments in `files/{n}/parts/{k}`, base64, the way
+ * Asks keeps files), and the Sales and Management teams and the admins get a
+ * push that opens Manage → Website enquiries. Nothing is emailed.
+ *
+ * A SEPARATE Apps Script project from ../proxy on purpose, like ../news-inbox:
+ * this one is a PUBLIC web app (anyone on the internet can post to it, no
+ * sign-in), so it must never hold the Simpro key or any of the proxy's
+ * actions. It can do exactly two things: create an enquiry, and push the team.
+ *
+ * What it accepts is limited here, not in the browser, because anyone can post
+ * to it: a text/plain JSON body (so the browser sends no pre-flight), the form's
+ * own fields at their own lengths, up to 5 attachments of the form's file types
+ * (5 MB each, 10 MB together), a honeypot field, and a ceiling on how many it
+ * takes an hour (cleanEnquiry_, rateLimited_). Over that, it says to call.
+ *
+ * SETUP (once; the full walk-through is backend/README.md "Website enquiries"):
+ *   Script Properties (Project settings → Script properties):
+ *     FIREBASE_SERVICE_ACCOUNT_KEY   the same JSON key as the proxy's FCM_SERVICE_ACCOUNT_KEY
+ *     FIREBASE_SCHEDULE_PROJECT_ID   optional; defaults to cmchsstaffschedule
+ *   Deploy → New deployment → Web app: Execute as Me, Who has access: Anyone.
+ *   Put the /exec address in FORM_ENDPOINT in the website's tools/build.mjs.
+ *
+ * Code changes: `npx clasp push --force` does NOT make them live. Deploy a new
+ * version to the SAME deployment (`npx clasp deploy -i <deploymentId>`) and check
+ * the /exec address, exactly as for the proxy (backend/README.md).
+ *
+ * Logs give counts only, never names, addresses or messages.
+ */
+
+const SCHEDULE_PROJECT_ID_DEFAULT = 'cmchsstaffschedule';
+const HUB_URL = 'https://internal.chsnz.co.nz/#/manage/enquiries';
+// Who is told, and who may read them (rules/firestore.rules isEnquiryTeam must match).
+const ENQUIRY_TEAMS = ['Sales', 'Management'];
+
+// The form's "What is your enquiry about?" choices (js/site.js on the website, apps/hub/src/enquiries.js).
+const TOPICS = ['Sales enquiry', 'Demonstration', 'Education booking', 'Service request', 'Something else'];
+const LIMITS = { name: 120, organisation: 160, email: 200, phone: 60, message: 5000, product: 200, page: 200 };
+const MAX_FILES = 5;
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_TOTAL_BYTES = 10 * 1024 * 1024;
+const PART_CHARS = 700000; // one Firestore document each (1 MiB at most)
+const FILE_NAME = /\.(pdf|docx?|xlsx?|txt|png|jpe?g)$/i;
+// At most this many enquiries in an hour in all, and from one email address.
+const MAX_PER_HOUR = 40;
+const MAX_PER_EMAIL_HOUR = 5;
+
+// ── Pure helpers (also checked by apps/hub/tests/web-enquiries.test.mjs) ──
+
+function clip_(v, max) {
+  // Control characters out (keep new lines and tabs), then trimmed and cut.
+  return String(v == null ? '' : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, max);
+}
+
+// Bytes in a base64 string.
+function base64Bytes_(b64) {
+  const pad = b64.slice(-2) === '==' ? 2 : b64.slice(-1) === '=' ? 1 : 0;
+  return Math.floor(b64.length * 3 / 4) - pad;
+}
+
+/**
+ * The posted body, checked and cleaned. { ok: true, data, files, spam } or
+ * { ok: false, error }. `spam` means the honeypot was filled: the caller
+ * pretends all is well and saves nothing.
+ */
+function cleanEnquiry_(p) {
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return { ok: false, error: 'Bad request' };
+  if (clip_(p.website, 50)) return { ok: true, spam: true };
+  const data = {
+    name: clip_(p.name, LIMITS.name),
+    organisation: clip_(p.organisation, LIMITS.organisation),
+    email: clip_(p.email, LIMITS.email).toLowerCase(),
+    phone: clip_(p.phone, LIMITS.phone),
+    topic: clip_(p.topic, 40),
+    message: clip_(p.message, LIMITS.message),
+    product: clip_(p.product, LIMITS.product),
+    page: clip_(p.page, LIMITS.page),
+  };
+  if (!data.name) return { ok: false, error: 'Please enter your name.' };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) return { ok: false, error: 'Please enter a valid email address.' };
+  if (TOPICS.indexOf(data.topic) < 0) return { ok: false, error: 'Please choose what your enquiry is about.' };
+  const given = Array.isArray(p.files) ? p.files : [];
+  if (given.length > MAX_FILES) return { ok: false, error: 'Please attach no more than ' + MAX_FILES + ' files.' };
+  const files = [];
+  let total = 0;
+  for (let i = 0; i < given.length; i++) {
+    const f = given[i] || {};
+    const name = clip_(f.name, 200);
+    const b64 = String(f.data || '');
+    if (!FILE_NAME.test(name)) return { ok: false, error: (name || 'A file') + ' is not a supported file type.' };
+    if (!b64 || !/^[A-Za-z0-9+\/]+={0,2}$/.test(b64)) return { ok: false, error: name + ' could not be read.' };
+    const bytes = base64Bytes_(b64);
+    if (bytes > MAX_FILE_BYTES) return { ok: false, error: name + ' is over 5 MB.' };
+    total += bytes;
+    if (total > MAX_TOTAL_BYTES) return { ok: false, error: 'The attachments are over 10 MB in total.' };
+    const parts = [];
+    for (let at = 0; at < b64.length; at += PART_CHARS) parts.push(b64.slice(at, at + PART_CHARS));
+    files.push({ name: name, type: clip_(f.type, 120), bytes: bytes, parts: parts });
+  }
+  return { ok: true, data: data, files: files };
+}
+
+// A plain value as a Firestore REST value.
+function fsValue_(v) {
+  if (v === null || v === undefined) return { nullValue: null };
+  if (typeof v === 'boolean') return { booleanValue: v };
+  if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+  if (typeof v === 'string') return { stringValue: v };
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(fsValue_) } };
+  const fields = {};
+  Object.keys(v).forEach(function(k) { fields[k] = fsValue_(v[k]); });
+  return { mapValue: { fields: fields } };
+}
+
+/** The enquiry's Firestore fields. status starts at 'new'; the team changes it in the hub. */
+function enquiryFields_(d, fileCount, nowMs) {
+  return {
+    name: fsValue_(d.name), organisation: fsValue_(d.organisation), email: fsValue_(d.email), phone: fsValue_(d.phone),
+    topic: fsValue_(d.topic), message: fsValue_(d.message), product: fsValue_(d.product), page: fsValue_(d.page),
+    status: fsValue_('new'), note: fsValue_(''), fileCount: fsValue_(fileCount),
+    createdAt: { timestampValue: new Date(nowMs).toISOString() },
+  };
+}
+
+/**
+ * Whose phones hear about it: the enquiry teams and admins, with a phone, not still
+ * waiting for a first sign-in. users: [{ team, role, pending, tokens }].
+ */
+function enquiryTokens_(users) {
+  let tokens = [];
+  users.forEach(function(u) {
+    if (u.pending) return;
+    if (u.role !== 'admin' && ENQUIRY_TEAMS.indexOf(u.team) < 0) return;
+    tokens = tokens.concat(u.tokens || []);
+  });
+  return tokens.filter(function(t, i) { return tokens.indexOf(t) === i; });
+}
+
+/** The push: the topic and the sender's first name; never the message. */
+function pushText_(d) {
+  const first = String(d.name || '').split(/\s+/)[0] || 'Someone';
+  return { title: 'New website enquiry', body: d.topic + ' from ' + first };
+}
+
+// ── The web app ───────────────────────────────────────────────────────────
+
+function respond_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// A health check, nothing more: a link can't make it save anything.
+function doGet() {
+  return respond_({ status: 'CHS website enquiries is live' });
+}
+
+function doPost(e) {
+  try {
+    const raw = (e && e.postData && e.postData.contents) || '';
+    if (!raw) return respond_({ success: false, error: 'Empty body' });
+    let body;
+    try { body = JSON.parse(raw); } catch (err) { return respond_({ success: false, error: 'Bad request' }); }
+    const c = cleanEnquiry_(body);
+    if (!c.ok) return respond_({ success: false, error: c.error });
+    if (c.spam) { Logger.log('Enquiry ignored (honeypot).'); return respond_({ success: true }); }
+    if (rateLimited_(c.data.email)) {
+      Logger.log('Enquiry refused (too many this hour).');
+      return respond_({ success: false, error: 'We have had a lot of messages from this address. Please call us on 0800 424 797.' });
+    }
+    const id = Utilities.getUuid().replace(/-/g, '').slice(0, 20);
+    save_(id, c.data, c.files);
+    Logger.log('Enquiry saved: ' + c.files.length + ' file(s).');
+    try { push_(c.data); } catch (err) { Logger.log('Enquiry push failed: ' + err); }
+    return respond_({ success: true });
+  } catch (err) {
+    Logger.log('doPost error: ' + err);
+    return respond_({ success: false, error: 'We could not save your message. Please call us on 0800 424 797.' });
+  }
+}
+
+// How many have come in this hour, all together and from this address.
+function rateLimited_(email) {
+  const cache = CacheService.getScriptCache();
+  const hour = String(Math.floor(Date.now() / 3600000));
+  const keys = ['enq:all:' + hour, 'enq:' + hour + ':' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, email)).slice(0, 20)];
+  const caps = [MAX_PER_HOUR, MAX_PER_EMAIL_HOUR];
+  const seen = keys.map(function(k) { return Number(cache.get(k) || 0); });
+  if (seen[0] >= caps[0] || seen[1] >= caps[1]) return true;
+  keys.forEach(function(k, i) { cache.put(k, String(seen[i] + 1), 3700); });
+  return false;
+}
+
+// ── Firestore ─────────────────────────────────────────────────────────────
+
+function props_() { return PropertiesService.getScriptProperties(); }
+
+function projectId_() {
+  return props_().getProperty('FIREBASE_SCHEDULE_PROJECT_ID') || SCHEDULE_PROJECT_ID_DEFAULT;
+}
+
+function docsUrl_() {
+  return 'https://firestore.googleapis.com/v1/projects/' + projectId_() + '/databases/(default)/documents/';
+}
+
+// An access token for the service account, for Firestore and for pushes; cached for 50 minutes.
+function accessToken_() {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('webEnquiriesToken');
+  if (hit) return hit;
+  const raw = props_().getProperty('FIREBASE_SERVICE_ACCOUNT_KEY');
+  if (!raw) throw new Error('Script Property FIREBASE_SERVICE_ACCOUNT_KEY is not set');
+  let key;
+  try { key = JSON.parse(raw); } catch (err) { throw new Error('FIREBASE_SERVICE_ACCOUNT_KEY is not valid JSON'); }
+  const b64url = function(obj) { return Utilities.base64EncodeWebSafe(JSON.stringify(obj)).replace(/=+$/, ''); };
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = b64url({ alg: 'RS256', typ: 'JWT' }) + '.' + b64url({
+    iss: key.client_email,
+    scope: 'https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/firebase.messaging',
+    aud: 'https://oauth2.googleapis.com/token',
+    iat: now,
+    exp: now + 3600
+  });
+  const signature = Utilities.base64EncodeWebSafe(Utilities.computeRsaSha256Signature(unsigned, key.private_key)).replace(/=+$/, '');
+  const resp = UrlFetchApp.fetch('https://oauth2.googleapis.com/token', {
+    method: 'post',
+    contentType: 'application/x-www-form-urlencoded',
+    payload: { grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: unsigned + '.' + signature },
+    muteHttpExceptions: true
+  });
+  const json = JSON.parse(resp.getContentText());
+  if (!json.access_token) throw new Error('Service account token exchange failed (' + resp.getResponseCode() + ')');
+  cache.put('webEnquiriesToken', json.access_token, 50 * 60);
+  return json.access_token;
+}
+
+function createRequest_(collectionPath, documentId, fields) {
+  return {
+    url: docsUrl_() + collectionPath + '?documentId=' + encodeURIComponent(documentId),
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + accessToken_() },
+    payload: JSON.stringify({ fields: fields })
+  };
+}
+
+// Attachments first, then the enquiry itself, so the team never sees one whose files are missing.
+function save_(id, d, files) {
+  const base = 'webEnquiries/' + id;
+  files.forEach(function(f, n) {
+    const reqs = f.parts.map(function(data, k) { return createRequest_(base + '/files/' + n + '/parts', String(k), { data: fsValue_(data) }); });
+    for (let at = 0; at < reqs.length; at += 5) {
+      UrlFetchApp.fetchAll(reqs.slice(at, at + 5)).forEach(function(r) {
+        if (r.getResponseCode() !== 200) throw new Error('Firestore refused an attachment (' + r.getResponseCode() + ')');
+      });
+    }
+    const metaReq = createRequest_(base + '/files', String(n), {
+      name: fsValue_(f.name), type: fsValue_(f.type), bytes: fsValue_(f.bytes), parts: fsValue_(f.parts.length)
+    });
+    const meta = UrlFetchApp.fetch(metaReq.url, metaReq);
+    if (meta.getResponseCode() !== 200) throw new Error('Firestore refused an attachment (' + meta.getResponseCode() + ')');
+  });
+  const r = UrlFetchApp.fetch(docsUrl_() + 'webEnquiries?documentId=' + encodeURIComponent(id), {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + accessToken_() },
+    payload: JSON.stringify({ fields: enquiryFields_(d, files.length, Date.now()) })
+  });
+  if (r.getResponseCode() !== 200) throw new Error('Firestore refused the enquiry (' + r.getResponseCode() + ')');
+}
+
+// Everyone on the hub with a phone: [{ team, role, pending, tokens }].
+function loadUsers_() {
+  const base = docsUrl_() + 'users?pageSize=300&mask.fieldPaths=team&mask.fieldPaths=role&mask.fieldPaths=fcmTokens&mask.fieldPaths=pending';
+  const users = [];
+  let pageToken = '';
+  do {
+    const resp = UrlFetchApp.fetch(base + (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : ''), {
+      headers: { Authorization: 'Bearer ' + accessToken_() }, muteHttpExceptions: true
+    });
+    if (resp.getResponseCode() !== 200) throw new Error('Firestore read refused (' + resp.getResponseCode() + ')');
+    const json = JSON.parse(resp.getContentText());
+    (json.documents || []).forEach(function(d) {
+      const f = d.fields || {};
+      users.push({
+        team: (f.team && f.team.stringValue) || '',
+        role: (f.role && f.role.stringValue) || '',
+        pending: !!(f.pending && f.pending.booleanValue === true),
+        tokens: ((f.fcmTokens && f.fcmTokens.arrayValue && f.fcmTokens.arrayValue.values) || []).map(function(v) { return v.stringValue; }).filter(Boolean)
+      });
+    });
+    pageToken = json.nextPageToken || '';
+  } while (pageToken);
+  return users;
+}
+
+// The hub's push icons (the same as the proxy's).
+const PUSH_ICON = 'https://internal.chsnz.co.nz/icons/icon-192.png';
+const PUSH_BADGE = 'https://internal.chsnz.co.nz/icons/badge-96.png';
+
+function push_(d) {
+  const tokens = enquiryTokens_(loadUsers_());
+  if (!tokens.length) { Logger.log('Enquiry push: nobody has a phone turned on.'); return; }
+  const text = pushText_(d);
+  const endpoint = 'https://fcm.googleapis.com/v1/projects/' + projectId_() + '/messages:send';
+  const results = UrlFetchApp.fetchAll(tokens.map(function(token) {
+    return {
+      url: endpoint, method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { Authorization: 'Bearer ' + accessToken_() },
+      payload: JSON.stringify({ message: { token: token, notification: { title: text.title, body: text.body }, data: { url: HUB_URL },
+        webpush: { notification: { icon: PUSH_ICON, badge: PUSH_BADGE } } } })
+    };
+  }));
+  const sent = results.filter(function(r) { return r.getResponseCode() < 300; }).length;
+  Logger.log('Enquiry push: ' + sent + ' sent, ' + (results.length - sent) + ' failed.');
+}
+
+// Run once from the editor after setting the Script Properties: checks the key works and who would hear.
+function checkWebEnquiries() {
+  accessToken_();
+  Logger.log('The service account key works. Phones that would hear about a new enquiry: ' + enquiryTokens_(loadUsers_()).length + '.');
+}

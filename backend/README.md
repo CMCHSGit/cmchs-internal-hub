@@ -10,6 +10,7 @@ them in (`git log --oneline 0798b65^2` for the proxy).
 | `apps-script/proxy/` | The Apps Script web app every tool calls (`shared/proxy.js`): the demo tracker's database pass (`rtdbToken`), Simpro (`simproSync`, the tracker's job create/update/close), pushes (`notifyHubRequest`, `notifyAsk`, `testPush`), and the demo tracker's reminder timers | Google, as a web app |
 | `apps-script/backup/` | Nightly 3am backup to Google Drive: the demo tracker (a spreadsheet, and its whole database as JSON to restore from), the project tracker, Asks, and the hub's activity log (a spreadsheet a month, and a JSON file a night; kept for good) | Google, on a timer |
 | `apps-script/news-inbox/` | Every 10 minutes: the weekly team update email, saved to a Drive folder by a Power Automate flow, into Manage → News as drafts to check (`newsInbox`) | Google, on a timer |
+| `apps-script/web-enquiries/` | The contact form on the public website: a public web app that saves each enquiry (and its attachments) to `webEnquiries` and pushes Sales, Management and the admins; Manage → Website enquiries is where they work it (`apps/hub/src/enquiries.js`) | Google, when the form is sent |
 | `tile-sync/` | Hourly Tile tracker locations into the demo tracker's database, and which devices are newly back at the office | GitHub Actions, `.github/workflows/tile-sync.yml` |
 
 Secrets are never here: the Simpro key and the service-account key are Apps
@@ -162,6 +163,59 @@ is no `clasp deploy`: the next run uses the new code. New permissions in
 `appsscript.json` need `setupNewsInbox` run and approved again. **To stop it:** turn the
 flow off, or delete the script's trigger (the clock icon in the editor). **To bring a
 file in again:** move it back out of `Imported`.
+
+## Website enquiries
+
+The contact form on the public website (the chs-website repository, `FORM_ENDPOINT` in
+`tools/build.mjs`) posts to `apps-script/web-enquiries/` instead of sending an email.
+
+1. The browser posts one JSON body (as `text/plain`, so there is no pre-flight) with the
+   form's fields and up to 5 attachments as base64.
+2. The script checks it (fields at their own lengths, the topic one of the form's, file
+   types pdf / doc / docx / xls / xlsx / txt / png / jpg, 5 MB each and 10 MB together, a
+   hidden honeypot field, at most 40 an hour in all and 5 an hour from one address). Over
+   the limit it replies with a message that says to call 0800 424 797.
+3. It writes the attachments' parts, then `webEnquiries/{id}`, and pushes the phones of the
+   **Sales** and **Management** teams and the **admins** ("New website enquiry", the topic
+   and the sender's first name, never the message). Nothing is emailed.
+4. They work it in Manage → Website enquiries: **I'll take this**, a private note, Done. The
+   hub never sends the customer anything; they reply from Outlook.
+
+**Why its own project.** It is a PUBLIC web app (no sign-in), so it must not be part of the
+proxy, which holds the Simpro key and every signed-in action. This one can only create an
+enquiry and push the team. It uses the same service-account key as the proxy, kept in its own
+Script Properties. Logs give counts only, never names, addresses or messages.
+
+**Who sees them:** `isEnquiryTeam()` in `rules/firestore.rules` (Sales, Management, admins; the
+same list as `ENQUIRY_TEAMS` in the script and `apps/hub/src/enquiries.js`; a test checks they
+agree). Nobody creates one from a browser: the script's service account bypasses the rules.
+The team set status, note and who has it; only an admin deletes. **The rules must be published**
+(paste the whole `firestore.rules` into the Firebase console) or the tab says it can't read them.
+
+### Setting it up (once)
+
+1. script.google.com (signed in as the account that owns the other scripts) → New project →
+   `CMCHS Hub website enquiries`. Paste in `Code.js` and `appsscript.json` (Project settings →
+   "Show appsscript.json"), or `npx clasp create --type standalone --title "CMCHS Hub website enquiries" --rootDir .`
+   then `npx clasp push --force`, from `apps-script/web-enquiries/`.
+2. Project settings → Script properties: `FIREBASE_SERVICE_ACCOUNT_KEY` = the same JSON key as the
+   proxy's `FCM_SERVICE_ACCOUNT_KEY`. (`FIREBASE_SCHEDULE_PROJECT_ID` only if it isn't
+   `cmchsstaffschedule`.) Store it in LastPass as the other keys are; never paste it in chat.
+3. Run `checkWebEnquiries` in the editor and approve the permissions. It says whether the key works
+   and how many phones would be told, and saves nothing.
+4. Deploy → New deployment → Web app: **Execute as: Me**, **Who has access: Anyone**. Copy the
+   `/exec` address (opening it in a browser should say "CHS website enquiries is live").
+5. Put that address in `FORM_ENDPOINT` in the website's `tools/build.mjs`, rebuild and push.
+   It is public by design, like `PROXY_URL`.
+6. Publish `rules/firestore.rules`.
+7. Test with a **dummy enquiry** (never real patient or customer details): it appears in Manage →
+   Website enquiries within seconds and the Sales, Management and admin phones get the push.
+   Try one with a PDF attached and open it from the card.
+
+**Changing the code:** `npx clasp push --force` does NOT make it live. Deploy a new version to the
+SAME deployment (`npx clasp deploy -i <deploymentId>`) and check the `/exec` address, as for the
+proxy. Not covered yet: a nightly backup of `webEnquiries` (the backup script doesn't copy it), and a
+per-person switch to mute the push.
 
 ## Tile sync
 
