@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import { ENQUIRY_TEAMS, STATUSES, isEnquiryTeam, newCount, replyTo, sortEnquiries, statusOf } from '../src/enquiries.js'
-import { bySection, duration, monthStart, nzDay, pageName, percent, rangeDays, sectionOf, shiftDay, summarise, top, weekStart } from '../src/webstats.js'
+import { PRODUCT_AREAS, bySection, donutSegments, duration, monthStart, nzDay, pageName, percent, productAreas, rangeDays, sectionOf, shiftDay, summarise, top, weekStart } from '../src/webstats.js'
 
 const ctx = vm.createContext({})
 vm.runInContext(readFileSync(new URL('../../../backend/apps-script/web-enquiries/Code.js', import.meta.url), 'utf8'), ctx)
@@ -366,4 +366,42 @@ test('page titles: kept with the page counter, shown instead of the address, wit
   assert.equal(pageName('/support/index.html'), 'Support')
   assert.equal(pageName('/contact.html'), 'Contact')
   assert.equal(pageName('/x/', 'Given title'), 'Given title')
+})
+
+test('the product pie: fixed colours per area, the three left over grouped, other sections left out', () => {
+  const sections = [
+    { key: 'home', n: 50 }, { key: 'contact', n: 20 }, // not products: not in the pie
+    { key: 'vocera', n: 8 }, { key: 'monitoring', n: 30 }, { key: 'surgical', n: 4 },
+    { key: 'radiology', n: 3 }, { key: 'pendants', n: 2 }, // grouped as 'other-products'
+  ]
+  const p = plain(productAreas(sections))
+  assert.deepEqual(p.slices.map(s => [s.key, s.slot, s.n]), [['monitoring', 0, 30], ['surgical', 6, 4], ['vocera', 7, 8], ['other-products', -1, 5]])
+  assert.deepEqual(p.slices[3].parts, ['radiology', 'pendants'])
+  assert.equal(p.total, 47)
+  // an area's colour follows the area, never its rank: the same slot whatever else is there
+  const alone = plain(productAreas([{ key: 'surgical', n: 9 }]))
+  assert.equal(alone.slices[0].slot, p.slices.find(s => s.key === 'surgical').slot)
+  assert.equal(alone.slices[0].slot, PRODUCT_AREAS.indexOf('surgical'))
+  assert.deepEqual(plain(productAreas([{ key: 'home', n: 5 }])), { slices: [], total: 0 })
+  assert.deepEqual(plain(productAreas([])), { slices: [], total: 0 })
+  // it comes through summarise, from the page counters in range only
+  const rows = [
+    { day: '2026-12-10', dim: 'page', key: '/chs-website/monitoring/benevision-n1/', n: 3 },
+    { day: '2026-12-10', dim: 'page', key: '/vocera/badge/', n: 1 },
+    { day: '2026-10-01', dim: 'page', key: '/anaesthesia/a9/', n: 9 }, // outside the 7 days
+  ]
+  assert.deepEqual(plain(summarise(rows, 7, '2026-12-10').products.slices.map(s => [s.key, s.n])), [['monitoring', 3], ['vocera', 1]])
+})
+
+test('the ring: slices add up to the whole circle, each shortened by a gap, a lone slice has none', () => {
+  const C = 100
+  const segs = plain(donutSegments([{ key: 'a', n: 1 }, { key: 'b', n: 3 }], C, 2))
+  assert.deepEqual(segs.map(s => [s.key, s.share]), [['a', 0.25], ['b', 0.75]])
+  assert.deepEqual(segs.map(s => s.len), [23, 73]) // 25 - 2 and 75 - 2
+  assert.deepEqual(segs.map(s => s.offset), [0, -25]) // each starts where the last ended
+  assert.equal(segs.reduce((a, s) => a + s.share, 0), 1)
+  assert.deepEqual(plain(donutSegments([{ key: 'a', n: 7 }], C, 2)).map(s => s.len), [100])
+  assert.ok(donutSegments([{ key: 'a', n: 1 }, { key: 'b', n: 10000 }], C, 2)[0].len > 0) // a sliver still shows
+  assert.deepEqual(donutSegments([], C), [])
+  assert.deepEqual(donutSegments([{ key: 'a', n: 0 }], C), [])
 })
