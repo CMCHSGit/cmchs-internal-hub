@@ -1323,8 +1323,10 @@ function notifyChecklistShared_(payload, caller) {
 //
 // notifyDelivery_: after a change, the browser sends only the trips' ids. Each is read back and its latest `event`
 // must be the caller's, new (ten minutes) and not told already (as notifyAsk_), and not a test-mode loan's. Then:
-//   requested -> the bookers ("Delivery truck to book")       cancelled -> the bookers
-//   booked    -> whoever asked for it
+//   requested          -> the bookers ("Delivery truck to book")
+//   booked, rebooked   -> everyone on it: whoever asked (the account manager), the rep contacts on the staff list
+//                         (reps[].uid), the driver (driverUid) and the bookers
+//   cancelled          -> the bookers; everyone on it too if it had been booked
 // never the person who made the change. Push, else email (Resend) with no working device; anyone with
 // notifications.deliveries === false is skipped (Settings -> You -> Notifications). Logs counts only.
 //
@@ -1338,6 +1340,7 @@ const DELIVERIES_URL = 'https://internal.chsnz.co.nz/deliveries/';
 
 // ── Deliveries, pure ──
 const DELIVERY_KIND_ = { deliver: 'Delivery', collect: 'Collection' };
+const DELIVERY_FUEL_ = { diesel: 'Diesel', ev: 'Electric (EV)' };
 const DELIVERY_MONTHS_ = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DELIVERY_WEEKDAYS_ = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 function deliveryIsoDay_(v) {
@@ -1374,9 +1377,17 @@ function deliveryWhere_(t) {
   return String(t.customer || String(t.deliverTo || '').split('\n')[0] || 'no customer given').slice(0, 80);
 }
 function deliveryWhen_(n) { return n === 0 ? 'today' : n === 1 ? 'tomorrow' : 'in ' + n + ' days'; }
+// Everyone on a booked trip: whoever asked, its rep contacts on the staff list, its driver, the bookers.
+function deliveryOnIt_(t, bookers) {
+  const reps = (Array.isArray(t.reps) ? t.reps : []).map(function(r) { return r && r.uid; });
+  return [t.requestedBy].concat(reps, [t.driverUid], bookers || []);
+}
 // Who hears about a change: uids, never the person who made it.
 function deliveryRecipients_(type, t, bookers, byUid) {
-  const to = type === 'booked' ? [t.requestedBy] : type === 'requested' || type === 'cancelled' ? (bookers || []) : [];
+  const to = type === 'requested' ? (bookers || [])
+    : type === 'booked' || type === 'rebooked' ? deliveryOnIt_(t, bookers)
+    : type === 'cancelled' ? (t.dateWhenBooked ? deliveryOnIt_(t, bookers) : (bookers || []))
+    : [];
   const out = [];
   to.forEach(function(u) { if (u && u !== byUid && out.indexOf(u) < 0) out.push(u); });
   return out;
@@ -1392,10 +1403,15 @@ function deliveryMessage_(type, items, actor) {
     return { title: (actor || 'Someone') + (items.length > 1 ? ' asked for ' + items.length + ' delivery trucks' : ' asked for a delivery truck'),
       body: items.map(what).join('; ') + '. Book it in Deliveries.' };
   }
-  if (type === 'booked') {
+  if (type === 'booked' || type === 'rebooked') {
+    const tr = t.truck || {};
     const when = [deliveryFmtDay_(deliveryIsoDay_(b.day)), b.time].filter(Boolean).join(', ');
-    return { title: 'Delivery truck booked', body: DELIVERY_KIND_[t.kind] + (t.kind === 'collect' ? ' from ' : ' to ') + deliveryWhere_(t) + ': ' +
-      [b.company, when].filter(Boolean).join(', ') + '.' };
+    const truck = [b.company, tr.size, DELIVERY_FUEL_[tr.fuel]].filter(Boolean).join(', ');
+    const pickUp = [tr.collectDay ? deliveryFmtDay_(deliveryIsoDay_(tr.collectDay)) : '', tr.collectTime].filter(Boolean).join(', ');
+    return { title: type === 'booked' ? 'Delivery truck booked' : 'Delivery truck booking changed',
+      body: DELIVERY_KIND_[t.kind] + (t.kind === 'collect' ? ' from ' : ' to ') + deliveryWhere_(t) + ': ' + when + '.' +
+        (truck ? ' Truck: ' + truck + (pickUp ? '; collect it ' + pickUp : '') + '.' : pickUp ? ' Collect the truck ' + pickUp + '.' : '') +
+        (b.driver ? ' Driver: ' + b.driver + '.' : '') };
   }
   if (type === 'cancelled') {
     return { title: 'Delivery truck cancelled', body: what(items[0]) + ': no longer needed.' + (t.dateWhenBooked ? ' It was booked' + (b.company ? ' with ' + b.company : '') + ': cancel the truck.' : '') };

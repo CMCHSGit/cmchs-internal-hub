@@ -95,7 +95,8 @@ An account manager asks for one on **New loan** (Delivery truck: to take it ther
 end) or later from a loan's **Delivery truck** button; anyone adds one that isn't for a demo loan with **New delivery**.
 Each trip is `deliveries/{id}` and follows its loan's dates. Whoever books is told at once (push, or email with no phone),
 then reminded at 08:00 each day from a week before its day until it's marked booked (`sendDeliveryRemindersRun_`, run by
-the demo reminders' trigger); whoever asked is told once it's booked. Each trip has the **Delivery Process sheet**
+the demo reminders' trigger). Once it's booked (or its booking changes) everyone on it is told: whoever asked, the rep
+contacts on the staff list, the driver and the bookers. Each trip has the **Delivery Process sheet**
 (contacts, address, a route link with its QR code, the on-site ticks, details for the driver), printed two copies to an A4
 page. A test-mode loan's trips tell nobody, nor does `npm run dev`. Anyone can turn the messages off for themselves
 (Settings → Notifications, **Delivery trucks**). Rules: `rules/firestore.rules` (`isDelivery`), publish by hand. Map:
