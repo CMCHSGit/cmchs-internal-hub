@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import Icon from './Icon.jsx'
 import { Toast, failMsg, useToast } from './ui.jsx'
 import { loadDirectory } from './people.js'
+import WebStats from './WebStats.jsx'
 import { isoToday, shortDate } from './news.js'
 import {
   MAX_NOTE, STATUSES as ENQUIRY_STATUSES, canView, deleteEnquiry, isEnquiryTeam, loadEnquiries, loadFileBlob, loadFiles, newCount, pickUp, saveWork, sizeLabel,
@@ -15,6 +16,7 @@ import {
 export default function Enquiries({ user }) {
   const [dir, setDir] = useState(null)
   const [toast, showToast] = useToast()
+  const [view, setView] = useState('enquiries') // enquiries | stats
   useEffect(() => { loadDirectory(user, async () => null).then(setDir).catch(e => { console.error(e); setDir({ users: [], directory: [] }) }) }, [])
   if (!dir) return <main className="pp-page" aria-busy="true"><span className="caption">Loading…</span></main>
   const me = dir.users.find(u => u.uid === user.uid) || { uid: user.uid, displayName: user.displayName, email: user.email }
@@ -28,7 +30,12 @@ export default function Enquiries({ user }) {
           <h2>Website enquiries</h2>
         </div>
       </div>
-      <EnquiriesList ctx={ctx} />
+      <div className="mg-actions" role="group" aria-label="View">
+        {[['enquiries', 'Enquiries'], ['stats', 'Website stats']].map(([id, label]) => (
+          <button key={id} className={`btn ${view === id ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={view === id} onClick={() => setView(id)}>{label}</button>
+        ))}
+      </div>
+      {isEnquiryTeam(ctx.me) ? (view === 'stats' ? <WebStats /> : <EnquiriesList ctx={ctx} />) : <div className="alert">Website enquiries are for the Sales and Management teams and admins.</div>}
       <Toast text={toast} />
     </main>
   )
@@ -148,6 +155,7 @@ function EnquiryCard({ e, ctx, onChange, onDeleted }) {
         </span>
         <span className="body-sm mg-pre">{e.message}</span>
         {e.page && <span className="caption">Sent from {e.page}</span>}
+        {e.journey?.length > 0 && <span className="caption mg-enq-journey">Pages viewed in that visit: {e.journey.join(' → ')}</span>}
         {e.fileCount > 0 && (
           <div className="stack-10">
             <span className="chs-overline">Attachments</span>
