@@ -47,6 +47,7 @@
 .dl-booked { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
 .dl-booked dt { color: var(--text-muted); font: var(--type-body-sm); }
 .dl-booked dd { margin: 0; color: var(--text-strong); }
+.dl-emails { margin-top: 6px; } .dl-emails textarea { resize: vertical; font: var(--type-body-sm); white-space: pre-wrap; }
 .dl-sheet { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px; }
 .dl-sheet-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .dl-sheet textarea { resize: vertical; }
