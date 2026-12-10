@@ -26,7 +26,7 @@ function Table({ title, rows, whole, name = k => k, extra, empty = 'Nothing coun
           <tbody>
             {rows.map(r => (
               <tr key={r.key}>
-                <td className="ws-key">{name(r.key)}</td>
+                <td className="ws-key" title={r.key}>{name(r.key, r)}</td>
                 <td className="ws-n">{number(r.n)}</td>
                 {whole > 0 && <td className="ws-share">{percent(r.n, whole)}</td>}
                 {extra && <td className="ws-share ws-extra">{extra(r)}</td>}
@@ -104,7 +104,7 @@ export default function WebStats() {
           </div>
           <div className="ws-grid">
             <Table title="Views by area of the site" rows={s.sections} whole={s.totals.views} name={sectionLabel} />
-            <Table title="Top pages: views, share, average time" rows={s.pages} whole={s.totals.views} extra={r => duration(r.avgSec)} />
+            <Table title="Top pages: views, share, average time" rows={s.pages} whole={s.totals.views} name={(k, r) => r.label} extra={r => duration(r.avgSec)} />
             <Table title="Where visits came from" rows={s.refs} whole={s.totals.sessions} name={k => (k === 'direct' ? 'Direct (typed, bookmark or an app)' : k)} />
             <Table title="Devices" rows={s.devices} whole={s.totals.sessions} name={k => DEVICE_LABELS[k] || k} />
             <Table title="Clicks" rows={s.events} whole={0} name={k => EVENT_LABELS[k] || k} empty="No clicks counted yet." />
