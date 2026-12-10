@@ -10,7 +10,7 @@ them in (`git log --oneline 0798b65^2` for the proxy).
 | `apps-script/proxy/` | The Apps Script web app every tool calls (`shared/proxy.js`): the demo tracker's database pass (`rtdbToken`), Simpro (`simproSync`, the tracker's job create/update/close), pushes (`notifyHubRequest`, `notifyAsk`, `testPush`), and the demo tracker's reminder timers | Google, as a web app |
 | `apps-script/backup/` | Nightly 3am backup to Google Drive: the demo tracker (a spreadsheet, and its whole database as JSON to restore from), the project tracker, Asks, and the hub's activity log (a spreadsheet a month, and a JSON file a night; kept for good) | Google, on a timer |
 | `apps-script/news-inbox/` | Every 10 minutes: the weekly team update email, saved to a Drive folder by a Power Automate flow, into Manage → News as drafts to check (`newsInbox`) | Google, on a timer |
-| `apps-script/web-enquiries/` | The contact form on the public website: a public web app that saves each enquiry (and its attachments) to `webEnquiries` and pushes Sales, Management and the admins; Manage → Website enquiries is where they work it (`apps/hub/src/enquiries.js`) | Google, when the form is sent |
+| `apps-script/web-enquiries/` | The contact form on the public website: a public web app that saves each enquiry (and its attachments) to `webEnquiries` and pushes Sales, Management and the admins; the Enquiries tab is where they work it (`apps/hub/src/enquiries.js`) | Google, when the form is sent |
 | `tile-sync/` | Hourly Tile tracker locations into the demo tracker's database, and which devices are newly back at the office | GitHub Actions, `.github/workflows/tile-sync.yml` |
 
 Secrets are never here: the Simpro key and the service-account key are Apps
@@ -178,7 +178,7 @@ The contact form on the public website (the chs-website repository, `FORM_ENDPOI
 3. It writes the attachments' parts, then `webEnquiries/{id}`, and pushes the phones of the
    **Sales** and **Management** teams and the **admins** ("New website enquiry", the topic
    and the sender's first name, never the message). Nothing is emailed.
-4. They work it in Manage → Website enquiries: **I'll take this**, a private note, Done. The
+4. They work it in the Enquiries tab: **I'll take this**, a private note, Done. The
    hub never sends the customer anything; they reply from Outlook.
 
 **Why its own project.** It is a PUBLIC web app (no sign-in), so it must not be part of the

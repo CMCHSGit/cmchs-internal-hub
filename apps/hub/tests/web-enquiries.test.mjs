@@ -1,6 +1,6 @@
 // npm test -w apps/hub — website enquiries: what the public endpoint accepts and
 // saves (backend/apps-script/web-enquiries/Code.js, read straight from the file so
-// the test checks what's pushed) and what Manage → Website enquiries does with
+// the test checks what's pushed) and what the Enquiries tab does with
 // them (enquiries.js).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

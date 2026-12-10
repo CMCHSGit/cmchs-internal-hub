@@ -5,7 +5,7 @@
  * sending an email. Each enquiry is saved to the hub's Firestore as
  * `webEnquiries/{id}` (its attachments in `files/{n}/parts/{k}`, base64, the way
  * Asks keeps files), and the Sales and Management teams and the admins get a
- * push that opens Manage → Website enquiries. Nothing is emailed.
+ * push that opens the Enquiries tab. Nothing is emailed.
  *
  * A SEPARATE Apps Script project from ../proxy on purpose, like ../news-inbox:
  * this one is a PUBLIC web app (anyone on the internet can post to it, no
@@ -33,7 +33,7 @@
  */
 
 const SCHEDULE_PROJECT_ID_DEFAULT = 'cmchsstaffschedule';
-const HUB_URL = 'https://internal.chsnz.co.nz/#/manage/enquiries';
+const HUB_URL = 'https://internal.chsnz.co.nz/#/enquiries';
 // Who is told, and who may read them (rules/firestore.rules isEnquiryTeam must match).
 const ENQUIRY_TEAMS = ['Sales', 'Management'];
 

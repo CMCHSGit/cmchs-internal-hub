@@ -1,4 +1,4 @@
-// Website enquiries (Manage → Website enquiries): what customers send through the
+// Website enquiries (the Enquiries tab): what customers send through the
 // contact form on the public CHS website.
 //
 //   webEnquiries/{id}                          name, organisation, email, phone, topic,
@@ -127,4 +127,27 @@ function seedLocal() {
     { name: 'Another Test', email: 'another@example.nz', topic: 'Demonstration', message: 'Could we see the monitor in action?', status: 'picked', handledBy: 'Dev User', handledByUid: 'dev', createdMs: now - 86400e3 },
   ]
   rows.forEach((r, i) => local.set('dev' + i, { id: 'dev' + i, ...base, ...r }))
+}
+
+// ── The header's red count ────────────────────────────────────────────────
+
+/**
+ * Whether this person is on the enquiry team (admin, Sales, Management), read from their
+ * own user record: the header shows the Enquiries tab only to them.
+ */
+export async function canSeeEnquiries(uid) {
+  if (devMode) return true
+  const { f, db } = await fs()
+  const snap = await f.getDoc(f.doc(db, 'users', uid))
+  return snap.exists() && isEnquiryTeam(snap.data())
+}
+
+/**
+ * Calls onCount(n) now and whenever the number of enquiries nobody has picked up yet changes,
+ * as it happens. Returns the function that stops it. onError if the rules refuse (not the team).
+ */
+export async function watchNewEnquiries(onCount, onError = () => {}) {
+  if (devMode) { if (!local.size) seedLocal(); onCount(newCount([...local.values()])); return () => {} }
+  const { f, db } = await fs()
+  return f.onSnapshot(f.query(f.collection(db, 'webEnquiries'), f.where('status', '==', 'new')), s => onCount(s.size), onError)
 }

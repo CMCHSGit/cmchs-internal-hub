@@ -23,3 +23,14 @@ test('needs you: singular wording, overdue asks first, other sections still show
   assert.equal(items[1].text, '1 demo loan needs you')
   assert.equal(items[2].link, '/projects/')
 })
+
+test('needs you: website enquiries to pick up link to the Enquiries page, not a section of their own', () => {
+  const one = needsYou({ badges: { enquiries: 1 } })
+  assert.deepEqual(one.map(i => i.id), ['enquiries'])
+  assert.equal(one[0].text, '1 website enquiry to pick up')
+  assert.equal(one[0].link, '/#/enquiries')
+  const many = needsYou({ badges: { enquiries: 3, equipment: 1 } })
+  assert.deepEqual(many.map(i => i.id), ['equipment', 'enquiries'])
+  assert.equal(many[1].text, '3 website enquiries to pick up')
+  assert.deepEqual(needsYou({ badges: { enquiries: 0 } }), [])
+})
