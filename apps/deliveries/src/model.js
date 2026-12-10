@@ -157,6 +157,7 @@ export function tripsForLoan(loan, want, me, now = Date.now()) {
     deliverTo: clean(want.deliverTo || [loan.loanTo, loan.location].filter(Boolean).join('\n'), 1000),
     customerContact: clean(want.customerContact, 300),
     repContact: clean(rep, 300),
+    reps: loan.am ? [{ uid: clean(loan.am, 120) === clean(me.name, 120) ? me.uid : '', name: clean(loan.am, 80), mobile: clean(loan.contact, 30) }] : [],
     routeLink: '', checks: {},
     details: clean(want.details ?? loan.shipping, 4000),
     devices: (loan.devices || []).map((d) => clean(d, 120)).filter(Boolean).slice(0, 60),
@@ -169,6 +170,29 @@ export function tripsForLoan(loan, want, me, now = Date.now()) {
   return out
 }
 
+/** The most rep contacts a trip takes. */
+export const MAX_REPS = 6
+
+/**
+ * A trip's rep contacts as rows ({ uid, name, mobile }; uid when they're on the hub, so they can be told about it). A
+ * trip from before there were rows has only the sheet's text ("Jess C: 021 639 418 | John G: 021 025 8957"): it's read
+ * back into rows. Empty rows are dropped.
+ */
+export function repsOf(t) {
+  const rows = Array.isArray(t?.reps)
+    ? t.reps
+    : String(t?.repContact ?? '').split('|').map((part) => {
+      const m = /^(.*?):\s*([+\d][\d\s()+-]{5,})$/.exec(part.trim())
+      return m ? { name: m[1], mobile: m[2] } : { name: part, mobile: '' }
+    })
+  return rows
+    .map((r) => ({ uid: clean(r?.uid, 128), name: clean(r?.name, 80), mobile: clean(r?.mobile, 30) }))
+    .filter((r) => r.name || r.mobile)
+    .slice(0, MAX_REPS)
+}
+/** The rep contacts as the printed sheet's one line: "Name: mobile | Name: mobile". */
+export const repText = (reps) => clean(reps.map((r) => [r.name, r.mobile].filter(Boolean).join(': ')).join(' | '), 300)
+
 /** A trip added by hand: what's missing before it can be saved, or ''. */
 export function tripProblem(t) {
   if (!KINDS[t?.kind]) return 'Say whether it’s a delivery or a collection.'
@@ -180,8 +204,9 @@ export function tripProblem(t) {
 /** A blank trip for New delivery. */
 export function blankTrip(me, today, now = Date.now()) {
   return {
-    kind: 'deliver', status: 'to-book', batchId: '', test: false, date: today, customer: '', deliverTo: '', customerContact: '',
-    repContact: clean(me.name, 120), routeLink: '', checks: {}, details: '', devices: [],
+    kind: 'deliver', status: 'to-book', batchId: '', test: false, brand: 'cass', simproJob: '', date: today, customer: '', deliverTo: '', customerContact: '',
+    repContact: repText([{ name: clean(me.name, 80), mobile: clean(me.mobile, 30) }]),
+    reps: [{ uid: me.uid, name: clean(me.name, 80), mobile: clean(me.mobile, 30) }], routeLink: '', checks: {}, details: '', devices: [],
     booking: { day: '', time: '', company: '', driver: '', ref: '' }, dateWhenBooked: '', remindedOn: '',
     requestedBy: me.uid, requestedByName: clean(me.name, 120), createdAt: now, updatedAt: now, updatedByName: clean(me.name, 120),
   }
@@ -210,23 +235,58 @@ export function activityLine(type, trips = []) {
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const lines = (s) => esc(s).replace(/\n/g, '<br>')
+/**
+ * Which company a trip is for, as its printed sheet shows it: the name and the logo (in the site's /brand/ folder; the
+ * Cass Medical one is the test bench's, `CASS_LOGO`). A trip without one is Cass Medical, as the paper sheet was.
+ */
+export const BRANDS = {
+  cass: { name: 'Cass Medical', logo: '/brand/cass-medical.jpg' },
+  chs: { name: 'Connected Healthcare', logo: '/brand/logo-full-colour.png' },
+}
+export const brandOf = (t) => (t?.brand === 'chs' ? 'chs' : 'cass')
+
+/** A Simpro job number as typed ('209677', '#209677', ' 209677 ') → '209677'; anything else → ''. */
+export function simproJobNo(v) {
+  const m = /^\s*#?\s*(\d{3,9})\s*$/.exec(String(v ?? ''))
+  return m ? m[1] : ''
+}
+/**
+ * Simpro's page for a job. It wants an openHash, which it takes from us: PHP's uniqid(), the time in hex (seconds,
+ * then five digits of microseconds), as apps/ansurtopdf/simpro.js makes it. Opening a job locks it in Simpro until
+ * its tab is closed.
+ */
+export function simproJobUrl(no, now = Date.now()) {
+  const n = simproJobNo(no)
+  if (!n) return ''
+  const hash = Math.floor(now / 1000).toString(16) + ((now % 1000) * 1000).toString(16).padStart(5, '0')
+  return `https://cass.simprosuite.com/staff/editProject.php?jobID=${n}&openHash=${hash}`
+}
+
+/** What the driver is told beside the route's QR code (asked for 10-Dec-2026: Apple Maps is not to be used). */
+export const MAPS_HOW = 'Scan with your phone’s camera and open the route in Google Maps, not Apple Maps.'
 
 /**
- * The Delivery Process sheet as a page to print: two copies on an A4 page, one for the driver and one to keep, with a
- * cut line between, laid out as the paper one. `qrSvg` is the route link's QR code (an <svg>, made by the screen).
+ * The Delivery Process sheet as a page to print: two copies on one A4 page, one for the driver and one to keep, laid out
+ * as the paper one. The page is two exact halves (148 mm each) with the cut line where they meet, and no page margin, so
+ * the browser prints none of its own header or footer (the address, date, page number) and nothing spills onto a second
+ * page: each copy is a fixed size and cuts off long text rather than growing. `qrSvg` is the route link's QR code (an
+ * <svg>, made by the screen). The logo is the trip's company's (`BRANDS`); `origin` is the site's address, for a print
+ * window that has none of its own. `job` is the Simpro job number (the trip's, else its loan's).
  */
-export function sheetHtml(trip, { day = '', qrSvg = '', logo = '' } = {}) {
+export function sheetHtml(trip, { day = '', qrSvg = '', origin = '', job = '' } = {}) {
+  const brand = BRANDS[brandOf(trip)]
+  const jobNo = simproJobNo(trip.simproJob) || simproJobNo(job)
   const b = trip.booking || {}
   const ticks = CHECKS.map(([k, label]) => `<div class="tick"><span class="box">${trip.checks?.[k] ? '&#10003;' : ''}</span>${esc(label)}</div>`).join('')
   const link = safeLink(trip.routeLink)
   const date = b.day ? fmtDate(b.day) + (b.time ? ' ' + esc(b.time) : '') : fmtDate(day)
   const devices = (trip.devices || []).length ? `<div class="devices"><b>${trip.kind === 'collect' ? 'Collect' : 'Deliver'}:</b> ${esc(trip.devices.join(', '))}</div>` : ''
   const copy = `
-  <section class="sheet">
+  <div class="half"><section class="sheet">
     <div class="top">
-      <div class="logo">${logo ? `<img src="${esc(logo)}" alt="Cass Medical">` : '<span class="word">Cass<svg viewBox="0 0 64 28" aria-hidden="true"><path d="M0 17h20l4-13 6 22 5-17 3 8h26" fill="none" stroke="#009a44" stroke-width="1.6"/></svg>Medical</span>'}</div>
+      <div class="logo"><img src="${esc(origin + brand.logo)}" alt="${esc(brand.name)}"></div>
       <h1>${trip.kind === 'collect' ? 'Collection' : 'Delivery'} Process</h1>
-      <div class="meta"><div><span>Date:</span><b>${esc(date)}</b></div><div><span>Driver:</span><b>${esc([b.driver, b.company].filter(Boolean).join(', '))}</b></div></div>
+      <div class="meta"><div><span>Date:</span><b>${esc(date)}</b></div><div><span>Driver:</span><b>${esc([b.driver, b.company].filter(Boolean).join(', '))}</b></div>${jobNo ? `<div><span>Job:</span><b>Simpro ${jobNo}</b></div>` : ''}</div>
     </div>
     <div class="body">
       <div class="left">
@@ -235,7 +295,7 @@ export function sheetHtml(trip, { day = '', qrSvg = '', logo = '' } = {}) {
         <div class="f grow"><span>${trip.kind === 'collect' ? 'Collect from' : 'Deliver to'}:</span><div class="v tall">${lines(trip.deliverTo)}</div></div>
         <div class="route"><span>Delivery route to drop-off point</span>
           <div class="link">Link: ${link ? esc(link) : ''}</div>
-          <div class="qr">${qrSvg || ''}</div>
+          <div class="scan"><div class="qr">${qrSvg || ''}</div>${link ? `<div class="how">${esc(MAPS_HOW)}</div>` : ''}</div>
         </div>
       </div>
       <div class="right">
@@ -243,30 +303,36 @@ export function sheetHtml(trip, { day = '', qrSvg = '', logo = '' } = {}) {
         <div class="f grow"><span>Details for delivery service:</span><div class="v tall">${lines(trip.details)}${devices}</div></div>
       </div>
     </div>
-  </section>`
+  </section></div>`
   return `<!doctype html><html><head><meta charset="utf-8"><title>${trip.kind === 'collect' ? 'Collection' : 'Delivery'} Process</title><style>
-@page { size: A4; margin: 10mm; }
+@page { size: A4 portrait; margin: 0; }
 * { box-sizing: border-box; }
-body { margin: 0; font: 11pt Arial, Helvetica, sans-serif; color: #000; }
-.sheet { height: 132mm; border: 1.5px solid #000; display: flex; flex-direction: column; }
-.cut { height: 14mm; border-top: 1px dashed #888; margin-top: 7mm; text-align: right; font-size: 7pt; color: #888; }
-.top { display: flex; align-items: center; gap: 6mm; padding: 3mm 4mm; border-bottom: 3px solid #009a44; }
-.logo { width: 52mm; } .logo img { max-width: 100%; max-height: 16mm; }
-.word { display: inline-flex; align-items: center; font: 300 15pt Arial, sans-serif; color: #009a44; } .word svg { width: 15mm; height: 7mm; }
-h1 { flex: 1; margin: 0; font: 400 20pt Arial, sans-serif; text-align: center; }
+html, body { margin: 0; padding: 0; }
+body { font: 11pt Arial, Helvetica, sans-serif; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.half { height: 148mm; padding: 8mm 10mm 7mm; overflow: hidden; break-inside: avoid; page-break-inside: avoid; }
+.half + .half { border-top: 1px dashed #888; position: relative; }
+.half + .half::before { content: 'cut here'; position: absolute; top: 0.5mm; right: 10mm; font-size: 7pt; color: #888; }
+.sheet { height: 100%; border: 1.5px solid #000; display: flex; flex-direction: column; overflow: hidden; }
+.top { display: flex; align-items: center; gap: 6mm; padding: 2.5mm 4mm; border-bottom: 3px solid #009a44; flex: none; }
+.logo { width: 52mm; flex: none; } .logo img { display: block; max-width: 100%; max-height: 15mm; }
+h1 { flex: 1; margin: 0; font: 400 19pt Arial, sans-serif; text-align: center; }
 .meta div { display: flex; gap: 3mm; align-items: center; margin: 1mm 0; } .meta span { width: 14mm; font-size: 9pt; }
 .meta b { display: inline-block; min-width: 40mm; border-bottom: 1px solid #999; font-weight: 400; min-height: 5mm; }
 .body { flex: 1; display: flex; min-height: 0; }
-.left, .right { flex: 1; padding: 3mm 4mm; display: flex; flex-direction: column; gap: 2.5mm; min-width: 0; }
-.left { border-right: 1.5px solid #000; }
+.left, .right { flex: 1; padding: 2.5mm 4mm; display: flex; flex-direction: column; gap: 2mm; min-width: 0; min-height: 0; overflow: hidden; }
+.left { border-right: 1.5px solid #000; padding-bottom: 0; }
 .f span, .route > span { font-weight: 700; font-size: 10pt; }
+.f { flex: none; }
 .v { border: 1px solid #aaa; min-height: 6mm; padding: 1mm 2mm; font-size: 10pt; overflow: hidden; overflow-wrap: anywhere; }
-.grow { flex: 1; display: flex; flex-direction: column; min-height: 0; } .grow .v { flex: 1; }
-.route { border-top: 1.5px solid #000; margin: 0 -4mm; padding: 2mm 4mm 0; }
-.link { font-size: 8.5pt; overflow-wrap: anywhere; margin: 1mm 0; }
-.qr { width: 26mm; height: 26mm; margin: 0 auto; } .qr svg { width: 100%; height: 100%; }
-.tick { display: flex; align-items: center; gap: 3mm; font-size: 10.5pt; }
+.f > .v:not(.tall) { max-height: 15mm; }
+.grow { flex: 1 1 0; display: flex; flex-direction: column; min-height: 10mm; } .grow .v { flex: 1; min-height: 0; }
+.route { flex: none; border-top: 1.5px solid #000; margin: 0 -4mm; padding: 1.5mm 4mm 2mm; }
+.link { font-size: 8pt; overflow-wrap: anywhere; margin: 0.5mm 0 1mm; max-height: 7mm; overflow: hidden; }
+.scan { display: flex; align-items: center; gap: 4mm; }
+.qr { width: 24mm; height: 24mm; flex: none; } .qr svg { width: 100%; height: 100%; display: block; }
+.how { font-size: 9pt; font-weight: 700; line-height: 1.3; }
+.tick { display: flex; align-items: center; gap: 3mm; font-size: 10.5pt; flex: none; }
 .box { width: 5mm; height: 5mm; border: 1px solid #888; display: inline-flex; align-items: center; justify-content: center; font-size: 10pt; }
 .devices { margin-top: 2mm; font-size: 9pt; }
-</style></head><body>${copy}<div class="cut">cut here</div>${copy}</body></html>`
+</style></head><body>${copy}${copy}</body></html>`
 }

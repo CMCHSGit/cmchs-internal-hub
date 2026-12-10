@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import {
   activityLine, addDays, blankTrip, daysBetween, fmtDate, fmtDay, isoDay, loanDay, loanFinished, loanTruckLine, movedSinceBooked, remindToday,
   safeLink, sheetHtml, tripDay, tripProblem, tripState, tripsByLoan, tripsFor, tripsForLoan, viewCounts,
+  BRANDS, MAX_REPS, brandOf, repText, repsOf, simproJobNo, simproJobUrl,
 } from '../../deliveries/src/model.js'
 
 const me = { uid: 'u1', name: 'Ann Manager' }
@@ -151,4 +152,52 @@ test('the printed sheet: two copies with a cut line, every field, text escaped',
   assert.ok(html.includes('<svg id="qr"></svg>'))
   assert.equal(html.match(/&#10003;/g).length, 2, 'one tick, on each copy')
   assert.ok(sheetHtml({ ...trip, kind: 'collect' }).includes('Collection Process'))
+})
+
+test('the printed sheet fits one A4 page: two 148 mm halves, no page margin (so no browser header or footer)', () => {
+  const html = sheetHtml({ kind: 'deliver', routeLink: 'https://maps.app.goo.gl/x' }, { qrSvg: '<svg></svg>' })
+  assert.ok(html.includes('@page { size: A4 portrait; margin: 0; }'))
+  assert.equal(html.match(/class="half"/g).length, 2)
+  const half = +/\.half \{ height: ([\d.]+)mm/.exec(html)[1]
+  assert.ok(half * 2 <= 297, 'two halves fit 297 mm')
+  assert.equal(html.match(/open the route in Google Maps, not Apple Maps/g).length, 2, 'beside each copy’s QR code')
+  assert.ok(!sheetHtml({ kind: 'deliver', routeLink: '' }).includes('Google Maps'), 'no link, no QR, no instruction')
+})
+
+test('rep contacts: rows with who they are, read back from an older trip’s line, and the sheet’s line made from them', () => {
+  const rows = [{ uid: 'u1', name: ' Jess C ', mobile: '021 639 418' }, { uid: '', name: '', mobile: '' }, { name: 'John G', mobile: '021 025 8957' }]
+  assert.deepEqual(repsOf({ reps: rows }), [{ uid: 'u1', name: 'Jess C', mobile: '021 639 418' }, { uid: '', name: 'John G', mobile: '021 025 8957' }], 'empty rows dropped')
+  assert.deepEqual(repsOf({ repContact: 'Jess C: 021 639 418 | John G: 021 025 8957' }).map((r) => [r.name, r.mobile]), [['Jess C', '021 639 418'], ['John G', '021 025 8957']])
+  assert.deepEqual(repsOf({ repContact: 'Ann Manager, 021 000, ann@example.test' }).map((r) => r.name), ['Ann Manager, 021 000, ann@example.test'], 'a line that isn’t name: mobile is kept as one name')
+  assert.deepEqual(repsOf({}), [])
+  assert.equal(repsOf({ reps: Array.from({ length: 10 }, (_, i) => ({ name: 'P' + i })) }).length, MAX_REPS)
+  assert.equal(repText(repsOf({ reps: rows })), 'Jess C: 021 639 418 | John G: 021 025 8957')
+  const b = blankTrip({ uid: 'u1', name: 'Ann Manager', mobile: '021 1' }, '2026-12-10')
+  assert.deepEqual(b.reps, [{ uid: 'u1', name: 'Ann Manager', mobile: '021 1' }], 'New delivery starts with whoever is filling it in')
+  assert.equal(b.repContact, 'Ann Manager: 021 1')
+  const [d] = tripsForLoan(loan, { deliver: true }, me)
+  assert.deepEqual(d.reps, [{ uid: 'u1', name: 'Ann Manager', mobile: '021 000' }], 'a loan’s trip: its account manager, known when they asked for it')
+})
+
+test('company: Cass Medical unless it says Connected Healthcare, and the sheet carries that logo', () => {
+  assert.equal(brandOf({}), 'cass')
+  assert.equal(brandOf({ brand: 'chs' }), 'chs')
+  assert.equal(brandOf({ brand: 'nonsense' }), 'cass')
+  const cass = sheetHtml({ kind: 'deliver' }, { origin: 'https://internal.example' })
+  assert.ok(cass.includes('<img src="https://internal.example/brand/cass-medical.jpg" alt="Cass Medical">'))
+  const chs = sheetHtml({ kind: 'deliver', brand: 'chs' }, { origin: 'https://internal.example' })
+  assert.ok(chs.includes(`<img src="https://internal.example${BRANDS.chs.logo}" alt="Connected Healthcare">`))
+  assert.ok(!chs.includes('cass-medical.jpg'))
+})
+
+test('Simpro job: the number as typed, its page in Simpro, and on the sheet (the trip’s, else its loan’s)', () => {
+  assert.equal(simproJobNo(' #209677 '), '209677')
+  assert.equal(simproJobNo('job 209677'), '', 'just the number')
+  assert.equal(simproJobNo(209306), '209306')
+  assert.equal(simproJobUrl(''), '')
+  const url = simproJobUrl('209677', Date.UTC(2026, 11, 10, 2, 0, 0, 123))
+  assert.match(url, /^https:\/\/cass\.simprosuite\.com\/staff\/editProject\.php\?jobID=209677&openHash=[0-9a-f]{13}$/)
+  assert.ok(sheetHtml({ kind: 'deliver', simproJob: '209677' }).includes('<span>Job:</span><b>Simpro 209677</b>'))
+  assert.ok(sheetHtml({ kind: 'deliver' }, { job: 209306 }).includes('Simpro 209306'), 'a loan’s trip: the loan’s job')
+  assert.ok(!sheetHtml({ kind: 'deliver' }).includes('Job:'), 'none, no line')
 })

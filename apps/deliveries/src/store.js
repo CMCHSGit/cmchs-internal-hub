@@ -76,11 +76,12 @@ export function watchLoans(batchIds, cb) {
 
 /** Everyone on the hub, for choosing who books: [{ uid, name, email }], by name. */
 export async function loadPeople() {
-  if (!live) return [{ uid: 'dev-ops', name: 'Kit Example', email: '' }, { uid: 'dev', name: 'Sam Lee', email: '' }]
+  if (!live) return [{ uid: 'dev-ops', name: 'Kit Example', email: '', mobile: '021 000 0001' }, { uid: 'dev', name: 'Sam Lee', email: '', mobile: '021 000 0002' }, { uid: 'dev-new', name: 'Ann Newbie', email: '', mobile: '', pending: true }]
   const snap = await getDocs(collection(db, 'users'))
+  // Everyone on the staff list, with their work mobile (rep contacts); `pending` ones haven't signed in yet.
   return snap.docs.map((d) => ({ uid: d.id, ...d.data() }))
-    .filter((u) => !u.pending && u.displayName)
-    .map((u) => ({ uid: u.uid, name: u.displayName, email: u.email || '' }))
+    .filter((u) => u.displayName)
+    .map((u) => ({ uid: u.uid, name: u.displayName, email: u.email || '', mobile: u.workMobile || '', pending: !!u.pending }))
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
