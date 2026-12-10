@@ -135,3 +135,21 @@ test('statuses match the rules, and an unknown one reads as new', () => {
 test('a reply line for the customer', () => {
   assert.equal(replyTo({ name: 'Pat Customer', email: 'pat@example.nz' }), 'Pat Customer <pat@example.nz>')
 })
+
+// ── The email ─────────────────────────────────────────────────────────────
+
+test('who is emailed: the valid addresses from the property, once each; nothing set means no email', () => {
+  assert.deepEqual(plain(ctx.recipients_('Sales@Example.nz, ops@example.nz; sales@example.nz  not-an-address')), ['sales@example.nz', 'ops@example.nz'])
+  assert.deepEqual(plain(ctx.recipients_('')), [])
+  assert.deepEqual(plain(ctx.recipients_(null)), [])
+})
+
+test('the email: the details and a link to the hub, attachments only counted, a subject on one line', () => {
+  const m = ctx.emailMessage_({ name: 'Pat\nCustomer', organisation: 'Example Hospital', email: 'pat@example.nz', phone: '021 000 000', topic: 'Demonstration', message: 'Could we see it?\nThanks', product: 'BeneVision N1' }, 2)
+  assert.equal(m.subject, 'Website enquiry: Demonstration from Pat Customer')
+  for (const part of ['Topic: Demonstration', 'Organisation: Example Hospital', 'Email: pat@example.nz', 'Phone: 021 000 000', 'Product: BeneVision N1', 'Could we see it?\nThanks', 'Attachments: 2', 'https://internal.chsnz.co.nz/#/enquiries']) {
+    assert.ok(m.body.includes(part), part)
+  }
+  const bare = ctx.emailMessage_({ name: 'Pat', email: 'pat@example.nz', topic: 'Sales enquiry', message: 'Hi' }, 0)
+  assert.ok(!/Organisation:|Phone:|Product:|Attachments:/.test(bare.body))
+})
