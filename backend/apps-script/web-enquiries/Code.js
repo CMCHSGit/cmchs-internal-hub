@@ -165,7 +165,7 @@ function cleanHit_(b) {
     path: path,
     ref: /^[a-z0-9.-]+$/.test(ref) ? ref : '',
     device: DEVICES.indexOf(b.d) >= 0 ? b.d : 'desktop',
-    newSession: yes(b.ns), newVisitorToday: yes(b.nv), returning: yes(b.rv),
+    newSession: yes(b.ns), newVisitorToday: yes(b.nv), returning: yes(b.rv), newWeek: yes(b.nw), newMonth: yes(b.nm),
     event: '', label: '',
   };
   if (hit.kind === 'event') {
@@ -180,7 +180,8 @@ function cleanHit_(b) {
 /**
  * The counters one hit adds one to, as [dimension, key]. A view counts as a view and a page; the
  * first view of a visit also counts the visit, where it came from and the device; the first view
- * of the day by a browser counts a new or returning visitor. A click counts by name and by label.
+ * of the day by a browser counts a new or returning visitor, and the first of the week and of the
+ * month count once each for unique visitors that week and month. A click counts by name and by label.
  */
 function hitCounters_(h) {
   if (h.kind === 'event') {
@@ -191,6 +192,10 @@ function hitCounters_(h) {
   const out = [['view', 'all'], ['page', h.path]];
   if (h.newSession) out.push(['session', 'all'], ['ref', h.ref || 'direct'], ['dev', h.device]);
   if (h.newVisitorToday) out.push(['visitor', h.returning ? 'returning' : 'new']);
+  // First view by this browser this week / this month: adding these up over a week or a month gives
+  // the unique visitors for it (each browser counts once), without any visitor code reaching us.
+  if (h.newWeek) out.push(['visitorw', 'all']);
+  if (h.newMonth) out.push(['visitorm', 'all']);
   return out;
 }
 
