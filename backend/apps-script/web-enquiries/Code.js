@@ -25,6 +25,10 @@
  *     FIREBASE_SERVICE_ACCOUNT_KEY   the same JSON key as the proxy's FCM_SERVICE_ACCOUNT_KEY
  *     FIREBASE_SCHEDULE_PROJECT_ID   optional; defaults to cmchsstaffschedule
  *     ENQUIRY_EMAIL_TO               optional; who is emailed each enquiry, addresses separated by commas
+ *     AUTO_REPLY                     optional; the customer gets an automatic "we have your message" email
+ *                                    unless this is "off"
+ *     AUTO_REPLY_REPLY_TO            optional; where a customer's reply to that email goes (defaults to the
+ *                                    first ENQUIRY_EMAIL_TO address)
  *   Deploy → New deployment → Web app: Execute as Me, Who has access: Anyone.
  *   Put the /exec address in FORM_ENDPOINT in the website's tools/build.mjs.
  *
@@ -51,6 +55,8 @@ const FILE_NAME = /\.(pdf|docx?|xlsx?|txt|png|jpe?g)$/i;
 // At most this many enquiries in an hour in all, and from one email address.
 const MAX_PER_HOUR = 40;
 const MAX_PER_EMAIL_HOUR = 5;
+// The customer's automatic reply is skipped when fewer emails than this are left today (the team's email comes first).
+const AUTO_REPLY_KEEP_QUOTA = 20;
 
 // ── Pure helpers (also checked by apps/hub/tests/web-enquiries.test.mjs) ──
 
@@ -181,6 +187,43 @@ function emailMessage_(d, fileCount) {
   return { subject: 'Website enquiry: ' + oneLine(d.topic) + ' from ' + oneLine(d.name), body: lines.join('\n') };
 }
 
+/**
+ * The first name for the greeting, or '' if there isn't a safe one. Anyone can type anything into the
+ * form and this email goes to the address they typed, so only letters, apostrophes and hyphens get through:
+ * a web address or a sentence in the name field can't turn this into a way to send our readers a link.
+ */
+function firstName_(name) {
+  const first = String(name || '').trim().split(/\s+/)[0] || '';
+  const clean = first.replace(/[^\p{L}'’-]/gu, '');
+  return clean.length >= 1 && clean.length <= 40 && clean === first ? clean : '';
+}
+
+/**
+ * The automatic reply to the customer: we have it, and we aim to reply within 1 working day. Fixed wording,
+ * the topic (always one of TOPICS) and a safe first name; nothing else they typed is repeated back.
+ */
+function autoReplyMessage_(d) {
+  const first = firstName_(d.name);
+  const lines = [
+    first ? 'Kia ora ' + first + ',' : 'Kia ora,',
+    '',
+    'Thank you for getting in touch with Cass Medical and Connected Healthcare Systems.',
+    'We have received your message and aim to reply within 1 working day.',
+    '',
+    'Your enquiry: ' + d.topic,
+    '',
+    'If it is urgent, please call us on 0800 424 797.',
+    'Please do not send patient information by email.',
+    '',
+    'Ngā mihi,',
+    'Cass Medical and Connected Healthcare Systems',
+    'https://chsnz.co.nz',
+    '',
+    'This is an automatic reply to confirm we have your message.',
+  ];
+  return { subject: 'We have received your message', body: lines.join('\n') };
+}
+
 // ── The web app ───────────────────────────────────────────────────────────
 
 function respond_(obj) {
@@ -210,6 +253,7 @@ function doPost(e) {
     Logger.log('Enquiry saved: ' + c.files.length + ' file(s).');
     try { push_(c.data); } catch (err) { Logger.log('Enquiry push failed: ' + err); }
     try { email_(c.data, c.files.length); } catch (err) { Logger.log('Enquiry email failed: ' + err); }
+    try { autoReply_(c.data); } catch (err) { Logger.log('Enquiry auto-reply failed: ' + err); }
     return respond_({ success: true });
   } catch (err) {
     Logger.log('doPost error: ' + err);
@@ -351,7 +395,6 @@ function push_(d) {
   Logger.log('Enquiry push: ' + sent + ' sent, ' + (results.length - sent) + ' failed.');
 }
 
-// Run once from the editor after setting the Script Properties: checks the key works and who would hear.
 // Emails the details to ENQUIRY_EMAIL_TO, if it's set. A failure never loses the enquiry: it is already saved.
 function email_(d, fileCount) {
   const to = recipients_(props_().getProperty('ENQUIRY_EMAIL_TO'));
@@ -361,9 +404,44 @@ function email_(d, fileCount) {
   Logger.log('Enquiry email: sent to ' + to.length + ' address(es).');
 }
 
+// On unless the AUTO_REPLY property is "off".
+function autoReplyOn_() {
+  return String(props_().getProperty('AUTO_REPLY') || '').trim().toLowerCase() !== 'off';
+}
+
+// A customer's reply to the automatic email goes to AUTO_REPLY_REPLY_TO, else to the first ENQUIRY_EMAIL_TO address, else nowhere in particular.
+function autoReplyReplyTo_() {
+  const set = recipients_(props_().getProperty('AUTO_REPLY_REPLY_TO'));
+  return set[0] || recipients_(props_().getProperty('ENQUIRY_EMAIL_TO'))[0] || '';
+}
+
+/**
+ * Tells the customer we have their message. The address is whatever they typed, so this is limited:
+ * fixed wording (autoReplyMessage_), at most one per address in six hours, and never when the day's mail
+ * allowance is nearly used, so the team's own email still gets through.
+ */
+function autoReply_(d) {
+  if (!autoReplyOn_()) return;
+  if (MailApp.getRemainingDailyQuota() < AUTO_REPLY_KEEP_QUOTA) { Logger.log('Auto-reply skipped (mail allowance nearly used).'); return; }
+  const cache = CacheService.getScriptCache();
+  const key = 'reply:' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, d.email)).slice(0, 20);
+  if (cache.get(key)) { Logger.log('Auto-reply skipped (already sent to this address recently).'); return; }
+  cache.put(key, '1', 21600);
+  const m = autoReplyMessage_(d);
+  const opts = { to: d.email, subject: m.subject, body: m.body, name: 'Cass Medical and Connected Healthcare Systems' };
+  const replyTo = autoReplyReplyTo_();
+  if (replyTo) opts.replyTo = replyTo;
+  MailApp.sendEmail(opts);
+  Logger.log('Enquiry auto-reply: sent.');
+}
+
+// Run once from the editor after setting the Script Properties: checks the key works and who would hear.
 function checkWebEnquiries() {
   accessToken_();
   Logger.log('The service account key works. Phones that would hear about a new enquiry: ' + enquiryTokens_(loadUsers_()).length + '.');
   const to = recipients_(props_().getProperty('ENQUIRY_EMAIL_TO'));
   Logger.log(to.length ? 'Each enquiry will also be emailed to ' + to.length + ' address(es). Emails left today: ' + MailApp.getRemainingDailyQuota() + '.' : 'No ENQUIRY_EMAIL_TO set, so no email is sent.');
+  Logger.log(autoReplyOn_()
+    ? 'Customers get an automatic reply saying we aim to reply within 1 working day. Replies to it go to: ' + (autoReplyReplyTo_() || '(nobody set: the sender account)') + '.'
+    : 'AUTO_REPLY is off, so customers get no automatic reply.');
 }

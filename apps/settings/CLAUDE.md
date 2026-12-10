@@ -147,7 +147,7 @@ match a person by email, then name (`hubTokensFor_`), and skip anyone switched o
 `meta.formEmail`. The GitHub jobs keep no sent record: a second real run sends again. Nothing goes out by Teams, Graph or Slack.
 `backend/apps-script/news-inbox/` sends nothing: every 10 minutes it imports the team update email (saved to a Drive folder by a
 Power Automate flow) into `newsInbox`, which Manage → News offers to posters as drafts.
-`backend/apps-script/web-enquiries/` is the other way round: a public web app, deployed on its own, that the website's contact form posts to. It saves each enquiry to `webEnquiries` and pushes Sales, Management and the admins, and emails the details to `ENQUIRY_EMAIL_TO` if that is set. Its Script Properties are `FIREBASE_SERVICE_ACCOUNT_KEY` (and optional `FIREBASE_SCHEDULE_PROJECT_ID`); see backend README "Website enquiries".
+`backend/apps-script/web-enquiries/` is the other way round: a public web app, deployed on its own, that the website's contact form posts to. It saves each enquiry to `webEnquiries` and pushes Sales, Management and the admins, and emails the details to `ENQUIRY_EMAIL_TO` if that is set. The customer gets a fixed automatic reply ("we aim to reply within 1 working day") unless `AUTO_REPLY` is `off`. Its Script Properties are `FIREBASE_SERVICE_ACCOUNT_KEY` (and optional `FIREBASE_SCHEDULE_PROJECT_ID`); see backend README "Website enquiries".
 
 ### In the app
 
