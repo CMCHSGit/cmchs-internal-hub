@@ -40,9 +40,43 @@ export const SECTION_LABELS = {
   defibrillators: 'Defibrillators and AEDs', electrocardiography: 'Electrocardiography', surgical: 'Surgical',
   'minimally-invasive-surgery': 'Minimally invasive surgery', radiology: 'Radiology', pendants: 'Pendants', vocera: 'Vocera',
   education: 'Education', support: 'Support', contact: 'Contact', about: 'About us', solutions: 'Solutions', search: 'Search',
-  faq: 'FAQ', 'patient-journey': 'Patient journey', privacy: 'Privacy', terms: 'Terms',
+  faq: 'FAQ', 'patient-journey': 'Patient journey', privacy: 'Privacy', terms: 'Terms', 'other-products': 'Other products',
 }
 export const sectionLabel = key => SECTION_LABELS[key] || key
+
+/**
+ * The product areas in the pie, in the fixed order that gives each its colour: a colour follows the area, never its rank,
+ * so an area keeps its colour whatever else is on the chart. The three left over are grouped as 'Other products'.
+ */
+export const PRODUCT_AREAS = ['monitoring', 'anaesthesia', 'ventilation', 'infusion', 'defibrillators', 'electrocardiography', 'surgical', 'vocera']
+export const OTHER_PRODUCT_AREAS = ['minimally-invasive-surgery', 'radiology', 'pendants']
+
+/** Page views by product area for the pie: [{ key, slot (colour 0-7, -1 for the grey 'other'), n, parts? }] in colour order, and their total. */
+export function productAreas(sections) {
+  const views = new Map(sections.map(s => [s.key, s.n]))
+  const slices = PRODUCT_AREAS.map((key, slot) => ({ key, slot, n: views.get(key) || 0 })).filter(s => s.n > 0)
+  const parts = OTHER_PRODUCT_AREAS.filter(k => views.get(k) > 0)
+  const other = parts.reduce((a, k) => a + views.get(k), 0)
+  if (other) slices.push({ key: 'other-products', slot: -1, n: other, parts })
+  return { slices, total: slices.reduce((a, s) => a + s.n, 0) }
+}
+
+/**
+ * Where each slice goes on a ring of the given circumference: its dash length (shortened by the gap, so the
+ * card shows through as a thin line between slices) and its start offset. A lone slice has no gap.
+ */
+export function donutSegments(slices, circumference, gap = 2) {
+  const total = slices.reduce((a, s) => a + s.n, 0)
+  if (!total) return []
+  let at = 0
+  return slices.map(s => {
+    const share = s.n / total
+    const full = share * circumference
+    const seg = { ...s, share, len: slices.length === 1 ? full : Math.max(0.5, full - gap), offset: -at }
+    at += full
+    return seg
+  })
+}
 
 /** Which part of the site a page address belongs to: 'monitoring' for '/monitoring/benevision-v700/'. */
 export function sectionOf(path) {
@@ -142,6 +176,7 @@ export function summarise(rows, days, today = nzDay()) {
     perVisit: sessions ? views / sessions : null,
     perVisitor: visitorDays ? views / visitorDays : null,
     sections: bySection(inRange),
+    products: productAreas(bySection(inRange)),
     totals: {
       views,
       sessions,
@@ -202,6 +237,9 @@ function devRows(days) {
     const sessions = 8 + ((i * 7) % 11)
     rows.push({ day, dim: 'view', key: 'all', n: sessions * 3 }, { day, dim: 'session', key: 'all', n: sessions })
     rows.push({ day, dim: 'page', key: '/', n: sessions, title: 'Connected Healthcare Systems' }, { day, dim: 'page', key: '/products/benevision-n1/', n: sessions, title: 'BeneVision N1' })
+    for (const [key, title, share] of [['/monitoring/benevision-n1/', 'BeneVision N1', 5], ['/anaesthesia/a9/', 'A9 anaesthesia machine', 3], ['/ventilation/sv800/', 'SV800 ventilator', 2], ['/vocera/badge/', 'Vocera Badge', 2], ['/surgical/lights/', 'Surgical lights', 1], ['/radiology/dr/', 'Digital radiography', 1], ['/infusion/pump/', 'Infusion pump', 1]]) {
+      rows.push({ day, dim: 'page', key, n: Math.ceil((sessions * share) / 6), title })
+    }
     rows.push({ day, dim: 'dwell', key: '/', n: sessions * 20 }, { day, dim: 'dwelln', key: '/', n: sessions }, { day, dim: 'dwell', key: '/products/benevision-n1/', n: sessions * 75 }, { day, dim: 'dwelln', key: '/products/benevision-n1/', n: sessions })
     rows.push({ day, dim: 'ref', key: i % 3 ? 'google.com' : 'direct', n: sessions }, { day, dim: 'dev', key: i % 4 ? 'desktop' : 'mobile', n: sessions })
     rows.push({ day, dim: 'visitor', key: 'new', n: sessions - 2 }, { day, dim: 'visitor', key: 'returning', n: 2 })
