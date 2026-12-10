@@ -12,7 +12,7 @@ import { Download, FileSpreadsheet, Plus, Settings as SettingsIcon, Trash2 } fro
 import { AuthProvider, useAuth } from '../../schedule/src/contexts/AuthContext'
 import { Alert, Badge, Button, Dialog, Loading, Toast, useConfirm, useToast } from '../../../shared/ui/index.jsx'
 import {
-  STATUSES, watchEntries, watchSettings, createEntry, saveEntry, removeEntry,
+  STATUSES, watchEntries, watchSettings, watchTechnicians, createEntry, saveEntry, removeEntry,
   createMany, removeMany, formatDue, isOverdue, isDone, yearOf,
 } from '../store.js'
 import { readWorkbook } from '../import.js'
@@ -34,8 +34,15 @@ const matchesOnly = (e, only) => (only === 'overdue' ? isOverdue(e) : only === '
 
 const COLUMNS = [
   ['site', 'Site'], ['wards', 'Wards'], ['models', 'Models'], ['due', 'Due'],
-  ['pmType', 'PM type'], ['status', 'Status'], ['dateComplete', 'Completed'], ['notes', 'Notes'],
+  ['pmType', 'PM type'], ['status', 'Status'], ['scheduled', 'Scheduled'], ['technician', 'Technician'],
+  ['simproJob', 'Simpro job'], ['dateComplete', 'Completed'], ['notes', 'Notes'],
 ]
+// Sorted with blanks last whichever way the column points: an entry with no
+// date is not "the earliest".
+const BLANKS_LAST = ['due', 'scheduled']
+// An entry's notes. The spreadsheet had two columns and older entries keep
+// both until they are next saved, when the form folds them into one.
+const notesOf = (e) => [e.notes, e.extraNotes].filter(Boolean).join('\n')
 
 export default function App() {
   return (
@@ -50,10 +57,11 @@ function Schedule() {
   const canEdit = profile?.role === 'admin' || EDIT_TEAMS.includes(profile?.team)
   const [entries, setEntries] = useState(null)
   const [pmTypes, setPmTypes] = useState([])
+  const [technicians, setTechnicians] = useState([])
   const [error, setError] = useState('')
   const [only, setOnly] = useState(onlyFromHash)
   const [sort, setSort] = useState({ key: 'due', dir: 1 })
-  const [f, setF] = useState({ q: '', year: '', site: '', status: '', type: '' })
+  const [f, setF] = useState({ q: '', year: '', site: '', status: '', type: '', tech: '' })
   const [editing, setEditing] = useState(null) // { entry } (null entry = new)
   const [importing, setImporting] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -64,10 +72,12 @@ function Schedule() {
     if (!user) return
     try {
       const stopSettings = watchSettings((s) => setPmTypes(s.pmTypes), () => setPmTypes([])) // the entries feed reports the real problem
+      // Without People the drop-down only offers names the entries already use.
+      const stopTechs = watchTechnicians(setTechnicians, () => setTechnicians([]))
       const stopEntries = watchEntries(setEntries, (err) => setError(err.code === 'permission-denied'
         ? 'Firestore refused to read the maintenance schedule. Its security rule may not be published yet.'
         : 'Could not load entries: ' + (err.message || err)))
-      return () => { stopSettings(); stopEntries() }
+      return () => { stopSettings(); stopTechs(); stopEntries() }
     } catch (e) { setError('Could not load entries: ' + (e.message || e)) }
   }, [user])
 
@@ -87,6 +97,8 @@ function Schedule() {
     const used = [...new Set(list.map((e) => e.pmType).filter(Boolean))]
     return [...pmTypes, ...used.filter((t) => !pmTypes.includes(t))]
   }, [list, pmTypes])
+  // The filter offers who the entries name, so a past technician still filters.
+  const techs = useMemo(() => [...new Set(list.map((e) => e.technician).filter(Boolean))].sort(), [list])
 
   const rows = useMemo(() => {
     const q = f.q.trim().toLowerCase()
@@ -95,24 +107,23 @@ function Schedule() {
       if (f.site && e.site !== f.site) return false
       if (f.status && e.status !== f.status) return false
       if (f.type && e.pmType !== f.type) return false
+      if (f.tech && (e.technician || '') !== (f.tech === '-' ? '' : f.tech)) return false
       if (!matchesOnly(e, only)) return false
-      if (q && ![e.site, e.wards, e.models, e.notes, e.extraNotes, e.pmType, e.status].join(' ').toLowerCase().includes(q)) return false
+      if (q && ![e.site, e.wards, e.models, e.notes, e.extraNotes, e.pmType, e.status, e.technician, e.simproJob].join(' ').toLowerCase().includes(q)) return false
       return true
     }).sort((a, b) => {
       const k = sort.key
       const av = String(a[k] ?? ''), bv = String(b[k] ?? '')
-      // Blank due dates sort last whichever way the column points: an entry
-      // with no date is not "the earliest".
-      if (k === 'due' && (!av || !bv)) return !av && !bv ? 0 : (!av ? 1 : -1)
+      if (BLANKS_LAST.includes(k) && (!av || !bv)) return !av && !bv ? 0 : (!av ? 1 : -1)
       return av.localeCompare(bv, undefined, { numeric: true }) * sort.dir
     })
   }, [list, f, only, sort])
 
   function exportCsv() {
-    const head = ['Site', 'Wards', 'Models', 'Due', 'PM type', 'Status', 'Date complete', 'Notes', 'Additional notes']
+    const head = ['Site', 'Wards', 'Models', 'Due', 'PM type', 'Status', 'Scheduled', 'Technician', 'Simpro job no', 'Date complete', 'Notes']
     const q = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"'
     const lines = [head.map(q).join(',')]
-    for (const e of rows) lines.push([e.site, e.wards, e.models, formatDue(e.due, e.monthOnly), e.pmType, e.status, e.dateComplete, e.notes, e.extraNotes].map(q).join(','))
+    for (const e of rows) lines.push([e.site, e.wards, e.models, formatDue(e.due, e.monthOnly), e.pmType, e.status, e.scheduled, e.technician, e.simproJob, e.dateComplete, notesOf(e)].map(q).join(','))
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }))
     a.download = `Maintenance-Schedule-${new Date().toISOString().slice(0, 10)}.csv`
@@ -166,7 +177,7 @@ function Schedule() {
 
       <div className="card mt-filters">
         <label className="field mt-grow"><span className="field-label">Search</span>
-          <input className="input" type="search" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} placeholder="Site, ward, model or notes" autoComplete="off" />
+          <input className="input" type="search" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} placeholder="Site, model, technician or notes" autoComplete="off" />
         </label>
         <label className="field"><span className="field-label">Year</span>
           <select value={f.year} onChange={(e) => setF({ ...f, year: e.target.value })}><option value="">All years</option>{years.map((y) => <option key={y}>{y}</option>)}</select>
@@ -179,6 +190,11 @@ function Schedule() {
         </label>
         <label className="field"><span className="field-label">PM type</span>
           <select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}><option value="">Any PM type</option>{types.map((t) => <option key={t}>{t}</option>)}</select>
+        </label>
+        <label className="field"><span className="field-label">Technician</span>
+          <select value={f.tech} onChange={(e) => setF({ ...f, tech: e.target.value })}>
+            <option value="">Anyone</option><option value="-">Not given yet</option>{techs.map((t) => <option key={t}>{t}</option>)}
+          </select>
         </label>
       </div>
 
@@ -211,8 +227,11 @@ function Schedule() {
                   <td data-label="Due">{formatDue(e.due, e.monthOnly)}</td>
                   <td data-label="PM type">{e.pmType}</td>
                   <td data-label="Status"><StatusBadge e={e} /></td>
+                  <td data-label="Scheduled">{formatDue(e.scheduled, false)}</td>
+                  <td data-label="Technician">{e.technician}</td>
+                  <td data-label="Simpro job" className="mt-mono">{e.simproJob}</td>
                   <td data-label="Completed">{formatDue(e.dateComplete, false)}</td>
-                  <td data-label="Notes" className="mt-ml">{[e.notes, e.extraNotes].filter(Boolean).join('\n')}</td>
+                  <td data-label="Notes" className="mt-ml">{notesOf(e)}</td>
                 </tr>
               ))}
             </tbody>
@@ -221,7 +240,7 @@ function Schedule() {
         </div>
       )}
 
-      {editing && <EditDialog entry={editing.entry} pmTypes={pmTypes} canEdit={canEdit} who={user.email || user.uid} confirm={confirm} toast={toast} onClose={() => setEditing(null)} />}
+      {editing && <EditDialog entry={editing.entry} pmTypes={pmTypes} technicians={technicians.length ? technicians : techs} canEdit={canEdit} who={user.email || user.uid} confirm={confirm} toast={toast} onClose={() => setEditing(null)} />}
       {importing && <ImportDialog count={list.length} who={user.email || user.uid} confirm={confirm} toast={toast} onClose={() => setImporting(false)} />}
       {confirmDialog}
       <Toast message={toastMsg} />
@@ -233,17 +252,20 @@ function StatusBadge({ e }) {
   if (isOverdue(e)) return <Badge tone="critical">Overdue</Badge>
   // Both completed states read as done; the Biomeds one is marked differently
   // so it is still obvious at a glance who did the work.
-  const tone = { 'In progress': 'purple', 'On hold': 'orange' }[e.status] || (isDone(e.status) ? 'green' : 'neutral')
-  return <Badge tone={tone} className={e.status === 'Completed by Biomeds' ? 'mt-biomeds' : ''}>{e.status || 'Not started'}</Badge>
+  // Scheduled is In progress's purple, outlined: booked, not yet under way.
+  const tone = { Scheduled: 'purple', 'In progress': 'purple', 'On hold': 'orange' }[e.status] || (isDone(e.status) ? 'green' : 'neutral')
+  const mark = { 'Completed by Biomeds': 'mt-biomeds', Scheduled: 'mt-scheduled' }[e.status] || ''
+  return <Badge tone={tone} className={mark}>{e.status || 'Not started'}</Badge>
 }
 
 /* ── Edit ── */
-function EditDialog({ entry, pmTypes, canEdit, who, confirm, toast, onClose }) {
+function EditDialog({ entry, pmTypes, technicians, canEdit, who, confirm, toast, onClose }) {
   const [base, setBase] = useState(entry) // null once copied forward: Save then creates
   const [v, setV] = useState(() => {
     const e = entry || { status: 'Not started' }
     return { site: e.site || '', wards: e.wards || '', models: e.models || '', due: e.due ? e.due.slice(0, 7) : '', pmType: e.pmType || '',
-      status: e.status || 'Not started', dateComplete: e.dateComplete || '', notes: e.notes || '', extraNotes: e.extraNotes || '' }
+      status: e.status || 'Not started', scheduled: e.scheduled || '', technician: e.technician || '', simproJob: e.simproJob || '',
+      dateComplete: e.dateComplete || '', notes: notesOf(e) }
   })
   const [note, setNote] = useState(canEdit ? null : { text: READ_ONLY })
   const [copied, setCopied] = useState(false)
@@ -253,6 +275,15 @@ function EditDialog({ entry, pmTypes, canEdit, who, confirm, toast, onClose }) {
   // An entry's own type is always offered, even if it has since left the
   // list: otherwise opening it would quietly reassign it on save.
   const options = entry?.pmType && !pmTypes.includes(entry.pmType) ? [...pmTypes, entry.pmType] : pmTypes
+  // The same for a technician who has left the Engineers team, or People.
+  const techOptions = entry?.technician && !technicians.includes(entry.technician) ? [...technicians, entry.technician] : technicians
+  // Booking a date is what makes a PM Scheduled, and clearing it undoes that;
+  // any other status is left as it is.
+  const setScheduled = (e) => {
+    const scheduled = e.target.value
+    const status = scheduled && v.status === 'Not started' ? 'Scheduled' : !scheduled && v.status === 'Scheduled' ? 'Not started' : v.status
+    setV({ ...v, scheduled, status })
+  }
 
   async function save() {
     if (!v.site.trim()) return setNote({ text: 'Site is required.', tone: 'warning' })
@@ -262,8 +293,10 @@ function EditDialog({ entry, pmTypes, canEdit, who, confirm, toast, onClose }) {
       // The form only asks for a month, which is how the sheet records most of
       // them. An imported day-level date is kept unless the month changes.
       monthOnly: base && base.due && base.due.slice(0, 7) === v.due ? !!base.monthOnly : true,
-      pmType: v.pmType, status: v.status, dateComplete: v.dateComplete || '',
-      notes: v.notes.trim(), extraNotes: v.extraNotes.trim(),
+      pmType: v.pmType, status: v.status, scheduled: v.scheduled || '', technician: v.technician, simproJob: v.simproJob.trim(),
+      dateComplete: v.dateComplete || '', notes: v.notes.trim(),
+      // An older entry's "Additional notes" are in Notes now: clear the old field.
+      ...(base?.extraNotes ? { extraNotes: '' } : {}),
     }
     setBusy(true)
     try {
@@ -287,12 +320,12 @@ function EditDialog({ entry, pmTypes, canEdit, who, confirm, toast, onClose }) {
   // here it reuses this dialog: same site, wards and models, a year later,
   // not yet done. Notes are kept on purpose: they are mostly standing context
   // ("not charged", "Service Contract - pending!") and they are on screen to
-  // edit before saving. Status and date complete only describe the visit
-  // being copied, so those reset.
+  // edit before saving. Status, the booked date, technician, Simpro job and
+  // date complete only describe the visit being copied, so those reset.
   function copyForward() {
     let due = v.due
     if (due) { const [y, m] = due.split('-'); due = `${Number(y) + 1}-${m}` }
-    setV({ ...v, due, status: 'Not started', dateComplete: '' })
+    setV({ ...v, due, status: 'Not started', scheduled: '', technician: '', simproJob: '', dateComplete: '' })
     setBase(null)
     setCopied(true)
     setNote({ text: v.due ? `Due moved to ${due}. Change anything you need, then Save to create it.` : 'The original had no due date: set one, then Save to create it.' })
@@ -310,11 +343,17 @@ function EditDialog({ entry, pmTypes, canEdit, who, confirm, toast, onClose }) {
       <div className="mt-grid2">
         {field('due', 'Due', <input ref={dueInput} className="input" type="month" value={v.due} onChange={set('due')} disabled={!canEdit} />)}
         {field('pmType', 'PM type', <select value={v.pmType} onChange={set('pmType')} disabled={!canEdit}><option value=""></option>{options.map((t) => <option key={t}>{t}</option>)}</select>)}
+      </div>
+      <div className="mt-grid3">
         {field('status', 'Status', <select value={v.status} onChange={set('status')} disabled={!canEdit}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select>)}
+        {field('scheduled', 'Scheduled', <input className="input" type="date" value={v.scheduled} onChange={setScheduled} disabled={!canEdit} />)}
         {field('dateComplete', 'Date complete', <input className="input" type="date" value={v.dateComplete} onChange={set('dateComplete')} disabled={!canEdit} />)}
       </div>
-      {field('notes', 'Notes', <textarea className="input" rows={2} value={v.notes} onChange={set('notes')} disabled={!canEdit} />)}
-      {field('extraNotes', 'Additional notes', <textarea className="input" rows={2} value={v.extraNotes} onChange={set('extraNotes')} disabled={!canEdit} />)}
+      <div className="mt-grid2">
+        {field('technician', 'Technician', <select value={v.technician} onChange={set('technician')} disabled={!canEdit}><option value=""></option>{techOptions.map((t) => <option key={t}>{t}</option>)}</select>)}
+        {field('simproJob', 'Simpro job no', <input className="input mt-mono" value={v.simproJob} onChange={set('simproJob')} inputMode="numeric" autoComplete="off" placeholder="e.g. 209677" disabled={!canEdit} />)}
+      </div>
+      {field('notes', 'Notes', <textarea className="input" rows={3} value={v.notes} onChange={set('notes')} disabled={!canEdit} />)}
       {note && <Alert tone={note.tone || 'info'} title={note.text} />}
       <div className="dialog-actions">
         {base && canEdit && <Button variant="ghost" className="mt-danger" onClick={del}>Delete</Button>}

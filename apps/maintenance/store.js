@@ -28,7 +28,9 @@ export const DEFAULT_PM_TYPES = ['First PM', 'Second PM', 'Third PM', 'Fourth PM
 // and those have been the slowest part of shipping this page.
 export const SETTINGS_ID = '_settings'
 const isSettings = (id) => id.startsWith('_')
-export const STATUSES = ['Not started', 'In progress', 'Completed', 'Completed by Biomeds', 'On hold']
+// "Scheduled" is a visit booked with a date (the entry's `scheduled`) but not
+// yet started: still outstanding, so it still turns overdue past its due month.
+export const STATUSES = ['Not started', 'Scheduled', 'In progress', 'Completed', 'Completed by Biomeds', 'On hold']
 
 /**
  * Is this PM finished, however it was finished?
@@ -138,7 +140,11 @@ export function watchEntries(onChange, onError) {
   )
 }
 
-const CLEAN = ['site', 'wards', 'models', 'due', 'monthOnly', 'pmType', 'status', 'dateComplete', 'notes', 'extraNotes']
+// `scheduled` is the day the visit is booked for (YYYY-MM-DD), `technician` the
+// name of who is doing it, `simproJob` its Simpro job number. `extraNotes` is the
+// spreadsheet's "Additional notes": the page now has one Notes field and folds
+// this into it on the next save, so it is only ever cleared, never newly written.
+const CLEAN = ['site', 'wards', 'models', 'due', 'monthOnly', 'pmType', 'status', 'scheduled', 'technician', 'simproJob', 'dateComplete', 'notes', 'extraNotes']
 
 function tidy(entry) {
   const out = {}
@@ -195,6 +201,21 @@ export async function createMany(entries, who, onProgress) {
   }
   logActivity(null, `Imported ${done} PM${done === 1 ? '' : 's'}`, { app: 'maintenance' })
   return done
+}
+
+/**
+ * The people a PM can be given to: the Engineers team in People, by name.
+ * HR-added people who have not signed in yet are included: they do the work
+ * all the same. The entry keeps the name, as the spreadsheet did, so a
+ * departed technician's old PMs still say who did them.
+ */
+export function watchTechnicians(onChange, onError) {
+  if (local) return local.watchTechnicians(onChange, onError)
+  return onSnapshot(collection(db, 'users'), (snap) => onChange([...new Set(snap.docs
+    .map((d) => d.data())
+    .filter((u) => u.team === 'Engineers')
+    .map((u) => String(u.displayName || '').trim())
+    .filter(Boolean))].sort((a, b) => a.localeCompare(b))), onError)
 }
 
 /** Live feed of the editable lists. Falls back to the defaults when unset. */
