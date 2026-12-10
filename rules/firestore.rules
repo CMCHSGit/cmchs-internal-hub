@@ -947,6 +947,33 @@ service cloud.firestore {
         && request.resource.data.requestedBy == resource.data.requestedBy
         && request.resource.data.batchId == resource.data.batchId;
       allow delete: if false;
+
+      // A trip's delivery dockets (a PDF, or a photo of the signed docket; apps/deliveries/src/dockets.js), up to
+      // 5 MB, kept as Asks keeps files: what it is here, its contents in up to 10 parts below, written in one batch.
+      // Staff read them; never changed once added; whoever added one, or an admin, removes it, parts first.
+      match /dockets/{did} {
+        allow read: if isStaff();
+        allow create: if isStaff() && exists(/databases/$(database)/documents/deliveries/$(id))
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'type', 'bytes', 'parts', 'atMs'])
+          && isShortText(request.resource.data.name, 1, 200) && isShortText(request.resource.data.type, 0, 120)
+          && request.resource.data.bytes is int && request.resource.data.bytes > 0 && request.resource.data.bytes <= 5242880
+          && request.resource.data.parts is int && request.resource.data.parts >= 1 && request.resource.data.parts <= 10
+          && request.resource.data.atMs is number;
+        allow delete: if isStaff() && (resource.data.uid == request.auth.uid || isAdmin());
+
+        match /parts/{n} {
+          allow read: if isStaff();
+          // Only by whoever is adding the docket, and only the parts it says it has.
+          allow create: if isStaff()
+            && getAfter(/databases/$(database)/documents/deliveries/$(id)/dockets/$(did)).data.uid == request.auth.uid
+            && n.matches('[0-9]') && int(n) < getAfter(/databases/$(database)/documents/deliveries/$(id)/dockets/$(did)).data.parts
+            && request.resource.data.keys().hasOnly(['data'])
+            && request.resource.data.data is string && request.resource.data.data.size() <= 700000;
+          allow delete: if isStaff() && (isAdmin()
+            || get(/databases/$(database)/documents/deliveries/$(id)/dockets/$(did)).data.uid == request.auth.uid);
+        }
+      }
     }
     // settings/deliveries: who books the trucks and is told ({ bookers: [uid], by, at }), chosen in Deliveries by
     // an admin. Staff read it, so the page can say who is told.

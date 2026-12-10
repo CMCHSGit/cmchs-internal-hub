@@ -236,6 +236,8 @@ export function activityLine(type, trips = []) {
     case 'requested': return `Asked for ${what}${trips.some((t) => t.batchId) ? ' for a demo loan' : ''}`
     case 'booked': return `Marked ${what} booked`
     case 'rebooked': return `Changed the booking of ${what}`
+    case 'docket': return `Attached a delivery docket to ${what}`
+    case 'docket-removed': return `Removed a delivery docket from ${what}`
     case 'unbooked': return `Put ${what} back to be booked`
     case 'done': return `Marked ${what} done`
     case 'cancelled': return `Cancelled ${what}`

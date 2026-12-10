@@ -7,7 +7,7 @@
 // A change's `event` (what the proxy tells people about) is the caller's own. Only an admin chooses who books.
 import { readFileSync } from 'node:fs'
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing'
-import { doc, getDoc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore'
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch } from 'firebase/firestore'
 
 const env = await initializeTestEnvironment({
   projectId: 'rules-test',
@@ -73,6 +73,39 @@ await check('Kit says they asked for it', false, () => updateDoc(t1(as('kit')), 
 await check('Sam cancels it', true, () => updateDoc(t1(as('sam')), { status: 'cancelled', event: ev('sam', 'cancelled') }))
 await check('Sam deletes it', false, () => deleteDoc(t1(as('sam'))))
 await check('An admin deletes it', false, () => deleteDoc(t1(as('admin1'))))
+
+console.log('\nDelivery dockets')
+const docket = (o = {}) => ({ uid: 'sam', name: 'docket.pdf', type: 'application/pdf', bytes: 1000, parts: 2, atMs: 5, ...o })
+// A docket and its parts in one batch, as the page writes them.
+const addDocket = (uid, did, meta, parts = ['AAAA', 'BBBB'], tripId = 't1') => () => {
+  const db = as(uid)
+  const b = writeBatch(db)
+  b.set(doc(db, `deliveries/${tripId}/dockets/${did}`), meta)
+  parts.forEach((data, i) => b.set(doc(db, `deliveries/${tripId}/dockets/${did}/parts/${i}`), { data }))
+  return b.commit()
+}
+await check('Sam attaches a docket (two parts)', true, addDocket('sam', 'd1', docket()))
+await check('Kit reads it and its parts', true, async () => { await getDoc(doc(as('kit'), 'deliveries/t1/dockets/d1')); return getDoc(doc(as('kit'), 'deliveries/t1/dockets/d1/parts/1')) })
+await check('A newcomer reads it', false, () => getDoc(doc(as('newbie'), 'deliveries/t1/dockets/d1')))
+await check('Sam attaches one in Kit’s name', false, addDocket('sam', 'd2', docket({ uid: 'kit' })))
+await check('Sam attaches one over 5 MB', false, addDocket('sam', 'd3', docket({ bytes: 6 * 1024 * 1024 })))
+await check('Sam attaches one with more parts than it says', false, addDocket('sam', 'd4', docket({ parts: 1 })))
+await check('Sam attaches one with a part over 700,000 characters', false, addDocket('sam', 'd5', docket({ parts: 1 }), ['x'.repeat(700001)]))
+await check('Sam attaches one with something extra on it', false, addDocket('sam', 'd6', docket({ note: 'hi' })))
+await check('Sam attaches one to a trip that isn’t there', false, addDocket('sam', 'd7', docket(), ['AAAA', 'BBBB'], 'nope'))
+await check('Kit adds a part to Sam’s docket', false, () => setDoc(doc(as('kit'), 'deliveries/t1/dockets/d1/parts/5'), { data: 'CCCC' }))
+await check('Sam changes their docket', false, () => updateDoc(doc(as('sam'), 'deliveries/t1/dockets/d1'), { name: 'other.pdf' }))
+await check('Kit removes Sam’s docket', false, () => deleteDoc(doc(as('kit'), 'deliveries/t1/dockets/d1')))
+await check('Sam removes their own (parts first, one batch)', true, () => {
+  const db = as('sam')
+  const b = writeBatch(db)
+  b.delete(doc(db, 'deliveries/t1/dockets/d1/parts/0'))
+  b.delete(doc(db, 'deliveries/t1/dockets/d1/parts/1'))
+  b.delete(doc(db, 'deliveries/t1/dockets/d1'))
+  return b.commit()
+})
+await check('Kit attaches one', true, addDocket('kit', 'd8', docket({ uid: 'kit', parts: 1 }), ['AAAA']))
+await check('An admin removes Kit’s', true, () => deleteDoc(doc(as('admin1'), 'deliveries/t1/dockets/d8')))
 
 console.log('\nWho books')
 await check('An admin chooses who books', true, () => setDoc(doc(as('admin1'), 'settings/deliveries'), { bookers: ['kit', 'sam'], by: 'Ann Admin', at: 2 }))
