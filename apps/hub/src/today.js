@@ -15,6 +15,7 @@ import { addDaysISO, daysWithCalls, toISO, weekDates, weekStartOf, WEEK_DAYS } f
 import { holidayOn } from '../../schedule/src/utils/holidays.js'
 import { shortNames } from '../../schedule/src/utils/names.js'
 import { TEAMS, teamLabel } from '../../schedule/src/utils/teams.js'
+import { loadRoster } from './roster.js'
 
 /** On call, as the schedule shows it ("Bryan - OnCall"). */
 export const ONCALL_BG = '#FF7C80'
@@ -118,7 +119,7 @@ export async function loadToday() {
 
   const laterStarts = Array.from({ length: UPCOMING_WEEKS }, (_, i) => onCallWeekStart(i + 1))
   const [usersSnap, schedSnap, oncallSnap, callNowSnap, ...laterSnaps] = await Promise.all([
-    fs.getDocs(fs.collection(db, 'users')),
+    loadRoster(fs, db), // shared with the Asks panel (roster.js): one download of the staff list, not two
     fs.getDocs(fs.query(fs.collection(db, 'schedules'), fs.where('weekStart', '==', weekStart))),
     fs.getDoc(fs.doc(db, 'oncall', weekStart)).catch(() => null),
     callWeek === weekStart ? null : fs.getDoc(fs.doc(db, 'oncall', callWeek)).catch(() => null),

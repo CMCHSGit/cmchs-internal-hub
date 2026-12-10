@@ -20,6 +20,14 @@ import PushPrompt from './PushPrompt.jsx'
 import SignIn from './SignIn.jsx'
 import useAsksBadge from './useAsksBadge.js'
 import useEnquiriesBadge from './useEnquiriesBadge.js'
+import { profileKnown, rememberProfile } from './profile-gate.js'
+
+// Firestore's code (the biggest thing the start-up needs after the page itself) starts downloading now,
+// alongside the sign-in check, instead of only once that check has answered. The profile step below then
+// finds it already here. Its own rejection is handled where it is used; the empty catch only keeps a failed
+// download from being reported twice.
+const profileModule = configured ? import('../../schedule/src/profile.js') : null
+profileModule?.catch(() => {})
 
 // Each moved tool loads the first time someone opens it, not with the home page. By id, through sections.js: the shell
 // never names a section's file (see there), so a deploy that changes one section leaves the shell as it was.
@@ -146,16 +154,19 @@ export default function App() {
   useEffect(() => {
     if (!user || !configured) return
     let live = true
-    import('../../schedule/src/profile.js')
+    profileModule
       .then(({ ensureProfile }) => ensureProfile(user))
+      .then(profile => { rememberProfile(user.uid, profile) })
       .catch(e => console.warn('[shell] profile not made', e))
       .finally(() => { if (live) setProfileFor(user.uid) })
     return () => { live = false }
   }, [user])
+  // Someone this device has already settled (profile-gate.js) is shown at once; the check above still runs.
+  const profileReady = !!user && (!configured || profileFor === user.uid || profileKnown(user.uid))
   // The header's Asks tab counts asks with news you haven't opened, on every page (useAsksBadge.js).
-  useAsksBadge(user, !!user && (!configured || profileFor === user.uid))
+  useAsksBadge(user, profileReady)
   // The Enquiries tab and its red count, for the Sales and Management teams and admins (useEnquiriesBadge.js).
-  const showEnquiries = useEnquiriesBadge(user, !!user && (!configured || profileFor === user.uid))
+  const showEnquiries = useEnquiriesBadge(user, profileReady)
   // A new hub page starts at the top, as a new page load would.
   useEffect(() => { window.scrollTo(0, 0) }, [page, route?.uid, route?.tab, route?.id])
 
@@ -168,7 +179,7 @@ export default function App() {
   if (!configured && !import.meta.env.DEV) {
     return <div className="hub-page"><SignIn error="This build of the hub is missing its sign-in settings. Tell whoever looks after the hub." /></div>
   }
-  if (user === undefined || (user && next) || (user && configured && profileFor !== user.uid)) return <div className="hub-page"><div className="boot" aria-busy="true" /></div>
+  if (user === undefined || (user && next) || (user && !profileReady)) return <div className="hub-page"><div className="boot" aria-busy="true" /></div>
   if (!user) return <div className="hub-page"><SignIn /></div>
 
   return (

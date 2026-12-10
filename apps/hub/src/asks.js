@@ -8,6 +8,7 @@
 // function; calls back with null when Asks can't be read (signed-out dev
 // builds, rules not published), and the panel hides.
 import { activityOf, isMineToDo, isOverdue, sortAsks, todayISO } from '../../asks/src/model.js'
+import { loadRoster } from './roster.js'
 
 export const ASKS_URL = '/asks/'
 export const askUrl = id => `/asks/#/mine?ask=${encodeURIComponent(id)}`
@@ -82,7 +83,8 @@ async function startWatching(user, cb) {
     return () => {}
   }
   const db = (await import('../../../shared/firestore.js')).firestore(app)
-  const [profile, usersSnap] = await Promise.all([fs.getDoc(fs.doc(db, 'users', user.uid)), fs.getDocs(fs.collection(db, 'users'))])
+  // The roster is shared with the home page's "who's where" (roster.js): one download, not two.
+  const [profile, usersSnap] = await Promise.all([fs.getDoc(fs.doc(db, 'users', user.uid)), loadRoster(fs, db)])
   const p = profile.exists() ? profile.data() : {}
   const me = { uid: user.uid, team: p.team || '', role: p.role || 'user' }
   const names = new Map(usersSnap.docs.map(d => [d.id, d.data().displayName || '']))
