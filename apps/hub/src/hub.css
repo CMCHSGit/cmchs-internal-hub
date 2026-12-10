@@ -865,3 +865,4 @@ a.pp-act:hover { text-decoration: none; filter: brightness(0.95); }
 .ws-n { text-align: right; font-variant-numeric: tabular-nums; padding-left: 12px; color: var(--text-strong); }
 .ws-share { text-align: right; width: 48px; padding-left: 8px; color: var(--text-muted); }
 .mg-enq-journey { word-break: break-all; }
+.ws-extra { width: 64px; }

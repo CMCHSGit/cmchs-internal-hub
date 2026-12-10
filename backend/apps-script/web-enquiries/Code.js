@@ -69,7 +69,8 @@ const AUTO_REPLY_KEEP_QUOTA = 20;
 // Website statistics: only hits from our own site's host names count, at most this many an hour in all
 // (over that, hits are dropped: the counts go a little low, and nothing else is affected).
 const STATS_HOSTS = ['chsnz.co.nz', 'www.chsnz.co.nz', 'cmchsgit.github.io'];
-const MAX_HITS_PER_HOUR = 600;
+const MAX_HITS_PER_HOUR = 1200; // a page view can send two: the view, and how long the page was on screen
+const MAX_SECONDS = 300; // time on a page counts up to 5 minutes, so a tab left open doesn't skew the averages
 const DEVICES = ['mobile', 'tablet', 'desktop'];
 const MAX_JOURNEY = 15; // pages kept with an enquiry: the ones viewed in that visit
 
@@ -161,13 +162,20 @@ function cleanHit_(b) {
   const ref = clip_(b.r, 100).toLowerCase();
   const yes = function(x) { return x === 1 || x === true; };
   const hit = {
-    kind: b.k === 'event' ? 'event' : 'view',
+    kind: b.k === 'event' ? 'event' : b.k === 'time' ? 'time' : 'view',
     path: path,
     ref: /^[a-z0-9.-]+$/.test(ref) ? ref : '',
     device: DEVICES.indexOf(b.d) >= 0 ? b.d : 'desktop',
     newSession: yes(b.ns), newVisitorToday: yes(b.nv), returning: yes(b.rv), newWeek: yes(b.nw), newMonth: yes(b.nm),
-    event: '', label: '',
+    event: '', label: '', seconds: 0, first: false,
   };
+  if (hit.kind === 'time') {
+    // How long the page was on screen, whole seconds. `first` marks the first report for this page view, so views are counted once.
+    const sec = Math.floor(Number(b.s));
+    if (!(sec >= 1 && sec <= MAX_SECONDS)) return { ok: false };
+    hit.seconds = sec;
+    hit.first = yes(b.f);
+  }
   if (hit.kind === 'event') {
     const name = clip_(b.e, 30);
     if (!/^[a-z_]{1,30}$/.test(name)) return { ok: false };
@@ -184,6 +192,9 @@ function cleanHit_(b) {
  * month count once each for unique visitors that week and month. A click counts by name and by label.
  */
 function hitCounters_(h) {
+  // Time on a page: the seconds are added to the page's total (dwell), and each page view with a time to dwelln,
+  // so the hub can show the average. A counter is [dimension, key] or [dimension, key, amount to add].
+  if (h.kind === 'time') return [['dwell', h.path, h.seconds]].concat(h.first ? [['dwelln', h.path, 1]] : []);
   if (h.kind === 'event') {
     const out = [['event', h.event]];
     if (h.label) out.push(['evlabel', h.event + ': ' + h.label]);
@@ -217,7 +228,7 @@ function counterWrites_(counters, day, docBase) {
         fields: { day: fsValue_(day), dim: fsValue_(c[0]), key: fsValue_(c[1]) },
       },
       updateMask: { fieldPaths: ['day', 'dim', 'key'] },
-      updateTransforms: [{ fieldPath: 'n', increment: { integerValue: '1' } }],
+      updateTransforms: [{ fieldPath: 'n', increment: { integerValue: String(c[2] || 1) } }],
     };
   });
 }

@@ -11,6 +11,8 @@
 //   dim 'ref'      key 'google.com' | 'direct'    where a visit came from
 //   dim 'dev'      key 'mobile' | 'tablet' | 'desktop'
 //   dim 'visitor'  key 'new' | 'returning'        first visit of the day by a browser
+//   dim 'dwell'    key '/products/x/'             seconds the page was on screen, added up (each view up to 5 minutes)
+//   dim 'dwelln'   key '/products/x/'             page views that reported a time, so dwell / dwelln is the average
 //   dim 'visitorw' key 'all'                      first visit of the week by a browser (adds up to unique visitors that week)
 //   dim 'visitorm' key 'all'                      first visit of the month by a browser (the same, for the month)
 //   dim 'event'    key 'form_sent' | 'phone' | 'ask' | 'email'
@@ -108,6 +110,13 @@ export function summarise(rows, days, today = nzDay()) {
   const formSent = total(inRange, 'event', 'form_sent')
   const views = total(inRange, 'view')
   const visitorDays = total(inRange, 'visitor')
+  // Time on a page: seconds added up and page views that reported a time, per page, so the average is total / views.
+  const dwell = new Map(), reported = new Map()
+  for (const r of inRange) {
+    if (r.dim === 'dwell') dwell.set(r.key, (dwell.get(r.key) || 0) + (Number(r.n) || 0))
+    if (r.dim === 'dwelln') reported.set(r.key, (reported.get(r.key) || 0) + (Number(r.n) || 0))
+  }
+  const sum = m => [...m.values()].reduce((a, b) => a + b, 0)
   const since = (dim, start) => rows.reduce((sum, r) => sum + (r.dim === dim && r.day >= start && r.day <= today ? Number(r.n) || 0 : 0), 0)
   return {
     // Unique visitors: each browser counted once for the period it is in. Today is the new and returning visitors of today;
@@ -126,12 +135,20 @@ export function summarise(rows, days, today = nzDay()) {
     },
     conversion: sessions ? formSent / sessions : null,
     daily: [...byDay.values()],
-    pages: top(inRange, 'page'),
+    pages: top(inRange, 'page').map(p => ({ ...p, avgSec: reported.get(p.key) ? (dwell.get(p.key) || 0) / reported.get(p.key) : null })),
+    timePerPage: sum(reported) ? sum(dwell) / sum(reported) : null,
     refs: top(inRange, 'ref'),
     devices: top(inRange, 'dev'),
     events: top(inRange, 'event'),
     labels: top(inRange, 'evlabel'),
   }
+}
+
+/** Seconds as "45s" or "2m 05s"; "–" when there is no time. */
+export function duration(sec) {
+  if (sec === null || sec === undefined || !(sec >= 0)) return '–'
+  const s = Math.round(sec)
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`
 }
 
 /** n as a share of the whole, "42%"; "–" when there is no whole. */
@@ -168,6 +185,7 @@ function devRows(days) {
     const sessions = 8 + ((i * 7) % 11)
     rows.push({ day, dim: 'view', key: 'all', n: sessions * 3 }, { day, dim: 'session', key: 'all', n: sessions })
     rows.push({ day, dim: 'page', key: '/', n: sessions }, { day, dim: 'page', key: '/products/benevision-n1/', n: sessions })
+    rows.push({ day, dim: 'dwell', key: '/', n: sessions * 20 }, { day, dim: 'dwelln', key: '/', n: sessions }, { day, dim: 'dwell', key: '/products/benevision-n1/', n: sessions * 75 }, { day, dim: 'dwelln', key: '/products/benevision-n1/', n: sessions })
     rows.push({ day, dim: 'ref', key: i % 3 ? 'google.com' : 'direct', n: sessions }, { day, dim: 'dev', key: i % 4 ? 'desktop' : 'mobile', n: sessions })
     rows.push({ day, dim: 'visitor', key: 'new', n: sessions - 2 }, { day, dim: 'visitor', key: 'returning', n: 2 })
     rows.push({ day, dim: 'visitorw', key: 'all', n: i % 7 === 0 ? sessions : 1 }, { day, dim: 'visitorm', key: 'all', n: i % 30 === 0 ? sessions : 1 })
