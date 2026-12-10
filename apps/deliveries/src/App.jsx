@@ -436,7 +436,7 @@ function SheetFields({ f, onField, people = [], loanTrip = false, loanJob = '', 
           {link && (
             <div className="dl-scan">
               <div className="dl-qr" aria-label="QR code of the route link" dangerouslySetInnerHTML={{ __html: qr }} />
-              <p className="dl-note">{MAPS_HOW} The printed sheet says so beside the code.</p>
+              <p className="dl-note">{MAPS_HOW}</p>
             </div>
           )}
         </div>

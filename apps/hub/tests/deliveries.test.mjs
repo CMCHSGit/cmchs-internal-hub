@@ -161,7 +161,7 @@ test('the printed sheet fits one A4 page: two 148 mm halves, no page margin (so 
   assert.equal(html.match(/class="half"/g).length, 2)
   const half = +/\.half \{ height: ([\d.]+)mm/.exec(html)[1]
   assert.ok(half * 2 <= 297, 'two halves fit 297 mm')
-  assert.equal(html.match(/open the route in Google Maps, not Apple Maps/g).length, 2, 'beside each copy’s QR code')
+  assert.equal(html.match(/Scan with your phone’s camera and open the route in Google Maps\./g).length, 2, 'beside each copy’s QR code')
   assert.ok(!sheetHtml({ kind: 'deliver', routeLink: '' }).includes('Google Maps'), 'no link, no QR, no instruction')
 })
 
