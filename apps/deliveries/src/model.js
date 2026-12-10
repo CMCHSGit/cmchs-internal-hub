@@ -273,8 +273,8 @@ export function simproJobUrl(no, now = Date.now()) {
   return `https://cass.simprosuite.com/staff/editProject.php?jobID=${n}&openHash=${hash}`
 }
 
-/** What the driver is told beside the route's QR code (asked for 10-Dec-2026: Apple Maps is not to be used). */
-export const MAPS_HOW = 'Scan with your phone’s camera and open the route in Google Maps, not Apple Maps.'
+/** What the driver is told beside the route's QR code (the route is a Google Maps link). */
+export const MAPS_HOW = 'Scan with your phone’s camera and open the route in Google Maps.'
 
 /**
  * The Delivery Process sheet as a page to print: two copies on one A4 page, one for the driver and one to keep, laid out

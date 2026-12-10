@@ -436,7 +436,7 @@ function SheetFields({ f, onField, people = [], loanTrip = false, loanJob = '', 
           {link && (
             <div className="dl-scan">
               <div className="dl-qr" aria-label="QR code of the route link" dangerouslySetInnerHTML={{ __html: qr }} />
-              <p className="dl-note">{MAPS_HOW} The printed sheet says so beside the code.</p>
+              <p className="dl-note">{MAPS_HOW}</p>
             </div>
           )}
         </div>
@@ -456,7 +456,7 @@ function SheetFields({ f, onField, people = [], loanTrip = false, loanJob = '', 
       <label className="field dl-emails"><span className="field-label">Email trail</span>
         <textarea className="input" rows={String(f.emails || '').length > 300 ? 12 : 4} {...text('emails')} placeholder="Paste the emails already sent about this delivery, so the whole chain is here to refer back to." />
       </label>
-      <p className="dl-note">For reference only: it isn’t printed or sent to anyone, and anyone signed in to the hub can read it. Never patient details.</p>
+      <p className="dl-note">For reference only: it isn’t printed or sent to anyone, and anyone signed in to the hub can read it.</p>
     </>
   )
 }
