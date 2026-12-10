@@ -24,6 +24,7 @@ async function seed() {
     await setDoc(doc(db, 'webEnquiries/e1'), enquiry)
     await setDoc(doc(db, 'webEnquiries/e1/files/0'), { name: 'a.pdf', type: 'application/pdf', bytes: 3, parts: 1 })
     await setDoc(doc(db, 'webEnquiries/e1/files/0/parts/0'), { data: 'QUJD' })
+    await setDoc(doc(db, 'webStats/2026-12-10_page_~2f~'), { day: '2026-12-10', dim: 'page', key: '/', n: 3 })
   })
 }
 
@@ -69,6 +70,19 @@ console.log('\nDeleting')
 await check('an admin deletes one', true, () => deleteDoc(e1(as('admin1'))))
 await check('an admin deletes its attachment', true, () => deleteDoc(doc(as('admin1'), 'webEnquiries/e1/files/0/parts/0')))
 await check('Sales cannot delete one', false, () => deleteDoc(e1(as('sam'))))
+
+console.log('\nWebsite statistics (counters the Apps Script adds to)')
+const stat = (db) => doc(db, 'webStats/2026-12-10_page_~2f~')
+await check('Sales reads a counter', true, () => getDoc(stat(as('sam'))))
+await check('Management reads one', true, () => getDoc(stat(as('mia'))))
+await check('an admin reads one', true, () => getDoc(stat(as('admin1'))))
+await check('an engineer does not', false, () => getDoc(stat(as('bob'))))
+await check('nobody signed out does', false, () => getDoc(stat(anon)))
+await check('Sales cannot change a count', false, () => updateDoc(stat(as('sam')), { n: 999 }))
+await check('an admin cannot write one from a browser either', false, () => setDoc(doc(as('admin1'), 'webStats/x'), { day: '2026-12-10', dim: 'view', key: 'all', n: 1 }))
+await check('a signed-out visitor cannot count a visit', false, () => setDoc(doc(anon, 'webStats/x'), { day: '2026-12-10', dim: 'view', key: 'all', n: 1 }))
+await check('an admin can delete one', true, () => deleteDoc(doc(as('admin1'), 'webStats/anything')))
+await check('Sales cannot delete one', false, () => deleteDoc(doc(as('sam'), 'webStats/anything')))
 
 console.log(`\n${pass} passed, ${fail} failed`)
 await env.cleanup()

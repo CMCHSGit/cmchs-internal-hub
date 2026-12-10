@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import { ENQUIRY_TEAMS, STATUSES, isEnquiryTeam, newCount, replyTo, sortEnquiries, statusOf } from '../src/enquiries.js'
+import { nzDay, percent, rangeDays, shiftDay, summarise, top } from '../src/webstats.js'
 
 const ctx = vm.createContext({})
 vm.runInContext(readFileSync(new URL('../../../backend/apps-script/web-enquiries/Code.js', import.meta.url), 'utf8'), ctx)
@@ -20,7 +21,7 @@ const b64 = (n) => Buffer.alloc(n, 65).toString('base64')
 test('a good enquiry is cleaned: trimmed, the email lower-cased', () => {
   const c = ctx.cleanEnquiry_(good)
   assert.equal(c.ok, true)
-  assert.deepEqual(plain(c.data), { ...good, name: 'Pat Customer', email: 'pat@example.nz' })
+  assert.deepEqual(plain(c.data), { ...good, name: 'Pat Customer', email: 'pat@example.nz', journey: [] })
   assert.deepEqual(plain(c.files), [])
 })
 
@@ -177,4 +178,89 @@ test('the automatic reply: fixed wording, within 1 working day, the topic and a 
   const anon = ctx.autoReplyMessage_({ name: 'http://example.test', email: 'x@example.nz', topic: 'Something else', message: 'Hi' })
   assert.ok(anon.body.startsWith('Kia ora,\n'))
   assert.ok(!anon.body.includes('example.test'))
+})
+
+// ── Website statistics: what the tracker may count, and what the view shows ──
+
+test('a page address is kept without its query or hash, in lower case, and only if it is plain', () => {
+  assert.equal(ctx.cleanPath_('/Products/N1/?utm=x#top'), '/products/n1/')
+  assert.equal(ctx.cleanPath_('/'), '/')
+  for (const bad of ['products/n1', 'http://example.test/', '/a b', '/<script>', '', null, '/' + 'a'.repeat(100)]) assert.equal(ctx.cleanPath_(bad), '', String(bad))
+})
+
+test('the visit that ended in an enquiry: valid pages only, at most 15, and nothing if it is not a list', () => {
+  const many = Array.from({ length: 20 }, (_, i) => '/p' + i + '/')
+  const c = ctx.cleanEnquiry_({ ...good, journey: ['/', '/Products/N1/?x=1', 'http://evil.test', 'nope', ...many] })
+  assert.equal(c.data.journey.length, 15)
+  assert.deepEqual(plain(c.data.journey.slice(0, 2)), ['/', '/products/n1/'])
+  assert.deepEqual(plain(ctx.cleanEnquiry_({ ...good, journey: 'not a list' }).data.journey), [])
+  assert.deepEqual(plain(ctx.cleanEnquiry_(good).data.journey), [])
+  const f = plain(ctx.enquiryFields_({ ...good, journey: ['/', '/contact/'] }, 0, 1763500000000))
+  assert.deepEqual(f.journey, { arrayValue: { values: [{ stringValue: '/' }, { stringValue: '/contact/' }] } })
+})
+
+test('a hit: only from our own site, a valid page, a plain referrer and device; clicks need a plain name', () => {
+  const view = { t: 'hit', k: 'view', h: 'cmchsgit.github.io', p: '/Products/N1/', r: 'Google.com', d: 'mobile', ns: 1, nv: 1, rv: 0 }
+  const c = ctx.cleanHit_(view)
+  assert.equal(c.ok, true)
+  assert.deepEqual(plain(c.hit), { kind: 'view', path: '/products/n1/', ref: 'google.com', device: 'mobile', newSession: true, newVisitorToday: true, returning: false, event: '', label: '' })
+  assert.equal(ctx.cleanHit_({ ...view, h: 'evil.example' }).ok, false)
+  assert.equal(ctx.cleanHit_({ ...view, p: 'nope' }).ok, false)
+  assert.equal(ctx.cleanHit_([]).ok, false)
+  assert.equal(ctx.cleanHit_(null).ok, false)
+  assert.equal(ctx.cleanHit_({ ...view, r: 'not a host!', d: 'toaster' }).hit.ref, '')
+  assert.equal(ctx.cleanHit_({ ...view, d: 'toaster' }).hit.device, 'desktop')
+  const click = ctx.cleanHit_({ ...view, k: 'event', e: 'ask', l: 'BeneVision N1 <x>' })
+  assert.equal(click.hit.event, 'ask')
+  assert.equal(click.hit.label, 'BeneVision N1 x')
+  assert.equal(ctx.cleanHit_({ ...view, k: 'event', e: 'Phone-Tap' }).ok, false)
+  assert.equal(ctx.cleanHit_({ ...view, k: 'event' }).ok, false)
+  assert.ok(plain(vm.runInContext('STATS_HOSTS', ctx)).includes('chsnz.co.nz'))
+})
+
+test('what a hit counts: a view and its page; a new visit also its source and device; a first view of the day, new or returning', () => {
+  const h = (o) => ({ kind: 'view', path: '/x/', ref: '', device: 'desktop', newSession: false, newVisitorToday: false, returning: false, event: '', label: '', ...o })
+  assert.deepEqual(plain(ctx.hitCounters_(h({}))), [['view', 'all'], ['page', '/x/']])
+  assert.deepEqual(plain(ctx.hitCounters_(h({ newSession: true, newVisitorToday: true }))), [['view', 'all'], ['page', '/x/'], ['session', 'all'], ['ref', 'direct'], ['dev', 'desktop'], ['visitor', 'new']])
+  assert.deepEqual(plain(ctx.hitCounters_(h({ newSession: true, ref: 'google.com', device: 'mobile', newVisitorToday: true, returning: true }))).slice(-3), [['ref', 'google.com'], ['dev', 'mobile'], ['visitor', 'returning']])
+  assert.deepEqual(plain(ctx.hitCounters_(h({ kind: 'event', event: 'phone' }))), [['event', 'phone']])
+  assert.deepEqual(plain(ctx.hitCounters_(h({ kind: 'event', event: 'ask', label: 'BeneVision N1' }))), [['event', 'ask'], ['evlabel', 'ask: BeneVision N1']])
+})
+
+test('the counter writes: one document per day, kind and key; created if missing and added to atomically', () => {
+  assert.equal(ctx.idPart_('/a.b c-d_E'), '~2f~a~2e~b~20~c-d_E')
+  const base = 'projects/p/databases/(default)/documents/'
+  const [w] = plain(ctx.counterWrites_([['page', '/products/n1/']], '2026-12-10', base))
+  assert.equal(w.update.name, base + 'webStats/2026-12-10_page_~2f~products~2f~n1~2f~')
+  assert.ok(!w.update.name.slice((base + 'webStats/').length).includes('/'))
+  assert.deepEqual(w.update.fields, { day: { stringValue: '2026-12-10' }, dim: { stringValue: 'page' }, key: { stringValue: '/products/n1/' } })
+  assert.deepEqual(w.updateMask, { fieldPaths: ['day', 'dim', 'key'] })
+  assert.deepEqual(w.updateTransforms, [{ fieldPath: 'n', increment: { integerValue: '1' } }])
+})
+
+test('days: New Zealand time, and ranges that end today with no gaps', () => {
+  assert.equal(nzDay(new Date('2026-12-10T12:30:00Z')), '2026-12-11') // 1:30 am on the 11th in NZ summer time
+  assert.equal(shiftDay('2026-03-01', 1), '2026-02-28')
+  assert.equal(shiftDay('2026-12-31', -1), '2027-01-01')
+  assert.deepEqual(rangeDays(3, '2026-12-10'), ['2026-12-08', '2026-12-09', '2026-12-10'])
+})
+
+test('the stats view: totals, a zero-filled daily list, the biggest few, and only the chosen period', () => {
+  const rows = [
+    { day: '2026-12-09', dim: 'view', key: 'all', n: 10 }, { day: '2026-12-10', dim: 'view', key: 'all', n: 5 },
+    { day: '2026-12-09', dim: 'session', key: 'all', n: 4 }, { day: '2026-12-10', dim: 'session', key: 'all', n: 1 },
+    { day: '2026-12-09', dim: 'page', key: '/a/', n: 7 }, { day: '2026-12-10', dim: 'page', key: '/a/', n: 1 }, { day: '2026-12-10', dim: 'page', key: '/b/', n: 4 },
+    { day: '2026-12-09', dim: 'visitor', key: 'new', n: 3 }, { day: '2026-12-09', dim: 'visitor', key: 'returning', n: 1 },
+    { day: '2026-12-10', dim: 'event', key: 'form_sent', n: 1 }, { day: '2026-12-10', dim: 'event', key: 'phone', n: 2 },
+    { day: '2026-11-01', dim: 'view', key: 'all', n: 999 }, // outside the period
+  ]
+  const s = summarise(rows, 3, '2026-12-10')
+  assert.deepEqual(plain(s.totals), { views: 15, sessions: 5, newVisitors: 3, returning: 1, formSent: 1, phone: 2 })
+  assert.equal(s.conversion, 0.2)
+  assert.deepEqual(plain(s.daily), [{ day: '2026-12-08', views: 0, sessions: 0 }, { day: '2026-12-09', views: 10, sessions: 4 }, { day: '2026-12-10', views: 5, sessions: 1 }])
+  assert.deepEqual(plain(s.pages), [{ key: '/a/', n: 8 }, { key: '/b/', n: 4 }])
+  assert.deepEqual(plain(top(rows, 'page', 1)), [{ key: '/a/', n: 8 }])
+  assert.equal(summarise([], 7, '2026-12-10').conversion, null)
+  assert.equal(percent(1, 4), '25%')
+  assert.equal(percent(1, 0), '–')
 })

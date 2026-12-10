@@ -461,6 +461,16 @@ service cloud.firestore {
       }
     }
 
+    // Website statistics (Enquiries > Website stats): counters the web-enquiries Apps Script
+    // adds to, one document per day, kind and page/source: { day, dim, key, n }. Counts only,
+    // nothing about any visitor. The enquiry team reads them; nobody's browser writes them
+    // (the script uses the service account, which the rules don't apply to). Admins can delete.
+    match /webStats/{id} {
+      allow read: if isEnquiryTeam();
+      allow create, update: if false;
+      allow delete: if isAdmin();
+    }
+
     // Who has the tracker open: each person writes only their own record.
     match /projectPresence/{uid} {
       allow read:  if isSignedIn();

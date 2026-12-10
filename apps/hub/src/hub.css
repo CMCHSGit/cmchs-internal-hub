@@ -848,3 +848,20 @@ a.pp-tab { text-decoration: none; display: inline-flex; }
 .pp-act { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: var(--radius-pill); background: var(--chs-purple-20); color: var(--accent-fg); }
 a.pp-act:hover { text-decoration: none; filter: brightness(0.95); }
 .pp-act.off { background: transparent; color: var(--text-muted); opacity: .4; }
+
+/* Website stats (WebStats.jsx, in the Enquiries tab) */
+.ws-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.ws-kpi { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; }
+.ws-kpi-value { font: var(--type-h2); color: var(--text-strong); }
+.ws-bars { display: flex; align-items: flex-end; gap: 2px; height: 120px; margin-top: 12px; }
+.ws-bar { flex: 1 1 0; min-width: 2px; background: var(--chs-purple); border-radius: 2px 2px 0 0; }
+.ws-axis { display: flex; justify-content: space-between; margin-top: 6px; }
+.ws-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.ws-table { padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.ws-table table { width: 100%; border-collapse: collapse; }
+.ws-table td { padding: 5px 0; border-top: 1px solid var(--border-hairline); font: var(--type-body-sm); color: var(--text-body); }
+.ws-table tr:first-child td { border-top: 0; }
+.ws-key { word-break: break-all; }
+.ws-n { text-align: right; font-variant-numeric: tabular-nums; padding-left: 12px; color: var(--text-strong); }
+.ws-share { text-align: right; width: 48px; padding-left: 8px; color: var(--text-muted); }
+.mg-enq-journey { word-break: break-all; }
