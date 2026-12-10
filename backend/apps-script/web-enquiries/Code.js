@@ -38,7 +38,7 @@ const HUB_URL = 'https://internal.chsnz.co.nz/#/manage/enquiries';
 const ENQUIRY_TEAMS = ['Sales', 'Management'];
 
 // The form's "What is your enquiry about?" choices (js/site.js on the website, apps/hub/src/enquiries.js).
-const TOPICS = ['Sales enquiry', 'Demonstration', 'Education booking', 'Service request', 'Something else'];
+const TOPICS = ['Sales enquiry', 'Product enquiry', 'Demonstration', 'Education booking', 'Service request', 'Something else'];
 const LIMITS = { name: 120, organisation: 160, email: 200, phone: 60, message: 5000, product: 200, page: 200 };
 const MAX_FILES = 5;
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
