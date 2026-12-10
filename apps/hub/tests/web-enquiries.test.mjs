@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import { ENQUIRY_TEAMS, STATUSES, isEnquiryTeam, newCount, replyTo, sortEnquiries, statusOf } from '../src/enquiries.js'
-import { bySection, monthStart, nzDay, percent, rangeDays, sectionOf, shiftDay, summarise, top, weekStart } from '../src/webstats.js'
+import { bySection, duration, monthStart, nzDay, percent, rangeDays, sectionOf, shiftDay, summarise, top, weekStart } from '../src/webstats.js'
 
 const ctx = vm.createContext({})
 vm.runInContext(readFileSync(new URL('../../../backend/apps-script/web-enquiries/Code.js', import.meta.url), 'utf8'), ctx)
@@ -203,7 +203,7 @@ test('a hit: only from our own site, a valid page, a plain referrer and device; 
   const view = { t: 'hit', k: 'view', h: 'cmchsgit.github.io', p: '/Products/N1/', r: 'Google.com', d: 'mobile', ns: 1, nv: 1, rv: 0 }
   const c = ctx.cleanHit_(view)
   assert.equal(c.ok, true)
-  assert.deepEqual(plain(c.hit), { kind: 'view', path: '/products/n1/', ref: 'google.com', device: 'mobile', newSession: true, newVisitorToday: true, returning: false, newWeek: false, newMonth: false, event: '', label: '' })
+  assert.deepEqual(plain(c.hit), { kind: 'view', path: '/products/n1/', ref: 'google.com', device: 'mobile', newSession: true, newVisitorToday: true, returning: false, newWeek: false, newMonth: false, event: '', label: '', seconds: 0, first: false })
   assert.deepEqual(plain(ctx.cleanHit_({ ...view, nw: 1, nm: true }).hit.newWeek), true)
   assert.deepEqual(plain(ctx.cleanHit_({ ...view, nw: 1, nm: true }).hit.newMonth), true)
   assert.equal(ctx.cleanHit_({ ...view, h: 'evil.example' }).ok, false)
@@ -221,7 +221,7 @@ test('a hit: only from our own site, a valid page, a plain referrer and device; 
 })
 
 test('what a hit counts: a view and its page; a new visit also its source and device; a first view of the day, new or returning', () => {
-  const h = (o) => ({ kind: 'view', path: '/x/', ref: '', device: 'desktop', newSession: false, newVisitorToday: false, returning: false, newWeek: false, newMonth: false, event: '', label: '', ...o })
+  const h = (o) => ({ kind: 'view', path: '/x/', ref: '', device: 'desktop', newSession: false, newVisitorToday: false, returning: false, newWeek: false, newMonth: false, event: '', label: '', seconds: 0, first: false, ...o })
   assert.deepEqual(plain(ctx.hitCounters_(h({}))), [['view', 'all'], ['page', '/x/']])
   assert.deepEqual(plain(ctx.hitCounters_(h({ newSession: true, newVisitorToday: true }))), [['view', 'all'], ['page', '/x/'], ['session', 'all'], ['ref', 'direct'], ['dev', 'desktop'], ['visitor', 'new']])
   assert.deepEqual(plain(ctx.hitCounters_(h({ newSession: true, ref: 'google.com', device: 'mobile', newVisitorToday: true, returning: true }))).slice(-3), [['ref', 'google.com'], ['dev', 'mobile'], ['visitor', 'returning']])
@@ -261,7 +261,7 @@ test('the stats view: totals, a zero-filled daily list, the biggest few, and onl
   assert.deepEqual(plain(s.totals), { views: 15, sessions: 5, newVisitors: 3, returning: 1, formSent: 1, phone: 2 })
   assert.equal(s.conversion, 0.2)
   assert.deepEqual(plain(s.daily), [{ day: '2026-12-08', views: 0, sessions: 0 }, { day: '2026-12-09', views: 10, sessions: 4 }, { day: '2026-12-10', views: 5, sessions: 1 }])
-  assert.deepEqual(plain(s.pages), [{ key: '/a/', n: 8 }, { key: '/b/', n: 4 }])
+  assert.deepEqual(plain(s.pages), [{ key: '/a/', n: 8, avgSec: null }, { key: '/b/', n: 4, avgSec: null }])
   assert.deepEqual(plain(top(rows, 'page', 1)), [{ key: '/a/', n: 8 }])
   assert.equal(summarise([], 7, '2026-12-10').conversion, null)
   assert.equal(percent(1, 4), '25%')
@@ -299,4 +299,42 @@ test('unique visitors today, this week and this month, and the averages', () => 
   assert.equal(none.perVisit, null)
   assert.equal(none.perVisitor, null)
   assert.deepEqual(plain(none.unique), { today: 0, week: 0, month: 0 })
+})
+
+test('time on a page: seconds from 1 to 300 only, counted once per page view, added to the page\'s total', () => {
+  const t = { t: 'hit', k: 'time', h: 'cmchsgit.github.io', p: '/Monitoring/', s: 42, f: 1 }
+  const c = ctx.cleanHit_(t)
+  assert.equal(c.ok, true)
+  assert.equal(c.hit.kind, 'time')
+  assert.equal(c.hit.seconds, 42)
+  assert.equal(c.hit.first, true)
+  assert.deepEqual(plain(ctx.hitCounters_(c.hit)), [['dwell', '/monitoring/', 42], ['dwelln', '/monitoring/', 1]])
+  // a later report for the same page view adds seconds but not another view
+  assert.deepEqual(plain(ctx.hitCounters_(ctx.cleanHit_({ ...t, f: 0, s: 8 }).hit)), [['dwell', '/monitoring/', 8]])
+  for (const bad of [0, -3, 301, 'abc', null, undefined]) assert.equal(ctx.cleanHit_({ ...t, s: bad }).ok, false, String(bad))
+  assert.equal(ctx.cleanHit_({ ...t, s: 42.9 }).hit.seconds, 42)
+  assert.equal(ctx.cleanHit_({ ...t, h: 'evil.example' }).ok, false)
+  // the write adds the seconds, not one
+  const [w] = plain(ctx.counterWrites_([['dwell', '/monitoring/', 42]], '2026-12-10', 'projects/p/databases/(default)/documents/'))
+  assert.deepEqual(w.updateTransforms, [{ fieldPath: 'n', increment: { integerValue: '42' } }])
+  const [one] = plain(ctx.counterWrites_([['view', 'all']], '2026-12-10', 'projects/p/databases/(default)/documents/'))
+  assert.deepEqual(one.updateTransforms, [{ fieldPath: 'n', increment: { integerValue: '1' } }])
+})
+
+test('the average time on a page, per page and overall, and how it is written', () => {
+  const rows = [
+    { day: '2026-12-09', dim: 'page', key: '/a/', n: 4 }, { day: '2026-12-10', dim: 'page', key: '/b/', n: 2 },
+    { day: '2026-12-09', dim: 'dwell', key: '/a/', n: 100 }, { day: '2026-12-10', dim: 'dwell', key: '/a/', n: 20 }, { day: '2026-12-10', dim: 'dwell', key: '/b/', n: 30 },
+    { day: '2026-12-09', dim: 'dwelln', key: '/a/', n: 3 }, { day: '2026-12-10', dim: 'dwelln', key: '/a/', n: 1 }, { day: '2026-12-10', dim: 'dwelln', key: '/b/', n: 1 },
+    { day: '2026-11-01', dim: 'dwell', key: '/a/', n: 9999 }, { day: '2026-11-01', dim: 'dwelln', key: '/a/', n: 1 }, // outside the period
+  ]
+  const s = summarise(rows, 7, '2026-12-10')
+  assert.equal(s.pages.find(p => p.key === '/a/').avgSec, 30) // 120 s over 4 views
+  assert.equal(s.pages.find(p => p.key === '/b/').avgSec, 30)
+  assert.equal(s.timePerPage, 30) // 150 s over 5 views
+  assert.equal(summarise([], 7, '2026-12-10').timePerPage, null)
+  assert.equal(duration(45), '45s')
+  assert.equal(duration(125), '2m 05s')
+  assert.equal(duration(60), '1m 00s')
+  assert.equal(duration(null), '–')
 })

@@ -1,7 +1,7 @@
 // Website stats (Enquiries > Website stats): visits to the public CHS website, counted by the
 // website's own tracker (webstats.js). Counts only: nothing about any visitor is kept.
 import { useEffect, useState } from 'react'
-import { DEVICE_LABELS, EVENT_LABELS, RANGES, loadStats, percent, sectionLabel, summarise } from './webstats.js'
+import { DEVICE_LABELS, EVENT_LABELS, RANGES, duration, loadStats, percent, sectionLabel, summarise } from './webstats.js'
 
 const number = n => Number(n).toLocaleString('en-NZ')
 const average = n => (n === null ? '–' : n.toFixed(1))
@@ -17,7 +17,7 @@ function Kpi({ label, value, hint }) {
 }
 
 /** A short table of the biggest few: name, count and share of the whole. */
-function Table({ title, rows, whole, name = k => k, empty = 'Nothing counted yet.' }) {
+function Table({ title, rows, whole, name = k => k, extra, empty = 'Nothing counted yet.' }) {
   return (
     <div className="card ws-table">
       <span className="chs-overline">{title}</span>
@@ -29,6 +29,7 @@ function Table({ title, rows, whole, name = k => k, empty = 'Nothing counted yet
                 <td className="ws-key">{name(r.key)}</td>
                 <td className="ws-n">{number(r.n)}</td>
                 {whole > 0 && <td className="ws-share">{percent(r.n, whole)}</td>}
+                {extra && <td className="ws-share ws-extra">{extra(r)}</td>}
               </tr>
             ))}
           </tbody>
@@ -90,6 +91,7 @@ export default function WebStats() {
             <Kpi label="Unique visitors this month" value={number(s.unique.month)} hint="since the 1st; each browser counted once" />
             <Kpi label="Pages per visit" value={average(s.perVisit)} hint="page views ÷ visits" />
             <Kpi label="Pages per visitor" value={average(s.perVisitor)} hint="page views ÷ daily visitors" />
+            <Kpi label="Time on a page" value={duration(s.timePerPage)} hint="average with the page on screen, up to 5 minutes" />
           </div>
           <div className="card">
             <span className="chs-overline">Page views per day</span>
@@ -102,7 +104,7 @@ export default function WebStats() {
           </div>
           <div className="ws-grid">
             <Table title="Views by area of the site" rows={s.sections} whole={s.totals.views} name={sectionLabel} />
-            <Table title="Top pages" rows={s.pages} whole={s.totals.views} />
+            <Table title="Top pages: views, share, average time" rows={s.pages} whole={s.totals.views} extra={r => duration(r.avgSec)} />
             <Table title="Where visits came from" rows={s.refs} whole={s.totals.sessions} name={k => (k === 'direct' ? 'Direct (typed, bookmark or an app)' : k)} />
             <Table title="Devices" rows={s.devices} whole={s.totals.sessions} name={k => DEVICE_LABELS[k] || k} />
             <Table title="Clicks" rows={s.events} whole={0} name={k => EVENT_LABELS[k] || k} empty="No clicks counted yet." />
