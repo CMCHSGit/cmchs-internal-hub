@@ -16,8 +16,9 @@ the operations manager is told to book it, ideally a week before. The paper "Del
 | A trip's fields | Beside the sheet's: `booking` `{ day, time, company, driver, ref }` (the truck delivery's day and time, the hire company; **at most 5 keys**, the rules' limit), `truck` `{ size, fuel: 'diesel' \| 'ev', collectDay, collectTime }` (the rest of the booking, kept apart so the rules needn't change), `driverUid` (the driver, one of our staff, picked from the list; a new booking starts with the last trip's driver), `emails` (the **email trail**: the chain already sent about it, pasted for reference; never printed, never sent, never logged; no patient details). The sheet prints the hire truck and when it's collected on its own Truck line. Booking a booked trip again is a `rebooked` event. |
 | `../equipment/src/Trucks.jsx` | The tracker's side: New loan's Delivery truck ticks, a loan's Delivery truck button, the truck line on a loan card. |
 
-**Who is told** (`backend/apps-script/proxy/Code.js`, "Deliveries"): a truck asked for or cancelled → the bookers; booked →
-whoever asked; each morning at 08:00, trips still to book whose day is within a week → the bookers, once a day
+**Who is told** (`backend/apps-script/proxy/Code.js`, "Deliveries"): a truck asked for → the bookers; booked or its booking
+changed (`rebooked`) → everyone on it (whoever asked, the rep contacts on the staff list, the driver, the bookers);
+cancelled → the bookers, and everyone on it if it had been booked; each morning at 08:00, trips still to book whose day is within a week → the bookers, once a day
 (`remindedOn`). Push, else email. Never the person who made the change. Anyone's switch is
 `users/{uid}.notifications.deliveries` (Settings → Notifications). The proxy's day and reminder rules are a copy of
 `model.js`'s, between its two "Deliveries, pure" lines: `apps/hub/tests/deliveries-proxy.test.mjs` checks they agree.

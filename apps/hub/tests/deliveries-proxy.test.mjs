@@ -41,14 +41,20 @@ test('the morning reminder goes on the same days as the page says, from a week b
   }
 })
 
-test('who is told: the bookers about a new or cancelled truck, whoever asked once it’s booked, never whoever did it', () => {
+test('who is told: the bookers about a new truck; everyone on it once it’s booked, changed or cancelled; never whoever did it', () => {
   const t = { requestedBy: 'sam' }
   assert.deepEqual([...p.deliveryRecipients_('requested', t, ['kit', 'ann'], 'sam')], ['kit', 'ann'])
   assert.deepEqual([...p.deliveryRecipients_('requested', t, ['kit', 'sam'], 'sam')], ['kit'], 'a booker asking for one isn’t told about it')
-  assert.deepEqual([...p.deliveryRecipients_('cancelled', t, ['kit'], 'sam')], ['kit'])
+  assert.deepEqual([...p.deliveryRecipients_('cancelled', t, ['kit'], 'sam')], ['kit'], 'not booked yet: only the bookers')
   assert.deepEqual([...p.deliveryRecipients_('booked', t, ['kit'], 'kit')], ['sam'])
-  assert.deepEqual([...p.deliveryRecipients_('booked', t, ['kit'], 'sam')], [], 'booked it themself')
+  assert.deepEqual([...p.deliveryRecipients_('booked', t, ['kit'], 'sam')], ['kit'], 'booked it themself: the other bookers still are')
   assert.deepEqual([...p.deliveryRecipients_('done', t, ['kit'], 'kit')], [])
+  // A trip with rep contacts (one not on the staff list) and a driver.
+  const full = { requestedBy: 'sam', reps: [{ uid: 'jess', name: 'Jess' }, { uid: '', name: 'Someone outside' }, { uid: 'sam', name: 'Sam' }], driverUid: 'ben' }
+  assert.deepEqual([...p.deliveryRecipients_('booked', full, ['kit'], 'kit')], ['sam', 'jess', 'ben'], 'the account manager, the reps and the driver; once each')
+  assert.deepEqual([...p.deliveryRecipients_('rebooked', full, ['kit', 'ann'], 'kit')], ['sam', 'jess', 'ben', 'ann'], 'a changed booking: everyone on it')
+  assert.deepEqual([...p.deliveryRecipients_('cancelled', { ...full, dateWhenBooked: '2026-12-14' }, ['kit'], 'sam')], ['jess', 'ben', 'kit'], 'a booked one cancelled: everyone on it')
+  assert.deepEqual([...p.deliveryRecipients_('booked', { requestedBy: 'sam', reps: 'nonsense', driverUid: '' }, ['kit'], 'kit')], ['sam'])
 })
 
 test('the words', () => {
@@ -59,7 +65,12 @@ test('the words', () => {
     body: 'Delivery to Grace Hospital, Mon 14-Dec; Collection from Waikato Hospital, Fri 29-Jan. Book it in Deliveries.',
   })
   assert.equal(p.deliveryMessage_('requested', [{ t, day: '' }], 'Sam').body, 'Delivery to Grace Hospital, no day yet. Book it in Deliveries.')
-  assert.deepEqual({ ...p.deliveryMessage_('booked', [{ t, day: '2026-12-14' }], 'Kit') }, { title: 'Delivery truck booked', body: 'Delivery to Grace Hospital: Mainfreight, Mon 14-Dec, 9 am.' })
+  assert.deepEqual({ ...p.deliveryMessage_('booked', [{ t, day: '2026-12-14' }], 'Kit') }, { title: 'Delivery truck booked', body: 'Delivery to Grace Hospital: Mon 14-Dec, 9 am. Truck: Mainfreight.' })
+  const hired = { ...t, booking: { ...t.booking, company: 'Example Hire', driver: 'Ben' }, truck: { size: '17-20 cbm', fuel: 'ev', collectDay: '2026-12-14', collectTime: '7:30 am' } }
+  assert.deepEqual({ ...p.deliveryMessage_('rebooked', [{ t: hired, day: '2026-12-14' }], 'Kit') }, { title: 'Delivery truck booking changed',
+    body: 'Delivery to Grace Hospital: Mon 14-Dec, 9 am. Truck: Example Hire, 17-20 cbm, Electric (EV); collect it Mon 14-Dec, 7:30 am. Driver: Ben.' })
+  assert.equal(p.deliveryMessage_('booked', [{ t: { kind: 'deliver', customer: 'Grace Hospital', booking: {}, truck: { collectTime: '7 am' } }, day: '' }], 'Kit').body,
+    'Delivery to Grace Hospital: no day yet. Collect the truck 7 am.')
   assert.equal(p.deliveryMessage_('cancelled', [{ t: c, day: '2027-01-29' }], 'Sam').body, 'Collection from Waikato Hospital, Fri 29-Jan: no longer needed.')
   assert.equal(p.deliveryMessage_('cancelled', [{ t: { ...t, dateWhenBooked: '2026-12-14' }, day: '2026-12-14' }], 'Sam').body,
     'Delivery to Grace Hospital, Mon 14-Dec: no longer needed. It was booked with Mainfreight: cancel the truck.')
