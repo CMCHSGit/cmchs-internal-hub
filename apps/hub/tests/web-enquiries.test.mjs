@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import { ENQUIRY_TEAMS, STATUSES, isEnquiryTeam, newCount, replyTo, sortEnquiries, statusOf } from '../src/enquiries.js'
-import { bySection, duration, monthStart, nzDay, percent, rangeDays, sectionOf, shiftDay, summarise, top, weekStart } from '../src/webstats.js'
+import { bySection, duration, monthStart, nzDay, pageName, percent, rangeDays, sectionOf, shiftDay, summarise, top, weekStart } from '../src/webstats.js'
 
 const ctx = vm.createContext({})
 vm.runInContext(readFileSync(new URL('../../../backend/apps-script/web-enquiries/Code.js', import.meta.url), 'utf8'), ctx)
@@ -203,7 +203,7 @@ test('a hit: only from our own site, a valid page, a plain referrer and device; 
   const view = { t: 'hit', k: 'view', h: 'cmchsgit.github.io', p: '/Products/N1/', r: 'Google.com', d: 'mobile', ns: 1, nv: 1, rv: 0 }
   const c = ctx.cleanHit_(view)
   assert.equal(c.ok, true)
-  assert.deepEqual(plain(c.hit), { kind: 'view', path: '/products/n1/', ref: 'google.com', device: 'mobile', newSession: true, newVisitorToday: true, returning: false, newWeek: false, newMonth: false, event: '', label: '', seconds: 0, first: false })
+  assert.deepEqual(plain(c.hit), { kind: 'view', path: '/products/n1/', title: '', ref: 'google.com', device: 'mobile', newSession: true, newVisitorToday: true, returning: false, newWeek: false, newMonth: false, event: '', label: '', seconds: 0, first: false })
   assert.deepEqual(plain(ctx.cleanHit_({ ...view, nw: 1, nm: true }).hit.newWeek), true)
   assert.deepEqual(plain(ctx.cleanHit_({ ...view, nw: 1, nm: true }).hit.newMonth), true)
   assert.equal(ctx.cleanHit_({ ...view, h: 'evil.example' }).ok, false)
@@ -221,7 +221,7 @@ test('a hit: only from our own site, a valid page, a plain referrer and device; 
 })
 
 test('what a hit counts: a view and its page; a new visit also its source and device; a first view of the day, new or returning', () => {
-  const h = (o) => ({ kind: 'view', path: '/x/', ref: '', device: 'desktop', newSession: false, newVisitorToday: false, returning: false, newWeek: false, newMonth: false, event: '', label: '', seconds: 0, first: false, ...o })
+  const h = (o) => ({ kind: 'view', path: '/x/', title: '', ref: '', device: 'desktop', newSession: false, newVisitorToday: false, returning: false, newWeek: false, newMonth: false, event: '', label: '', seconds: 0, first: false, ...o })
   assert.deepEqual(plain(ctx.hitCounters_(h({}))), [['view', 'all'], ['page', '/x/']])
   assert.deepEqual(plain(ctx.hitCounters_(h({ newSession: true, newVisitorToday: true }))), [['view', 'all'], ['page', '/x/'], ['session', 'all'], ['ref', 'direct'], ['dev', 'desktop'], ['visitor', 'new']])
   assert.deepEqual(plain(ctx.hitCounters_(h({ newSession: true, ref: 'google.com', device: 'mobile', newVisitorToday: true, returning: true }))).slice(-3), [['ref', 'google.com'], ['dev', 'mobile'], ['visitor', 'returning']])
@@ -261,7 +261,7 @@ test('the stats view: totals, a zero-filled daily list, the biggest few, and onl
   assert.deepEqual(plain(s.totals), { views: 15, sessions: 5, newVisitors: 3, returning: 1, formSent: 1, phone: 2 })
   assert.equal(s.conversion, 0.2)
   assert.deepEqual(plain(s.daily), [{ day: '2026-12-08', views: 0, sessions: 0 }, { day: '2026-12-09', views: 10, sessions: 4 }, { day: '2026-12-10', views: 5, sessions: 1 }])
-  assert.deepEqual(plain(s.pages), [{ key: '/a/', n: 8, avgSec: null }, { key: '/b/', n: 4, avgSec: null }])
+  assert.deepEqual(plain(s.pages), [{ key: '/a/', n: 8, avgSec: null, label: 'A' }, { key: '/b/', n: 4, avgSec: null, label: 'B' }])
   assert.deepEqual(plain(top(rows, 'page', 1)), [{ key: '/a/', n: 8 }])
   assert.equal(summarise([], 7, '2026-12-10').conversion, null)
   assert.equal(percent(1, 4), '25%')
@@ -337,4 +337,33 @@ test('the average time on a page, per page and overall, and how it is written', 
   assert.equal(duration(125), '2m 05s')
   assert.equal(duration(60), '1m 00s')
   assert.equal(duration(null), '–')
+})
+
+test('page titles: kept with the page counter, shown instead of the address, with a tidy fallback', () => {
+  const view = { t: 'hit', k: 'view', h: 'cmchsgit.github.io', p: '/monitoring/benevision-v700/', ti: '  BeneVision V700\u0007 ' }
+  const c = ctx.cleanHit_(view)
+  assert.equal(c.hit.title, 'BeneVision V700') // control characters out, trimmed
+  assert.equal(ctx.cleanHit_({ ...view, ti: 'x'.repeat(300) }).hit.title.length, 100)
+  assert.equal(ctx.cleanHit_({ ...view, ti: undefined }).hit.title, '')
+  assert.deepEqual(plain(ctx.hitCounters_(c.hit)).slice(0, 2), [['view', 'all'], ['page', '/monitoring/benevision-v700/', 1, 'BeneVision V700']])
+  const base = 'projects/p/databases/(default)/documents/'
+  const [withTitle] = plain(ctx.counterWrites_([['page', '/a/', 1, 'Page A']], '2026-12-10', base))
+  assert.deepEqual(withTitle.update.fields.title, { stringValue: 'Page A' })
+  assert.deepEqual(withTitle.updateMask.fieldPaths, ['day', 'dim', 'key', 'title'])
+  const [noTitle] = plain(ctx.counterWrites_([['page', '/a/']], '2026-12-10', base))
+  assert.equal(noTitle.update.fields.title, undefined)
+  assert.deepEqual(noTitle.updateMask.fieldPaths, ['day', 'dim', 'key'])
+  // the hub: the latest reported title wins; with none, the address is tidied
+  const rows = [
+    { day: '2026-12-08', dim: 'page', key: '/a/', n: 1, title: 'Old title' }, { day: '2026-12-10', dim: 'page', key: '/a/', n: 2, title: 'New title' },
+    { day: '2026-12-09', dim: 'page', key: '/chs-website/monitoring/benevision-vmax/', n: 1 },
+  ]
+  const pages = plain(summarise(rows, 7, '2026-12-10').pages)
+  assert.equal(pages.find(p => p.key === '/a/').label, 'New title')
+  assert.equal(pages.find(p => p.key.includes('vmax')).label, 'Benevision vmax')
+  assert.equal(pageName('/chs-website/'), 'Home')
+  assert.equal(pageName('/'), 'Home')
+  assert.equal(pageName('/support/index.html'), 'Support')
+  assert.equal(pageName('/contact.html'), 'Contact')
+  assert.equal(pageName('/x/', 'Given title'), 'Given title')
 })

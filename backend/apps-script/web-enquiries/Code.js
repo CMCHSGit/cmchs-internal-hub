@@ -164,6 +164,7 @@ function cleanHit_(b) {
   const hit = {
     kind: b.k === 'event' ? 'event' : b.k === 'time' ? 'time' : 'view',
     path: path,
+    title: clip_(b.ti, 100), // the page's title, for the hub's Top pages list (display text only)
     ref: /^[a-z0-9.-]+$/.test(ref) ? ref : '',
     device: DEVICES.indexOf(b.d) >= 0 ? b.d : 'desktop',
     newSession: yes(b.ns), newVisitorToday: yes(b.nv), returning: yes(b.rv), newWeek: yes(b.nw), newMonth: yes(b.nm),
@@ -186,7 +187,7 @@ function cleanHit_(b) {
 }
 
 /**
- * The counters one hit adds one to, as [dimension, key]. A view counts as a view and a page; the
+ * The counters one hit adds one to, as [dimension, key] (or [dimension, key, amount, title]). A view counts as a view and a page; the
  * first view of a visit also counts the visit, where it came from and the device; the first view
  * of the day by a browser counts a new or returning visitor, and the first of the week and of the
  * month count once each for unique visitors that week and month. A click counts by name and by label.
@@ -200,7 +201,8 @@ function hitCounters_(h) {
     if (h.label) out.push(['evlabel', h.event + ': ' + h.label]);
     return out;
   }
-  const out = [['view', 'all'], ['page', h.path]];
+  // A page counter also carries the page's title, as a 4th item, so the hub can show it instead of the address.
+  const out = [['view', 'all'], h.title ? ['page', h.path, 1, h.title] : ['page', h.path]];
   if (h.newSession) out.push(['session', 'all'], ['ref', h.ref || 'direct'], ['dev', h.device]);
   if (h.newVisitorToday) out.push(['visitor', h.returning ? 'returning' : 'new']);
   // First view by this browser this week / this month: adding these up over a week or a month gives
@@ -222,12 +224,15 @@ function idPart_(s) {
  */
 function counterWrites_(counters, day, docBase) {
   return counters.map(function(c) {
+    const fields = { day: fsValue_(day), dim: fsValue_(c[0]), key: fsValue_(c[1]) };
+    const mask = ['day', 'dim', 'key'];
+    if (c[3]) { fields.title = fsValue_(c[3]); mask.push('title'); }
     return {
       update: {
         name: docBase + 'webStats/' + day + '_' + c[0] + '_' + idPart_(c[1]),
-        fields: { day: fsValue_(day), dim: fsValue_(c[0]), key: fsValue_(c[1]) },
+        fields: fields,
       },
-      updateMask: { fieldPaths: ['day', 'dim', 'key'] },
+      updateMask: { fieldPaths: mask },
       updateTransforms: [{ fieldPath: 'n', increment: { integerValue: String(c[2] || 1) } }],
     };
   });

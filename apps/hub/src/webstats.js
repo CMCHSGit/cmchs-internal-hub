@@ -6,7 +6,7 @@
 // Counters only, added to by the web-enquiries Apps Script (backend/apps-script/web-enquiries,
 // "WEBSITE STATISTICS"): nothing is kept about any visitor, no IP address, name or email.
 //   dim 'view'     key 'all'                      page views
-//   dim 'page'     key '/products/x/'             views of that page
+//   dim 'page'     key '/products/x/'             views of that page; also `title`, the page's title as last reported
 //   dim 'session'  key 'all'                      visits (the first view of a visit)
 //   dim 'ref'      key 'google.com' | 'direct'    where a visit came from
 //   dim 'dev'      key 'mobile' | 'tablet' | 'desktop'
@@ -82,6 +82,20 @@ export function rangeDays(days, today = nzDay()) {
   return Array.from({ length: days }, (_, i) => shiftDay(today, days - 1 - i))
 }
 
+/**
+ * What to call a page in a list: its title if the tracker reported one, otherwise its address tidied up
+ * ('/monitoring/benevision-vmax/' becomes 'Benevision vmax'; the home page is 'Home').
+ */
+export function pageName(key, title) {
+  if (title) return title
+  const parts = String(key || '').split('/').filter(Boolean)
+  if (parts[0] === 'chs-website') parts.shift() // the staging address has this in front
+  if (/^index\.html?$/.test(parts[parts.length - 1] || '')) parts.pop()
+  if (!parts.length) return 'Home'
+  const last = parts[parts.length - 1].replace(/\.html?$/, '').replace(/-/g, ' ')
+  return last.charAt(0).toUpperCase() + last.slice(1)
+}
+
 /** The biggest few of one kind, summed over the range: [{ key, n }], most first. */
 export function top(rows, dim, limit = 10) {
   const sums = new Map()
@@ -117,6 +131,9 @@ export function summarise(rows, days, today = nzDay()) {
     if (r.dim === 'dwelln') reported.set(r.key, (reported.get(r.key) || 0) + (Number(r.n) || 0))
   }
   const sum = m => [...m.values()].reduce((a, b) => a + b, 0)
+  // The latest title the tracker reported for each page.
+  const titles = new Map()
+  for (const r of inRange) if (r.dim === 'page' && r.title && (!titles.has(r.key) || r.day >= titles.get(r.key).day)) titles.set(r.key, { day: r.day, title: r.title })
   const since = (dim, start) => rows.reduce((sum, r) => sum + (r.dim === dim && r.day >= start && r.day <= today ? Number(r.n) || 0 : 0), 0)
   return {
     // Unique visitors: each browser counted once for the period it is in. Today is the new and returning visitors of today;
@@ -135,7 +152,7 @@ export function summarise(rows, days, today = nzDay()) {
     },
     conversion: sessions ? formSent / sessions : null,
     daily: [...byDay.values()],
-    pages: top(inRange, 'page').map(p => ({ ...p, avgSec: reported.get(p.key) ? (dwell.get(p.key) || 0) / reported.get(p.key) : null })),
+    pages: top(inRange, 'page').map(p => ({ ...p, avgSec: reported.get(p.key) ? (dwell.get(p.key) || 0) / reported.get(p.key) : null, label: pageName(p.key, titles.get(p.key)?.title) })),
     timePerPage: sum(reported) ? sum(dwell) / sum(reported) : null,
     refs: top(inRange, 'ref'),
     devices: top(inRange, 'dev'),
@@ -184,7 +201,7 @@ function devRows(days) {
   rangeDays(days).forEach((day, i) => {
     const sessions = 8 + ((i * 7) % 11)
     rows.push({ day, dim: 'view', key: 'all', n: sessions * 3 }, { day, dim: 'session', key: 'all', n: sessions })
-    rows.push({ day, dim: 'page', key: '/', n: sessions }, { day, dim: 'page', key: '/products/benevision-n1/', n: sessions })
+    rows.push({ day, dim: 'page', key: '/', n: sessions, title: 'Connected Healthcare Systems' }, { day, dim: 'page', key: '/products/benevision-n1/', n: sessions, title: 'BeneVision N1' })
     rows.push({ day, dim: 'dwell', key: '/', n: sessions * 20 }, { day, dim: 'dwelln', key: '/', n: sessions }, { day, dim: 'dwell', key: '/products/benevision-n1/', n: sessions * 75 }, { day, dim: 'dwelln', key: '/products/benevision-n1/', n: sessions })
     rows.push({ day, dim: 'ref', key: i % 3 ? 'google.com' : 'direct', n: sessions }, { day, dim: 'dev', key: i % 4 ? 'desktop' : 'mobile', n: sessions })
     rows.push({ day, dim: 'visitor', key: 'new', n: sessions - 2 }, { day, dim: 'visitor', key: 'returning', n: 2 })
