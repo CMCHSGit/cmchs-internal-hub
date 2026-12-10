@@ -2,7 +2,8 @@
 // contact form on the public CHS website.
 //
 //   webEnquiries/{id}                          name, organisation, email, phone, topic,
-//                                              message, product, page, fileCount, createdAt
+//                                              message, product, page, journey (the pages viewed in
+//                                              that visit), fileCount, createdAt
 //                                              status 'new' | 'picked' | 'done', note,
 //                                              handledBy, handledByUid, updatedAt
 //   webEnquiries/{id}/files/{n}                { name, type, bytes, parts }
@@ -121,9 +122,9 @@ export async function loadFileBlob(e, file) {
 
 function seedLocal() {
   const now = Date.now()
-  const base = { organisation: '', phone: '', product: '', page: '', fileCount: 0, note: '' }
+  const base = { organisation: '', phone: '', product: '', page: '', journey: [], fileCount: 0, note: '' }
   const rows = [
-    { name: 'Test Customer', email: 'test@example.nz', topic: 'Sales enquiry', message: 'Dummy enquiry for development.', status: 'new', createdMs: now - 3600e3, organisation: 'Example Hospital', product: 'BeneVision N1' },
+    { name: 'Test Customer', email: 'test@example.nz', topic: 'Sales enquiry', message: 'Dummy enquiry for development.', status: 'new', createdMs: now - 3600e3, organisation: 'Example Hospital', product: 'BeneVision N1', journey: ['/', '/products/benevision-n1/', '/contact/'] },
     { name: 'Another Test', email: 'another@example.nz', topic: 'Demonstration', message: 'Could we see the monitor in action?', status: 'picked', handledBy: 'Dev User', handledByUid: 'dev', createdMs: now - 86400e3 },
   ]
   rows.forEach((r, i) => local.set('dev' + i, { id: 'dev' + i, ...base, ...r }))

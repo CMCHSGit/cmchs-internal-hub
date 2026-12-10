@@ -218,6 +218,13 @@ SAME deployment (`npx clasp deploy -i <deploymentId>`) and check the `/exec` add
 proxy. Not covered yet: a nightly backup of `webEnquiries` (the backup script doesn't copy it), and a
 per-person switch to mute the push.
 
+### Website statistics
+
+The same web app also counts visits for the hub’s **Enquiries > Website stats** view. The website’s own tracker (`js/site.js`, switched on by `ANALYTICS = { provider: 'hub' }` in the website’s `tools/build.mjs`) posts `{ t: 'hit', … }` for each page view and for clicks on the phone number, email address and “Ask about” links. The script adds one to a few counters, `webStats/{day}_{dim}_{key}` = `{ day, dim, key, n }` (days are New Zealand days), and keeps nothing per visitor: it is never given the visitor’s IP address, and no name or email is involved. A random ID kept in the visitor’s own browser only lets the tracker say “new” or “returning” once a day; it is never sent. Visitors with Do Not Track on, and bots, are not counted by the tracker.
+
+Limits to know: only hits from `STATS_HOSTS` in `Code.js` (the live site’s host names and the GitHub Pages staging host; add the live one if it differs) are counted; at most `MAX_HITS_PER_HOUR` (600) an hour in all, after which hits are dropped and the counts run a little low, nothing else is affected; each hit is one Firestore request, so the Apps Script account’s daily URL-fetch allowance (check Google’s current limits for your account type) is the ceiling on page views per day. The numbers are indicative, not audited: anyone who knows the address could send fake hits. Publish `rules/firestore.rules` (`webStats`) and redeploy the script (new version, same deployment) before switching the website tracker on.
+The enquiry the form saves also keeps `journey`: the pages viewed in that visit (at most 15, valid addresses only), shown on the card.
+
 ## Tile sync
 
 Runs every hour (at 20 past) once the repository variable `TILE_SYNC_HERE` is

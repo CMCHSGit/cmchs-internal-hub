@@ -12,7 +12,16 @@
  * A SEPARATE Apps Script project from ../proxy on purpose, like ../news-inbox:
  * this one is a PUBLIC web app (anyone on the internet can post to it, no
  * sign-in), so it must never hold the Simpro key or any of the proxy's
- * actions. It can do exactly two things: create an enquiry, and push the team.
+ * actions. It can do exactly three things: create an enquiry, push the team,
+ * and add one to a page-view or click counter (below).
+ *
+ * WEBSITE STATISTICS. The website's own small tracker posts { t: 'hit', ... } here for a
+ * page view or a click (phone, "Ask about"). Nothing is kept per visitor: each hit adds one to
+ * a few counters, `webStats/{day}_{dim}_{key}` = { day, dim, key, n }, which the hub's
+ * Enquiries > Website stats view reads. No IP address is seen (Apps Script isn't given it) and
+ * no name or email is involved; the browser's random ID never leaves the browser, it only tells
+ * the tracker whether to send "new visitor today" and "returning". Counting is capped per hour
+ * and limited to our own site's host names (STATS_HOSTS), so it can't be used as a free counter.
  *
  * What it accepts is limited here, not in the browser, because anyone can post
  * to it: a text/plain JSON body (so the browser sends no pre-flight), the form's
@@ -57,6 +66,12 @@ const MAX_PER_HOUR = 40;
 const MAX_PER_EMAIL_HOUR = 5;
 // The customer's automatic reply is skipped when fewer emails than this are left today (the team's email comes first).
 const AUTO_REPLY_KEEP_QUOTA = 20;
+// Website statistics: only hits from our own site's host names count, at most this many an hour in all
+// (over that, hits are dropped: the counts go a little low, and nothing else is affected).
+const STATS_HOSTS = ['chsnz.co.nz', 'www.chsnz.co.nz', 'cmchsgit.github.io'];
+const MAX_HITS_PER_HOUR = 600;
+const DEVICES = ['mobile', 'tablet', 'desktop'];
+const MAX_JOURNEY = 15; // pages kept with an enquiry: the ones viewed in that visit
 
 // ── Pure helpers (also checked by apps/hub/tests/web-enquiries.test.mjs) ──
 
@@ -88,6 +103,7 @@ function cleanEnquiry_(p) {
     message: clip_(p.message, LIMITS.message),
     product: clip_(p.product, LIMITS.product),
     page: clip_(p.page, LIMITS.page),
+    journey: cleanJourney_(p.journey),
   };
   if (!data.name) return { ok: false, error: 'Please enter your name.' };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) return { ok: false, error: 'Please enter a valid email address.' };
@@ -113,6 +129,94 @@ function cleanEnquiry_(p) {
   return { ok: true, data: data, files: files };
 }
 
+/**
+ * A page address as the statistics and the journey keep it: no query or hash, lower case, plain
+ * characters only, at most 100 long. '' if it isn't one.
+ */
+function cleanPath_(v) {
+  const p = String(v == null ? '' : v).split('#')[0].split('?')[0].toLowerCase().trim();
+  if (p.charAt(0) !== '/' || p.length > 100 || !/^[a-z0-9\/_.~%-]+$/.test(p)) return '';
+  return p;
+}
+
+// The pages viewed in the visit that ended in an enquiry: valid addresses only, at most MAX_JOURNEY.
+function cleanJourney_(v) {
+  const out = [];
+  (Array.isArray(v) ? v : []).forEach(function(x) {
+    const p = cleanPath_(x);
+    if (p && out.length < MAX_JOURNEY) out.push(p);
+  });
+  return out;
+}
+
+/**
+ * One posted hit, checked and cleaned: { ok: true, hit } or { ok: false }. Only our own host names,
+ * only a valid page address, and an event only if its name is plain lower-case letters.
+ */
+function cleanHit_(b) {
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return { ok: false };
+  if (STATS_HOSTS.indexOf(clip_(b.h, 100).toLowerCase()) < 0) return { ok: false };
+  const path = cleanPath_(b.p);
+  if (!path) return { ok: false };
+  const ref = clip_(b.r, 100).toLowerCase();
+  const yes = function(x) { return x === 1 || x === true; };
+  const hit = {
+    kind: b.k === 'event' ? 'event' : 'view',
+    path: path,
+    ref: /^[a-z0-9.-]+$/.test(ref) ? ref : '',
+    device: DEVICES.indexOf(b.d) >= 0 ? b.d : 'desktop',
+    newSession: yes(b.ns), newVisitorToday: yes(b.nv), returning: yes(b.rv),
+    event: '', label: '',
+  };
+  if (hit.kind === 'event') {
+    const name = clip_(b.e, 30);
+    if (!/^[a-z_]{1,30}$/.test(name)) return { ok: false };
+    hit.event = name;
+    hit.label = clip_(b.l, 80).replace(/[^A-Za-z0-9 .+\-\/()]/g, '').trim();
+  }
+  return { ok: true, hit: hit };
+}
+
+/**
+ * The counters one hit adds one to, as [dimension, key]. A view counts as a view and a page; the
+ * first view of a visit also counts the visit, where it came from and the device; the first view
+ * of the day by a browser counts a new or returning visitor. A click counts by name and by label.
+ */
+function hitCounters_(h) {
+  if (h.kind === 'event') {
+    const out = [['event', h.event]];
+    if (h.label) out.push(['evlabel', h.event + ': ' + h.label]);
+    return out;
+  }
+  const out = [['view', 'all'], ['page', h.path]];
+  if (h.newSession) out.push(['session', 'all'], ['ref', h.ref || 'direct'], ['dev', h.device]);
+  if (h.newVisitorToday) out.push(['visitor', h.returning ? 'returning' : 'new']);
+  return out;
+}
+
+// A counter's key in a document ID: letters, digits, _ and - stay, anything else becomes ~hex~ (no slashes, no dots).
+function idPart_(s) {
+  return String(s).replace(/[^A-Za-z0-9_-]/g, function(ch) { return '~' + ch.charCodeAt(0).toString(16) + '~'; });
+}
+
+/**
+ * The Firestore writes for those counters: each creates its document if it isn't there yet
+ * (day, dim, key) and adds one to n, in one atomic step, so hits arriving together never lose a count.
+ * docBase is 'projects/<id>/databases/(default)/documents/'.
+ */
+function counterWrites_(counters, day, docBase) {
+  return counters.map(function(c) {
+    return {
+      update: {
+        name: docBase + 'webStats/' + day + '_' + c[0] + '_' + idPart_(c[1]),
+        fields: { day: fsValue_(day), dim: fsValue_(c[0]), key: fsValue_(c[1]) },
+      },
+      updateMask: { fieldPaths: ['day', 'dim', 'key'] },
+      updateTransforms: [{ fieldPath: 'n', increment: { integerValue: '1' } }],
+    };
+  });
+}
+
 // A plain value as a Firestore REST value.
 function fsValue_(v) {
   if (v === null || v === undefined) return { nullValue: null };
@@ -130,6 +234,7 @@ function enquiryFields_(d, fileCount, nowMs) {
   return {
     name: fsValue_(d.name), organisation: fsValue_(d.organisation), email: fsValue_(d.email), phone: fsValue_(d.phone),
     topic: fsValue_(d.topic), message: fsValue_(d.message), product: fsValue_(d.product), page: fsValue_(d.page),
+    journey: fsValue_(d.journey || []),
     status: fsValue_('new'), note: fsValue_(''), fileCount: fsValue_(fileCount),
     createdAt: { timestampValue: new Date(nowMs).toISOString() },
   };
@@ -241,6 +346,7 @@ function doPost(e) {
     if (!raw) return respond_({ success: false, error: 'Empty body' });
     let body;
     try { body = JSON.parse(raw); } catch (err) { return respond_({ success: false, error: 'Bad request' }); }
+    if (body && body.t === 'hit') return recordHit_(body);
     const c = cleanEnquiry_(body);
     if (!c.ok) return respond_({ success: false, error: c.error });
     if (c.spam) { Logger.log('Enquiry ignored (honeypot).'); return respond_({ success: true }); }
@@ -259,6 +365,26 @@ function doPost(e) {
     Logger.log('doPost error: ' + err);
     return respond_({ success: false, error: 'We could not save your message. Please call us on 0800 424 797.' });
   }
+}
+
+// One page view or click: add one to its counters (today, New Zealand time). Nothing is saved per visitor.
+function recordHit_(b) {
+  const c = cleanHit_(b);
+  if (!c.ok) return respond_({ success: false });
+  const cache = CacheService.getScriptCache();
+  const key = 'hits:' + Math.floor(Date.now() / 3600000);
+  const seen = Number(cache.get(key) || 0);
+  if (seen >= MAX_HITS_PER_HOUR) return respond_({ success: false });
+  cache.put(key, String(seen + 1), 3700);
+  const day = Utilities.formatDate(new Date(), 'Pacific/Auckland', 'yyyy-MM-dd');
+  const docBase = 'projects/' + projectId_() + '/databases/(default)/documents/';
+  const r = UrlFetchApp.fetch(docsUrl_().replace(/\/$/, '') + ':commit', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + accessToken_() },
+    payload: JSON.stringify({ writes: counterWrites_(hitCounters_(c.hit), day, docBase) })
+  });
+  if (r.getResponseCode() !== 200) throw new Error('Firestore refused the statistics (' + r.getResponseCode() + ')');
+  return respond_({ success: true });
 }
 
 // How many have come in this hour, all together and from this address.
