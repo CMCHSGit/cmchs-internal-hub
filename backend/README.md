@@ -177,7 +177,7 @@ The contact form on the public website (the chs-website repository, `FORM_ENDPOI
    the limit it replies with a message that says to call 0800 424 797.
 3. It writes the attachments' parts, then `webEnquiries/{id}`, and pushes the phones of the
    **Sales** and **Management** teams and the **admins** ("New website enquiry", the topic
-   and the sender's first name, never the message). If `ENQUIRY_EMAIL_TO` is set it also **emails** them the details (name, organisation, email, phone, topic, product and the message, plus a link to the hub; no attachments, which stay in the hub), sent by Google's own mail from the account that owns the script, with Reply-To set to the customer so replying answers them. An email that fails never loses the enquiry: it is already saved.
+   and the sender's first name, never the message). If `ENQUIRY_EMAIL_TO` is set it also **emails** them the details (name, organisation, email, phone, topic, product and the message, plus a link to the hub; no attachments, which stay in the hub), sent by Google's own mail from the account that owns the script, with Reply-To set to the customer so replying answers them. An email that fails never loses the enquiry: it is already saved. The **customer** also gets an automatic reply ("we have received your message and aim to reply within 1 working day", with 0800 424 797 for anything urgent) unless the property `AUTO_REPLY` is `off`. It is fixed wording plus the topic and a first name that is plain letters; nothing else they typed is repeated. Because the address is whatever the visitor typed, it is sent at most once per address in six hours and is skipped when fewer than 20 emails are left in the day's allowance, so the team's own email comes first. A customer who replies to it reaches `AUTO_REPLY_REPLY_TO`, or the first `ENQUIRY_EMAIL_TO` address if that isn't set.
 4. They work it in the Enquiries tab: **I'll take this**, a private note, Done. The
    hub never sends the customer anything; they reply from Outlook.
 
@@ -201,16 +201,16 @@ The team set status, note and who has it; only an admin deletes. **The rules mus
 2. Project settings → Script properties: `FIREBASE_SERVICE_ACCOUNT_KEY` = the same JSON key as the
    proxy's `FCM_SERVICE_ACCOUNT_KEY`. (`FIREBASE_SCHEDULE_PROJECT_ID` only if it isn't
    `cmchsstaffschedule`.) Store it in LastPass as the other keys are; never paste it in chat.
-   Also `ENQUIRY_EMAIL_TO` = the addresses to email each enquiry to, separated by commas (leave it out for no email).
+   Also `ENQUIRY_EMAIL_TO` = the addresses to email each enquiry to, separated by commas (leave it out for no email). Optional: `AUTO_REPLY` = `off` to stop the customer's automatic reply (it is on otherwise), and `AUTO_REPLY_REPLY_TO` = where their replies to it go.
 3. Run `checkWebEnquiries` in the editor and approve the permissions (including sending email). It says whether
-   the key works, how many phones would be told and whether email is on, and saves nothing.
+   the key works, how many phones would be told, whether email and the customer's automatic reply are on, and saves nothing.
 4. Deploy → New deployment → Web app: **Execute as: Me**, **Who has access: Anyone**. Copy the
    `/exec` address (opening it in a browser should say "CHS website enquiries is live").
 5. Put that address in `FORM_ENDPOINT` in the website's `tools/build.mjs`, rebuild and push.
    It is public by design, like `PROXY_URL`.
 6. Publish `rules/firestore.rules`.
-7. Test with a **dummy enquiry** (never real patient or customer details): it appears in Manage →
-   Website enquiries within seconds and the Sales, Management and admin phones get the push.
+7. Test with a **dummy enquiry** (never real patient or customer details): it appears in the Enquiries
+   tab within seconds, the Sales, Management and admin phones get the push, and the address you typed gets the automatic reply.
    Try one with a PDF attached and open it from the card.
 
 **Changing the code:** `npx clasp push --force` does NOT make it live. Deploy a new version to the

@@ -153,3 +153,27 @@ test('the email: the details and a link to the hub, attachments only counted, a 
   const bare = ctx.emailMessage_({ name: 'Pat', email: 'pat@example.nz', topic: 'Sales enquiry', message: 'Hi' }, 0)
   assert.ok(!/Organisation:|Phone:|Product:|Attachments:/.test(bare.body))
 })
+
+test('the greeting uses a first name only when it is plain letters; a link or sentence in the name field is never repeated', () => {
+  assert.equal(ctx.firstName_('Pat Customer'), 'Pat')
+  assert.equal(ctx.firstName_("  Siobhán O'Brien-Smith "), 'Siobhán')
+  assert.equal(ctx.firstName_("D'Arcy"), "D'Arcy")
+  assert.equal(ctx.firstName_('http://example.test/win-a-prize now'), '')
+  assert.equal(ctx.firstName_('www.example.test'), '')
+  assert.equal(ctx.firstName_('Pat123'), '')
+  assert.equal(ctx.firstName_(''), '')
+  assert.equal(ctx.firstName_(null), '')
+  assert.equal(ctx.firstName_('A'.repeat(41)), '')
+})
+
+test('the automatic reply: fixed wording, within 1 working day, the topic and a safe first name, nothing else they typed', () => {
+  const m = ctx.autoReplyMessage_({ name: 'Pat Customer', email: 'pat@example.nz', topic: 'Product enquiry', message: 'SECRET-WORDS and http://example.test', organisation: 'Example Hospital', phone: '021 000 000' })
+  assert.equal(m.subject, 'We have received your message')
+  for (const part of ['Kia ora Pat,', 'aim to reply within 1 working day', 'Your enquiry: Product enquiry', '0800 424 797', 'automatic reply']) {
+    assert.ok(m.body.includes(part), part)
+  }
+  assert.ok(!/SECRET-WORDS|example\.test|Example Hospital|021 000 000|pat@example\.nz/.test(m.body))
+  const anon = ctx.autoReplyMessage_({ name: 'http://example.test', email: 'x@example.nz', topic: 'Something else', message: 'Hi' })
+  assert.ok(anon.body.startsWith('Kia ora,\n'))
+  assert.ok(!anon.body.includes('example.test'))
+})
