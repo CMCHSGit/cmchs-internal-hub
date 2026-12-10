@@ -1,23 +1,22 @@
 /* Deliveries (/deliveries/, under Service): the truck trips to book, and the Delivery Process sheet for each.
 
    #/            the trips: To book (soonest first), Booked, Done, All; search
-   #/new         a trip added by hand (a sale, an install: anything not from a demo loan)
-   #/<id>        one trip: when it's booked (day, time, company, driver), its sheet (saved as it's typed), print, done, cancel
+   #/new         a trip added by hand (a sale, an install: anything not from a demo loan), the whole sheet on one page
+   #/<id>        one trip: when it's booked (day, time, company, driver), its sheet (kept until Save), print, done, cancel
    #/settings    who books the trucks (an admin changes it)
 
    Trips from a demo loan are asked for in the tracker (New loan, or a loan's Delivery truck button) and follow the
    loan's dates. Rules are model.js's, data store.js's. */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Plus, Printer, Settings2, Truck } from 'lucide-react'
+import { ArrowLeft, Plus, Printer, Settings2, Truck, X } from 'lucide-react'
 import { AuthProvider, useAuth } from '../../schedule/src/contexts/AuthContext'
 import { Alert, Badge, Button, Loading, Tag, Toast, useConfirm, useToast } from '../../../shared/ui/index.jsx'
 import { qrSvg } from '../../qr/src/qr.js'
 import {
-  CHECKS, KINDS, STATUSES, VIEWS, activityLine, blankTrip, fmtDate, fmtDay, isoDay, loanFinished, movedSinceBooked, safeLink, sheetHtml,
+  BRANDS, CHECKS, KINDS, MAPS_HOW, MAX_REPS, STATUSES, brandOf, repText, repsOf, simproJobNo, simproJobUrl, VIEWS, activityLine, blankTrip, fmtDate, fmtDay, isoDay, loanFinished, movedSinceBooked, safeLink, sheetHtml,
   tripProblem, tripState, tripsFor, viewCounts,
 } from './model.js'
 import { addTrips, changeTrip, loadPeople, saveBookers, testMode, watchLoans, watchSettings, watchTrips } from './store.js'
-import { logActivity } from '../../../shared/activity.js'
 
 const todayNz = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Pacific/Auckland' }).format(new Date())
 const loanLink = (batchId) => `/equipment/#/loans?open=${encodeURIComponent('loan:' + batchId)}`
@@ -66,7 +65,7 @@ function Deliveries() {
   useEffect(() => watchLoans(loanIds ? loanIds.split(',') : [], setLoans), [loanIds])
 
   if (user === undefined || (user && !profileReady)) return <div className="dl-page"><Loading /></div>
-  const me = { uid: user?.uid || '', name: profile?.displayName || user?.displayName || 'Someone', admin: profile?.role === 'admin' }
+  const me = { uid: user?.uid || '', name: profile?.displayName || user?.displayName || 'Someone', mobile: profile?.workMobile || '', admin: profile?.role === 'admin' }
   const bookers = (settings?.bookers || []).map((uid) => people.find((p) => p.uid === uid)?.name).filter(Boolean)
   const ctx = { me, today, loans, bookers, settings, people, showToast, test }
 
@@ -165,6 +164,28 @@ function TripView({ trip, ctx }) {
   const finished = loanFinished(trip, loan)
   const [confirmDialog, confirm] = useConfirm()
   const [busy, setBusy] = useState(false)
+  const [f, onField, patch] = useSheetDraft(trip)
+  const dirty = Object.keys(patch).length > 0
+  const [saving, setSaving] = useState(false)
+  useEffect(() => {
+    if (!dirty) return undefined
+    const stay = (e) => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', stay)
+    return () => window.removeEventListener('beforeunload', stay)
+  }, [dirty])
+  /** Saves the sheet's changes (true when there's nothing left unsaved). */
+  async function saveSheet() {
+    if (!dirty) return true
+    const problem = tripProblem({ ...trip, ...patch })
+    if (problem) { showToast(problem); return false }
+    setSaving(true)
+    try { await changeTrip(trip, patch, me, 'edited'); showToast('Saved.'); return true } catch (e) { showToast('Not saved: ' + readError(e)); return false } finally { setSaving(false) }
+  }
+  async function leave(e) {
+    if (!dirty) return
+    e.preventDefault()
+    if (await confirm({ title: 'Leave without saving?', message: 'The sheet has changes that aren’t saved.', confirmLabel: 'Leave without saving', cancelLabel: 'Stay', danger: true })) go('')
+  }
   const act = async (patch, type, msg) => {
     setBusy(true)
     try { await changeTrip(trip, patch, me, type); showToast(msg) } catch (e) { showToast('Not saved: ' + readError(e)) } finally { setBusy(false) }
@@ -173,18 +194,21 @@ function TripView({ trip, ctx }) {
     if (!(await confirm({ title: `Cancel this ${KINDS[trip.kind].toLowerCase()}?`, message: trip.status === 'booked' ? 'It’s booked: whoever books the trucks is told, so they can cancel the truck.' : 'Whoever books the trucks is told it’s no longer needed.', confirmLabel: 'Cancel the trip', cancelLabel: 'Keep it', danger: true }))) return
     act({ status: 'cancelled' }, 'cancelled', 'Cancelled.')
   }
-  function print() {
+  // Prints what's on screen: unsaved changes are saved first (the window opens at once, or it's blocked as a pop-up).
+  async function print() {
     const w = window.open('', '_blank')
     if (!w) return showToast('The print window was blocked. Allow pop-ups for this site and try again.')
-    const link = safeLink(trip.routeLink)
+    const t = { ...trip, ...patch }
+    if (!(await saveSheet())) { w.close(); return }
+    const link = safeLink(t.routeLink)
     let qr = ''
     try { qr = link ? qrSvg(link, { px: 4 }) : '' } catch { qr = '' }
-    w.document.write(sheetHtml(trip, { day: st.day, qrSvg: qr }).replace('</body>', '<script>window.onload=function(){window.print()}<\/script></body>'))
+    w.document.write(sheetHtml(t, { day: tripState(t, loan, today).day, qrSvg: qr, origin: location.origin, job: loan?.simproJobId }).replace('</body>', '<script>window.onload=function(){window.print()}<\/script></body>'))
     w.document.close()
   }
   return (
     <>
-      <a className="dl-back" href="#/"><ArrowLeft size={16} aria-hidden="true" /> All trips</a>
+      <a className="dl-back" href="#/" onClick={leave}><ArrowLeft size={16} aria-hidden="true" /> All trips</a>
       <div className="dl-head">
         <div>
           <h1 className="dl-title">{KINDS[trip.kind] || 'Trip'}: {trip.customer || (trip.deliverTo || '').split('\n')[0] || 'no customer yet'}</h1>
@@ -207,7 +231,15 @@ function TripView({ trip, ctx }) {
         onUnbook={() => act({ status: 'to-book', dateWhenBooked: '' }, 'unbooked', 'Back to be booked.')}
         onDone={() => act({ status: 'done' }, 'done', 'Marked done.')}
         onReopen={() => act({ status: 'to-book' }, 'unbooked', 'Back to be booked.')} />
-      <Sheet trip={trip} me={me} showToast={showToast} />
+      <section className="card dl-card">
+        <h2 className="dl-h2">The Delivery Process sheet</h2>
+        <p className="dl-note">What the driver needs. Print the sheet puts two copies on one A4 page, one for the driver.</p>
+        <SheetFields f={f} onField={onField} people={ctx.people} loanTrip={!!trip.batchId} loanJob={loan?.simproJobId} devices={trip.devices} />
+        <div className="dl-actions dl-save">
+          <Button onClick={saveSheet} disabled={!dirty || saving}>{saving ? 'Saving…' : 'Save'}</Button>
+          <span className="dl-note" role="status">{dirty ? 'Changes not saved yet.' : 'All saved.'}</span>
+        </div>
+      </section>
       {trip.status !== 'cancelled' && trip.status !== 'done' && (
         <div className="dl-foot"><Button variant="ghost" className="dl-danger" onClick={cancel} disabled={busy}>Cancel this trip</Button></div>
       )}
@@ -257,7 +289,7 @@ function Booking({ trip, day, busy, today, onBook, onUnbook, onDone, onReopen })
       <div className="dl-grid">
         <label className="field"><span className="field-label">Day of the truck</span><input className="input" type="date" value={f.day} onChange={set('day')} required /></label>
         <label className="field"><span className="field-label">Time</span><input className="input" value={f.time} maxLength={MAX.time} onChange={set('time')} placeholder="e.g. 9 am" /></label>
-        <label className="field"><span className="field-label">Company</span><input className="input" value={f.company} maxLength={MAX.company} onChange={set('company')} placeholder="Who’s bringing the truck" /></label>
+        <label className="field"><span className="field-label">Truck company</span><input className="input" value={f.company} maxLength={MAX.company} onChange={set('company')} placeholder="Who’s bringing the truck" /></label>
         <label className="field"><span className="field-label">Driver</span><input className="input" value={f.driver} maxLength={MAX.driver} onChange={set('driver')} /></label>
         <label className="field"><span className="field-label">Booking reference</span><input className="input" value={f.ref} maxLength={MAX.ref} onChange={set('ref')} /></label>
       </div>
@@ -269,82 +301,142 @@ function Booking({ trip, day, busy, today, onBook, onUnbook, onDone, onReopen })
   )
 }
 
-const SHEET_FIELDS = ['customer', 'customerContact', 'repContact', 'deliverTo', 'routeLink', 'details', 'kind', 'date']
 // The longest each box takes: what the database rules allow (rules/firestore.rules, isDelivery).
-const MAX = { customer: 200, customerContact: 300, repContact: 300, deliverTo: 1000, routeLink: 1000, details: 4000, time: 40, company: 120, driver: 120, ref: 80 }
+const MAX = { simproJob: 20, customer: 200, customerContact: 300, repContact: 300, deliverTo: 1000, routeLink: 1000, details: 4000, time: 40, company: 120, driver: 120, ref: 80 }
+
+// The sheet's boxes, and how two values of one are compared (the ticks by what's ticked, a day as yyyy-mm-dd).
+const SHEET_KEYS = ['brand', 'simproJob', 'kind', 'date', 'customer', 'customerContact', 'reps', 'deliverTo', 'routeLink', 'details', 'checks']
+const norm = (k, v) => (k === 'checks' ? CHECKS.map(([c]) => !!v?.[c]).join() : k === 'date' ? isoDay(v) : k === 'brand' ? brandOf({ brand: v }) : String(v ?? '').trim())
+const same = (k, a, b) => norm(k, a) === norm(k, b)
+// A box's value on a trip or on the sheet as typed (the rep contacts as rows, also on a trip from before there were any).
+const val = (k, o) => (k === 'reps' ? JSON.stringify(repsOf(o)) : o[k])
+
+/** What the sheet as typed changes on the saved trip ({} when nothing). */
+function sheetPatch(f, trip) {
+  const patch = {}
+  for (const k of SHEET_KEYS) {
+    if (same(k, val(k, f), val(k, trip))) continue
+    if (k === 'reps') { patch.reps = repsOf(f); patch.repContact = repText(patch.reps); continue }
+    patch[k] = k === 'date' ? isoDay(f[k]) : k === 'checks' ? { ...(f.checks || {}) } : k === 'brand' ? brandOf(f) : String(f[k] ?? '').trim()
+  }
+  return patch
+}
 
 /**
- * The Delivery Process sheet's fields, saved as they're typed (on leaving each box; a tick at once). A change
- * someone else saves shows here unless it's in the box being typed in.
+ * A trip's sheet as typed, kept apart from the saved trip until Save. A change someone else saves shows here, unless
+ * it's to a box changed here and not yet saved. Returns [the sheet, onField(key, value), the changes to save].
  */
-function Sheet({ trip, me, showToast }) {
-  const [f, setF] = useState(trip)
+function useSheetDraft(trip) {
+  const [f, setF] = useState(() => ({ ...trip, reps: repsOf(trip) }))
   const base = useRef(trip)
-  const focused = useRef('')
-  const logged = useRef(false)
   useEffect(() => {
     const was = base.current
+    if (was === trip) return
     setF((x) => {
       const next = { ...x }
-      for (const k of [...SHEET_FIELDS, 'checks']) if (k !== focused.current && JSON.stringify(trip[k]) !== JSON.stringify(was[k])) next[k] = trip[k]
+      for (const k of SHEET_KEYS) if (same(k, val(k, x), val(k, was))) next[k] = k === 'reps' ? repsOf(trip) : trip[k]
       return next
     })
     base.current = trip
   }, [trip])
-  async function save(patch) {
-    try {
-      await changeTrip(trip, patch, me)
-      if (!logged.current) { logged.current = true; logActivity(me, activityLine('edited', [trip]), { app: 'deliveries' }) }
-    } catch (e) { showToast('Not saved: ' + readError(e)) }
-  }
-  const text = (k) => ({
-    value: f[k] ?? '',
-    maxLength: MAX[k],
-    onChange: (e) => setF((x) => ({ ...x, [k]: e.target.value })),
-    onFocus: () => { focused.current = k },
-    onBlur: (e) => { focused.current = ''; const v = k === 'date' ? isoDay(e.target.value) : e.target.value; if (v !== (trip[k] ?? '')) save({ [k]: v }) },
-  })
-  const tick = (k) => (e) => { const checks = { ...(f.checks || {}), [k]: e.target.checked }; setF((x) => ({ ...x, checks })); save({ checks }) }
+  const onField = (k, v) => setF((x) => ({ ...x, [k]: v }))
+  return [f, onField, sheetPatch(f, trip)]
+}
+
+/**
+ * The Delivery Process sheet's boxes, laid out as the paper one: the same on New delivery and on a trip's page. A demo
+ * loan's trip takes its kind and day from the loan, so those two aren't shown for it.
+ */
+function SheetFields({ f, onField, people = [], loanTrip = false, loanJob = '', devices = [], isNew = false, today = '' }) {
+  const text = (k) => ({ value: f[k] ?? '', maxLength: MAX[k], onChange: (e) => onField(k, e.target.value) })
   const link = safeLink(f.routeLink)
   let qr = ''
   try { qr = link ? qrSvg(link, { px: 4 }) : '' } catch { qr = '' }
+  const typed = String(f.simproJob || '').trim()
+  const job = simproJobNo(typed) || (!typed && simproJobNo(loanJob)) || ''
   return (
-    <section className="card dl-card">
-      <h2 className="dl-h2">The Delivery Process sheet</h2>
-      <p className="dl-note">What the driver needs. Saved as you type; Print the sheet puts two copies on a page, one for the driver.</p>
-      {!trip.batchId && (
-        <div className="dl-grid">
-          <label className="field"><span className="field-label">Delivery or collection</span>
-            <select value={f.kind} onFocus={() => { focused.current = 'kind' }} onChange={(e) => { focused.current = ''; setF((x) => ({ ...x, kind: e.target.value })); save({ kind: e.target.value }) }}>
-              {Object.entries(KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-            </select>
-          </label>
-          <label className="field"><span className="field-label">Day</span><input className="input" type="date" {...text('date')} /></label>
+    <>
+      <div className="dl-grid">
+        <label className="field"><span className="field-label">Company</span>
+          <select value={brandOf(f)} onChange={(e) => onField('brand', e.target.value)}>
+            {Object.entries(BRANDS).map(([k, b]) => <option key={k} value={k}>{b.name}</option>)}
+          </select>
+        </label>
+        {!loanTrip && (
+          <>
+            <label className="field"><span className="field-label">Delivery or collection</span>
+              <select value={f.kind} onChange={(e) => onField('kind', e.target.value)}>
+                {Object.entries(KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              </select>
+            </label>
+            <label className="field"><span className="field-label">Day{isNew ? ' *' : ''}</span><input className="input" type="date" value={f.date || ''} min={isNew ? today : undefined} onChange={(e) => onField('date', e.target.value)} /></label>
+          </>
+        )}
+        <div className="field">
+          <label className="field-label" htmlFor="dl-job">Simpro job</label>
+          <input id="dl-job" className="input" inputMode="numeric" {...text('simproJob')} placeholder={simproJobNo(loanJob) ? `The loan’s: ${simproJobNo(loanJob)}` : 'Job number, if there is one'} />
+          {typed && !simproJobNo(typed)
+            ? <span className="dl-note">Just the job number, e.g. 209677.</span>
+            : job ? <a className="dl-note" href={simproJobUrl(job)} target="_blank" rel="noopener noreferrer">Open job {job} in Simpro{!typed ? ' (the loan’s)' : ''}</a> : null}
         </div>
-      )}
+      </div>
       <div className="dl-sheet">
         <div className="dl-sheet-col">
-          <label className="field"><span className="field-label">Customer</span><input className="input" {...text('customer')} /></label>
+          <label className="field"><span className="field-label">Customer{isNew ? ' *' : ''}</span><input className="input" {...text('customer')} /></label>
           <label className="field"><span className="field-label">Customer contact</span><input className="input" {...text('customerContact')} placeholder="Name and phone on site" /></label>
-          <label className="field"><span className="field-label">Rep contact</span><input className="input" {...text('repContact')} /></label>
+          <RepRows reps={f.reps || []} onChange={(reps) => onField('reps', reps)} people={people} />
           <label className="field"><span className="field-label">{f.kind === 'collect' ? 'Collect from' : 'Deliver to'}</span><textarea className="input" rows={3} {...text('deliverTo')} /></label>
-          <label className="field"><span className="field-label">Route to the drop-off point (a maps link)</span><input className="input" type="url" {...text('routeLink')} placeholder="https://maps.app.goo.gl/…" /></label>
-          {link && <div className="dl-qr" aria-label="QR code of the route link" dangerouslySetInnerHTML={{ __html: qr }} />}
+          <label className="field"><span className="field-label">Route to the drop-off point (a Google Maps link)</span><input className="input" type="url" {...text('routeLink')} placeholder="https://maps.app.goo.gl/…" /></label>
+          {link && (
+            <div className="dl-scan">
+              <div className="dl-qr" aria-label="QR code of the route link" dangerouslySetInnerHTML={{ __html: qr }} />
+              <p className="dl-note">{MAPS_HOW} The printed sheet says so beside the code.</p>
+            </div>
+          )}
         </div>
         <div className="dl-sheet-col">
           <fieldset className="dl-ticks">
             <legend className="field-label">On site</legend>
             {CHECKS.map(([k, label]) => (
-              <label key={k} className="dl-tick"><input type="checkbox" checked={!!f.checks?.[k]} onChange={tick(k)} /> {label}</label>
+              <label key={k} className="dl-tick"><input type="checkbox" checked={!!f.checks?.[k]} onChange={(e) => onField('checks', { ...(f.checks || {}), [k]: e.target.checked })} /> {label}</label>
             ))}
           </fieldset>
-          <label className="field"><span className="field-label">Details for the delivery service</span><textarea className="input" rows={6} {...text('details')} /></label>
-          {(trip.devices || []).length > 0 && (
-            <div className="dl-devices"><span className="field-label">{trip.kind === 'collect' ? 'Collecting' : 'Delivering'} ({trip.devices.length})</span><p>{trip.devices.join(', ')}</p></div>
+          <label className="field"><span className="field-label">Details for the delivery service</span><textarea className="input" rows={6} {...text('details')} placeholder="What’s going, how big, anything the driver needs to know" /></label>
+          {devices.length > 0 && (
+            <div className="dl-devices"><span className="field-label">{f.kind === 'collect' ? 'Collecting' : 'Delivering'} ({devices.length})</span><p>{devices.join(', ')}</p></div>
           )}
         </div>
       </div>
-    </section>
+    </>
+  )
+}
+
+/**
+ * The rep contacts: one row each (a name and a mobile), up to MAX_REPS. Typing a name on the staff list picks that
+ * person, fills in their work mobile and keeps who they are (so they can be told about the trip); any other name is
+ * kept as typed.
+ */
+function RepRows({ reps, onChange, people }) {
+  const rows = reps.length ? reps : [{ uid: '', name: '', mobile: '' }]
+  const set = (i, patch) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))
+  function name(i, v) {
+    const p = people.find((x) => x.name.toLowerCase() === v.trim().toLowerCase())
+    const r = rows[i]
+    set(i, p ? { name: p.name, uid: p.uid, mobile: r.uid === p.uid ? r.mobile : p.mobile || r.mobile } : { name: v, uid: '' })
+  }
+  return (
+    <fieldset className="dl-reps">
+      <legend className="field-label">Rep contacts</legend>
+      {rows.map((r, i) => (
+        <div className="dl-rep" key={i}>
+          <input className="input" list="dl-people" value={r.name} maxLength={80} onChange={(e) => name(i, e.target.value)} placeholder="Name" aria-label={`Rep contact ${i + 1}: name`} />
+          <input className="input" type="tel" value={r.mobile} maxLength={30} onChange={(e) => set(i, { mobile: e.target.value })} placeholder="Mobile" aria-label={`Rep contact ${i + 1}: mobile`} />
+          {rows.length > 1 && <button type="button" className="dl-x" onClick={() => onChange(rows.filter((_, j) => j !== i))} aria-label={`Remove rep contact ${i + 1}`}><X size={16} aria-hidden="true" /></button>}
+        </div>
+      ))}
+      {rows.length < MAX_REPS && <div><Button variant="ghost" size="sm" iconLeft={<Plus size={16} />} onClick={() => onChange([...rows, { uid: '', name: '', mobile: '' }])}>Add another</Button></div>}
+      <datalist id="dl-people">{people.map((p) => <option key={p.uid} value={p.name} />)}</datalist>
+    </fieldset>
   )
 }
 
@@ -355,7 +447,7 @@ function NewTrip({ ctx }) {
   const [f, setF] = useState(() => blankTrip(me, today))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
+  const onField = (k, v) => setF((x) => ({ ...x, [k]: v }))
   async function submit(e) {
     e.preventDefault()
     const problem = tripProblem(f)
@@ -363,7 +455,8 @@ function NewTrip({ ctx }) {
     setBusy(true); setError('')
     try {
       const now = Date.now()
-      const [id] = await addTrips([{ ...f, date: isoDay(f.date), createdAt: now, updatedAt: now }], me)
+      const reps = repsOf(f)
+      const [id] = await addTrips([{ ...f, reps, repContact: repText(reps), simproJob: String(f.simproJob || '').trim(), date: isoDay(f.date), createdAt: now, updatedAt: now }], me)
       showToast(ctx.bookers.length ? `Saved. ${ctx.bookers.join(' and ')} ${ctx.bookers.length === 1 ? 'is' : 'are'} told.` : 'Saved.')
       go(id)
     } catch (err) { setError(readError(err)) } finally { setBusy(false) }
@@ -372,20 +465,9 @@ function NewTrip({ ctx }) {
     <>
       <a className="dl-back" href="#/"><ArrowLeft size={16} aria-hidden="true" /> All trips</a>
       <h1 className="dl-title">New delivery</h1>
-      <p className="dl-sub">For a truck that isn’t for a demo loan (a demo loan asks for its own, in the tracker). Whoever books the trucks is told.</p>
+      <p className="dl-sub">For a truck that isn’t for a demo loan (a demo loan asks for its own, in the tracker). Fill in the whole Delivery Process sheet here; whoever books the trucks is told when it’s saved.</p>
       <form className="card dl-card" onSubmit={submit}>
-        <div className="dl-grid">
-          <label className="field"><span className="field-label">Delivery or collection</span>
-            <select value={f.kind} onChange={set('kind')}>{Object.entries(KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-          </label>
-          <label className="field"><span className="field-label">Day *</span><input className="input" type="date" value={f.date} min={today} onChange={set('date')} /></label>
-          <label className="field"><span className="field-label">Customer *</span><input className="input" value={f.customer} maxLength={MAX.customer} onChange={set('customer')} /></label>
-          <label className="field"><span className="field-label">Customer contact</span><input className="input" value={f.customerContact} maxLength={MAX.customerContact} onChange={set('customerContact')} placeholder="Name and phone on site" /></label>
-          <label className="field"><span className="field-label">Rep contact</span><input className="input" value={f.repContact} maxLength={MAX.repContact} onChange={set('repContact')} /></label>
-        </div>
-        <label className="field"><span className="field-label">{f.kind === 'collect' ? 'Collect from' : 'Deliver to'}</span><textarea className="input" rows={3} value={f.deliverTo} maxLength={MAX.deliverTo} onChange={set('deliverTo')} /></label>
-        <label className="field"><span className="field-label">Details for the delivery service</span><textarea className="input" rows={4} value={f.details} maxLength={MAX.details} onChange={set('details')} placeholder="What’s going, how big, anything the driver needs to know" /></label>
-        <p className="dl-note">The route link and the on-site ticks can be filled in once it’s saved.</p>
+        <SheetFields f={f} onField={onField} people={ctx.people} isNew today={today} />
         {error && <Alert tone="critical" title="Not saved yet">{error}</Alert>}
         <div className="dl-actions">
           <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save and tell the booker'}</Button>
@@ -404,7 +486,7 @@ function WhoBooks({ ctx }) {
   const [q, setQ] = useState('')
   const [busy, setBusy] = useState(false)
   const changed = JSON.stringify([...picked].sort()) !== JSON.stringify([...(settings?.bookers || [])].sort())
-  const shown = people.filter((p) => picked.includes(p.uid) || (q && p.name.toLowerCase().includes(q.toLowerCase())))
+  const shown = people.filter((p) => picked.includes(p.uid) || (q && !p.pending && p.name.toLowerCase().includes(q.toLowerCase())))
   async function save() {
     setBusy(true)
     try { await saveBookers(picked, me); showToast('Saved.') } catch (e) { showToast('Not saved: ' + readError(e)) } finally { setBusy(false) }
