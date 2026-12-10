@@ -207,7 +207,7 @@ function autoReplyMessage_(d) {
   const lines = [
     first ? 'Kia ora ' + first + ',' : 'Kia ora,',
     '',
-    'Thank you for getting in touch with Cass Medical and Connected Healthcare Systems.',
+    'Thank you for getting in touch with Connected Healthcare Systems.',
     'We have received your message and aim to reply within 1 working day.',
     '',
     'Your enquiry: ' + d.topic,
@@ -216,7 +216,7 @@ function autoReplyMessage_(d) {
     'Please do not send patient information by email.',
     '',
     'Ngā mihi,',
-    'Cass Medical and Connected Healthcare Systems',
+    'Connected Healthcare Systems',
     'https://chsnz.co.nz',
     '',
     'This is an automatic reply to confirm we have your message.',
@@ -428,7 +428,7 @@ function autoReply_(d) {
   if (cache.get(key)) { Logger.log('Auto-reply skipped (already sent to this address recently).'); return; }
   cache.put(key, '1', 21600);
   const m = autoReplyMessage_(d);
-  const opts = { to: d.email, subject: m.subject, body: m.body, name: 'Cass Medical and Connected Healthcare Systems' };
+  const opts = { to: d.email, subject: m.subject, body: m.body, name: 'Connected Healthcare Systems' };
   const replyTo = autoReplyReplyTo_();
   if (replyTo) opts.replyTo = replyTo;
   MailApp.sendEmail(opts);

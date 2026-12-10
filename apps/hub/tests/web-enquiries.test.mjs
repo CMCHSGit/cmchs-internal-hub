@@ -173,6 +173,7 @@ test('the automatic reply: fixed wording, within 1 working day, the topic and a 
     assert.ok(m.body.includes(part), part)
   }
   assert.ok(!/SECRET-WORDS|example\.test|Example Hospital|021 000 000|pat@example\.nz/.test(m.body))
+  assert.ok(m.body.includes('Connected Healthcare Systems') && !m.body.includes('Cass Medical'))
   const anon = ctx.autoReplyMessage_({ name: 'http://example.test', email: 'x@example.nz', topic: 'Something else', message: 'Hi' })
   assert.ok(anon.body.startsWith('Kia ora,\n'))
   assert.ok(!anon.body.includes('example.test'))
