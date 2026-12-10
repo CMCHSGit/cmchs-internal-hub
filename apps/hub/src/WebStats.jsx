@@ -1,9 +1,10 @@
 // Website stats (Enquiries > Website stats): visits to the public CHS website, counted by the
 // website's own tracker (webstats.js). Counts only: nothing about any visitor is kept.
 import { useEffect, useState } from 'react'
-import { DEVICE_LABELS, EVENT_LABELS, RANGES, loadStats, percent, summarise } from './webstats.js'
+import { DEVICE_LABELS, EVENT_LABELS, RANGES, loadStats, percent, sectionLabel, summarise } from './webstats.js'
 
 const number = n => Number(n).toLocaleString('en-NZ')
+const average = n => (n === null ? '–' : n.toFixed(1))
 
 function Kpi({ label, value, hint }) {
   return (
@@ -55,7 +56,7 @@ export default function WebStats() {
 
   const s = rows ? summarise(rows, days) : null
   const peak = s ? Math.max(1, ...s.daily.map(d => d.views)) : 1
-  const visitors = s ? s.totals.newVisitors + s.totals.returning : 0
+  const visitorDays = s ? s.totals.newVisitors + s.totals.returning : 0
 
   return (
     <div className="stack-16">
@@ -63,6 +64,7 @@ export default function WebStats() {
         <span className="body-sm">
           Visits to the public website, counted by its own small tracker. Nothing about any visitor is kept: no name, email or IP address.
           A random code in the browser only tells us whether someone is new or returning. Visitors who have Do Not Track switched on, and search-engine bots, aren’t counted.
+          To keep your own browser out of the numbers, add <code>?chs_ignore=1</code> to any page address of the website once (<code>?chs_ignore=0</code> turns counting back on).
         </span>
       </div>
       <div className="mg-actions" role="group" aria-label="Period">
@@ -78,9 +80,16 @@ export default function WebStats() {
           <div className="ws-kpis">
             <Kpi label="Page views" value={number(s.totals.views)} />
             <Kpi label="Visits" value={number(s.totals.sessions)} hint="a visit is one sitting on the site" />
-            <Kpi label="Visitors" value={number(visitors)} hint={`${number(s.totals.newVisitors)} new, ${number(s.totals.returning)} returning (each counted once a day)`} />
+            <Kpi label="Daily visitors" value={number(visitorDays)} hint={`${number(s.totals.newVisitors)} new, ${number(s.totals.returning)} returning; each person counted once a day, added up over the period`} />
             <Kpi label="Enquiries sent" value={number(s.totals.formSent)} hint={s.conversion === null ? '' : `${(s.conversion * 100).toFixed(1)}% of visits`} />
             <Kpi label="Phone taps" value={number(s.totals.phone)} />
+          </div>
+          <div className="ws-kpis" aria-label="Unique visitors and averages">
+            <Kpi label="Unique visitors today" value={number(s.unique.today)} />
+            <Kpi label="Unique visitors this week" value={number(s.unique.week)} hint="since Monday; each browser counted once" />
+            <Kpi label="Unique visitors this month" value={number(s.unique.month)} hint="since the 1st; each browser counted once" />
+            <Kpi label="Pages per visit" value={average(s.perVisit)} hint="page views ÷ visits" />
+            <Kpi label="Pages per visitor" value={average(s.perVisitor)} hint="page views ÷ daily visitors" />
           </div>
           <div className="card">
             <span className="chs-overline">Page views per day</span>
@@ -92,6 +101,7 @@ export default function WebStats() {
             <span className="caption ws-axis"><span>{s.daily[0].day}</span><span>{s.daily[s.daily.length - 1].day}</span></span>
           </div>
           <div className="ws-grid">
+            <Table title="Views by area of the site" rows={s.sections} whole={s.totals.views} name={sectionLabel} />
             <Table title="Top pages" rows={s.pages} whole={s.totals.views} />
             <Table title="Where visits came from" rows={s.refs} whole={s.totals.sessions} name={k => (k === 'direct' ? 'Direct (typed, bookmark or an app)' : k)} />
             <Table title="Devices" rows={s.devices} whole={s.totals.sessions} name={k => DEVICE_LABELS[k] || k} />

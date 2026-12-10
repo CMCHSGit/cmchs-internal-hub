@@ -11,6 +11,8 @@
 //   dim 'ref'      key 'google.com' | 'direct'    where a visit came from
 //   dim 'dev'      key 'mobile' | 'tablet' | 'desktop'
 //   dim 'visitor'  key 'new' | 'returning'        first visit of the day by a browser
+//   dim 'visitorw' key 'all'                      first visit of the week by a browser (adds up to unique visitors that week)
+//   dim 'visitorm' key 'all'                      first visit of the month by a browser (the same, for the month)
 //   dim 'event'    key 'form_sent' | 'phone' | 'ask' | 'email'
 //   dim 'evlabel'  key 'ask: BeneVision N1'       a click with what it was on
 // firestore.rules lets only the Sales and Management teams and admins read them.
@@ -29,6 +31,39 @@ export const EVENT_LABELS = {
   email: 'Email address clicked',
 }
 export const DEVICE_LABELS = { mobile: 'Phone', tablet: 'Tablet', desktop: 'Computer' }
+
+/** The website's product areas and sections, by the first part of the page address. */
+export const SECTION_LABELS = {
+  home: 'Home', monitoring: 'Patient monitoring', anaesthesia: 'Anaesthesia', ventilation: 'Ventilation', infusion: 'Infusion',
+  defibrillators: 'Defibrillators and AEDs', electrocardiography: 'Electrocardiography', surgical: 'Surgical',
+  'minimally-invasive-surgery': 'Minimally invasive surgery', radiology: 'Radiology', pendants: 'Pendants', vocera: 'Vocera',
+  education: 'Education', support: 'Support', contact: 'Contact', about: 'About us', solutions: 'Solutions', search: 'Search',
+  faq: 'FAQ', 'patient-journey': 'Patient journey', privacy: 'Privacy', terms: 'Terms',
+}
+export const sectionLabel = key => SECTION_LABELS[key] || key
+
+/** Which part of the site a page address belongs to: 'monitoring' for '/monitoring/benevision-v700/'. */
+export function sectionOf(path) {
+  const parts = String(path || '').toLowerCase().split('/').filter(Boolean)
+  if (parts[0] === 'chs-website') parts.shift() // the staging address has this in front
+  if (!parts.length || /^index\.html?$/.test(parts[0])) return 'home'
+  return parts[0].replace(/\.html?$/, '')
+}
+
+/** Page views grouped by section: [{ key, n }], most first. */
+export function bySection(rows) {
+  const sums = new Map()
+  for (const r of rows) if (r.dim === 'page') sums.set(sectionOf(r.key), (sums.get(sectionOf(r.key)) || 0) + (Number(r.n) || 0))
+  return [...sums].map(([key, n]) => ({ key, n })).sort((a, b) => b.n - a.n || a.key.localeCompare(b.key))
+}
+
+/** The Monday of the week a yyyy-mm-dd day is in (the tracker counts weeks from Monday). */
+export function weekStart(day) {
+  const d = new Date(`${day}T00:00:00Z`)
+  return shiftDay(day, (d.getUTCDay() + 6) % 7)
+}
+/** The first of the month a yyyy-mm-dd day is in. */
+export const monthStart = day => `${day.slice(0, 7)}-01`
 
 /** A date as yyyy-mm-dd in New Zealand, the way the Apps Script counts its days. */
 export const nzDay = (date = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Pacific/Auckland' }).format(date)
@@ -71,9 +106,18 @@ export function summarise(rows, days, today = nzDay()) {
   }
   const sessions = total(inRange, 'session')
   const formSent = total(inRange, 'event', 'form_sent')
+  const views = total(inRange, 'view')
+  const visitorDays = total(inRange, 'visitor')
+  const since = (dim, start) => rows.reduce((sum, r) => sum + (r.dim === dim && r.day >= start && r.day <= today ? Number(r.n) || 0 : 0), 0)
   return {
+    // Unique visitors: each browser counted once for the period it is in. Today is the new and returning visitors of today;
+    // this week and this month add up the "first visit of the week / month" counts since the Monday / the 1st.
+    unique: { today: since('visitor', today), week: since('visitorw', weekStart(today)), month: since('visitorm', monthStart(today)) },
+    perVisit: sessions ? views / sessions : null,
+    perVisitor: visitorDays ? views / visitorDays : null,
+    sections: bySection(inRange),
     totals: {
-      views: total(inRange, 'view'),
+      views,
       sessions,
       newVisitors: total(inRange, 'visitor', 'new'),
       returning: total(inRange, 'visitor', 'returning'),
@@ -104,11 +148,15 @@ async function fs() {
   return fsPromise
 }
 
-/** The counters for the last `days` days. Only the enquiry team may read them (the rules refuse anyone else). */
+/**
+ * The counters for the last `days` days (at least 31, so "this month" is always whole). Only the enquiry team may
+ * read them (the rules refuse anyone else).
+ */
 export async function loadStats(days) {
-  if (devMode) return devRows(days)
+  const span = Math.max(days, 31)
+  if (devMode) return devRows(span)
   const { f, db } = await fs()
-  const since = rangeDays(days)[0]
+  const since = rangeDays(span)[0]
   const snap = await f.getDocs(f.query(f.collection(db, 'webStats'), f.where('day', '>=', since)))
   return snap.docs.map(d => d.data())
 }
@@ -122,6 +170,7 @@ function devRows(days) {
     rows.push({ day, dim: 'page', key: '/', n: sessions }, { day, dim: 'page', key: '/products/benevision-n1/', n: sessions })
     rows.push({ day, dim: 'ref', key: i % 3 ? 'google.com' : 'direct', n: sessions }, { day, dim: 'dev', key: i % 4 ? 'desktop' : 'mobile', n: sessions })
     rows.push({ day, dim: 'visitor', key: 'new', n: sessions - 2 }, { day, dim: 'visitor', key: 'returning', n: 2 })
+    rows.push({ day, dim: 'visitorw', key: 'all', n: i % 7 === 0 ? sessions : 1 }, { day, dim: 'visitorm', key: 'all', n: i % 30 === 0 ? sessions : 1 })
     if (i % 5 === 0) rows.push({ day, dim: 'event', key: 'form_sent', n: 1 }, { day, dim: 'evlabel', key: 'ask: BeneVision N1', n: 2 }, { day, dim: 'event', key: 'ask', n: 2 })
   })
   return rows
