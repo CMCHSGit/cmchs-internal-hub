@@ -34,7 +34,7 @@ test('what is refused, with a reason the visitor can act on', () => {
 })
 
 test('every topic the form offers is accepted', () => {
-  for (const topic of ['Sales enquiry', 'Demonstration', 'Education booking', 'Service request', 'Something else']) {
+  for (const topic of ['Sales enquiry', 'Product enquiry', 'Demonstration', 'Education booking', 'Service request', 'Something else']) {
     assert.equal(ctx.cleanEnquiry_({ ...good, topic }).ok, true, topic)
   }
 })
