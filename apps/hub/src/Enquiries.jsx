@@ -9,7 +9,7 @@ import { loadDirectory } from './people.js'
 import WebStats from './WebStats.jsx'
 import { isoToday, shortDate } from './news.js'
 import {
-  MAX_NOTE, STATUSES as ENQUIRY_STATUSES, canView, deleteEnquiry, isEnquiryTeam, loadEnquiries, loadFileBlob, loadFiles, newCount, pickUp, saveWork, sizeLabel,
+  MAX_NOTE, STATUSES as ENQUIRY_STATUSES, canView, deleteEnquiry, enquiryScope, loadEnquiries, loadFileBlob, loadFiles, newCount, pickUp, saveWork, sizeLabel,
   statusOf as enquiryStatusOf,
 } from './enquiries.js'
 
@@ -21,6 +21,7 @@ export default function Enquiries({ user }) {
   if (!dir) return <main className="pp-page" aria-busy="true"><span className="caption">Loading…</span></main>
   const me = dir.users.find(u => u.uid === user.uid) || { uid: user.uid, displayName: user.displayName, email: user.email }
   const ctx = { user, me: { ...me, uid: user.uid }, showToast }
+  const scope = enquiryScope(ctx.me)
   return (
     <main className="pp-page">
       <div className="pp-head">
@@ -30,12 +31,15 @@ export default function Enquiries({ user }) {
           <h2>Website enquiries</h2>
         </div>
       </div>
-      <div className="mg-actions" role="group" aria-label="View">
-        {[['enquiries', 'Enquiries'], ['stats', 'Website stats']].map(([id, label]) => (
-          <button key={id} className={`btn ${view === id ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={view === id} onClick={() => setView(id)}>{label}</button>
-        ))}
-      </div>
-      {isEnquiryTeam(ctx.me) ? (view === 'stats' ? <WebStats /> : <EnquiriesList ctx={ctx} />) : <div className="alert">Website enquiries are for the Sales and Management teams and admins.</div>}
+      {scope === 'all' && (
+        <div className="mg-actions" role="group" aria-label="View">
+          {[['enquiries', 'Enquiries'], ['stats', 'Website stats']].map(([id, label]) => (
+            <button key={id} className={`btn ${view === id ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={view === id} onClick={() => setView(id)}>{label}</button>
+          ))}
+        </div>
+      )}
+      {scope === 'service' && <div className="card mg-note"><span className="body-sm">You see the service requests. The other website enquiries go to the Sales and Management teams.</span></div>}
+      {scope ? (view === 'stats' && scope === 'all' ? <WebStats /> : <EnquiriesList ctx={ctx} />) : <div className="alert">Website enquiries are for the Sales and Management teams and admins, and service requests for the Engineers team.</div>}
       <Toast text={toast} />
     </main>
   )
@@ -45,14 +49,14 @@ function EnquiriesList({ ctx }) {
   const [list, setList] = useState(null)
   const [error, setError] = useState('')
   const [show, setShow] = useState('open') // open | done | all
-  const allowed = isEnquiryTeam(ctx.me)
-  const reload = () => loadEnquiries().then(setList).catch(e => {
+  const allowed = !!enquiryScope(ctx.me)
+  const reload = () => loadEnquiries(ctx.me).then(setList).catch(e => {
     console.error(e)
     setError(e?.code === 'permission-denied' ? 'Enquiries can’t be read yet: the Firestore rules for them haven’t been published.' : 'Couldn’t load them. Refresh to try again.')
     setList([])
   })
   useEffect(() => { if (allowed) reload() }, [allowed])
-  if (!allowed) return <div className="alert">Website enquiries are for the Sales and Management teams and admins.</div>
+  if (!allowed) return <div className="alert">Website enquiries are for the Sales and Management teams and admins, and service requests for the Engineers team.</div>
   if (!list) return <span className="caption">Loading…</span>
 
   const shown = list.filter(e => show === 'all' || (show === 'done') === ((e.status || 'new') === 'done'))

@@ -26,8 +26,20 @@
  * What it accepts is limited here, not in the browser, because anyone can post
  * to it: a text/plain JSON body (so the browser sends no pre-flight), the form's
  * own fields at their own lengths, up to 5 attachments of the form's file types
- * (5 MB each, 10 MB together), a honeypot field, and a ceiling on how many it
- * takes an hour (cleanEnquiry_, rateLimited_). Over that, it says to call.
+ * (5 MB each, 10 MB together), a honeypot field, a "filled in faster than a person
+ * can" check, a limit on web links, the same message twice in ten minutes counted once, and
+ * a ceiling on how many it takes an hour (cleanEnquiry_, duplicate_, rateLimited_). Over that,
+ * it says to call. Submissions it throws away are counted (not kept) as the hub's
+ * "Spam blocked" click count.
+ *
+ * WHEN SOMETHING BREAKS. If an enquiry can't be saved, the team is emailed the enquiry itself
+ * (so nothing is lost) and told to look at the script; if the push or the email fails, the
+ * alert addresses and the admins' phones hear (problem_, at most once an hour for each kind).
+ * dailyCheck (installChecks, about 7am NZ time) also checks the key still works, the hub
+ * database can be read, the day's mail allowance isn't nearly used up, and that no enquiry has
+ * been waiting over a working day (the automatic reply promises one); only a problem sends
+ * anything, except a short "all well" email on Mondays so a silent check can be told from a
+ * dead one. It also reports to Settings > Background jobs (jobRuns).
  *
  * SETUP (once; the full walk-through is backend/README.md "Website enquiries"):
  *   Script Properties (Project settings → Script properties):
@@ -38,6 +50,10 @@
  *                                    unless this is "off"
  *     AUTO_REPLY_REPLY_TO            optional; where a customer's reply to that email goes (defaults to the
  *                                    first ENQUIRY_EMAIL_TO address)
+ *     SERVICE_EMAIL_TO               optional; extra addresses emailed the "Service request" enquiries
+ *                                    (the Engineers team also sees those in the hub and hears the push)
+ *     ENQUIRY_ALERT_TO               optional; who is told when something breaks (defaults to ENQUIRY_EMAIL_TO)
+ *   Then run installChecks() once, and approve the new permission.
  *   Deploy → New deployment → Web app: Execute as Me, Who has access: Anyone.
  *   Put the /exec address in FORM_ENDPOINT in the website's tools/build.mjs.
  *
@@ -52,6 +68,9 @@ const SCHEDULE_PROJECT_ID_DEFAULT = 'cmchsstaffschedule';
 const HUB_URL = 'https://internal.chsnz.co.nz/#/enquiries';
 // Who is told, and who may read them (rules/firestore.rules isEnquiryTeam must match).
 const ENQUIRY_TEAMS = ['Sales', 'Management'];
+// "Service request" enquiries are also seen, and pushed, to these teams (the Sales and Management teams still see everything).
+const SERVICE_TOPIC = 'Service request';
+const SERVICE_TEAMS = ['Engineers'];
 
 // The form's "What is your enquiry about?" choices (js/site.js on the website, apps/hub/src/enquiries.js).
 const TOPICS = ['Sales enquiry', 'Product enquiry', 'Demonstration', 'Education booking', 'Service request', 'Something else'];
@@ -66,6 +85,19 @@ const MAX_PER_HOUR = 40;
 const MAX_PER_EMAIL_HOUR = 5;
 // The customer's automatic reply is skipped when fewer emails than this are left today (the team's email comes first).
 const AUTO_REPLY_KEEP_QUOTA = 20;
+// Spam: a form filled in and sent in under this many seconds is a program, not a person; more than this many web links
+// in a message is refused; the same message from the same address within this many minutes is counted once; at most this
+// many thrown-away submissions are counted an hour.
+const MIN_FORM_SECONDS = 3;
+const MAX_LINKS = 3;
+const DUPLICATE_MINUTES = 10;
+const MAX_SPAM_COUNTS_PER_HOUR = 200;
+// The daily check: an enquiry nobody has taken for this long is a problem (the automatic reply promises one working day;
+// a Monday allows the weekend too); fewer emails than this left in the day's allowance is a problem; this many days
+// with no enquiry at all is mentioned in Monday's email.
+const UNPICKED_HOURS = 24;
+const MAIL_QUOTA_LOW = 30;
+const QUIET_DAYS = 14;
 // Website statistics: only hits from our own site's host names count, at most this many an hour in all
 // (over that, hits are dropped: the counts go a little low, and nothing else is affected).
 const STATS_HOSTS = ['chsnz.co.nz', 'www.chsnz.co.nz', 'cmchsgit.github.io'];
@@ -82,6 +114,11 @@ function clip_(v, max) {
 }
 
 // Bytes in a base64 string.
+// How many web addresses (http://, https://, www.) a text has.
+function linkCount_(text) {
+  return (String(text || '').match(/https?:\/\/|www\./gi) || []).length;
+}
+
 function base64Bytes_(b64) {
   const pad = b64.slice(-2) === '==' ? 2 : b64.slice(-1) === '=' ? 1 : 0;
   return Math.floor(b64.length * 3 / 4) - pad;
@@ -94,7 +131,14 @@ function base64Bytes_(b64) {
  */
 function cleanEnquiry_(p) {
   if (!p || typeof p !== 'object' || Array.isArray(p)) return { ok: false, error: 'Bad request' };
-  if (clip_(p.website, 50)) return { ok: true, spam: true };
+  if (clip_(p.website, 50)) return { ok: true, spam: true, reason: 'honeypot' };
+  // How long the form was open before it was sent (the website says). A person can't read, type and send in a few
+  // seconds; but a very quick person must not lose their message, so this is an error they can act on, not a silent drop.
+  // Left out (an older page, a program posting straight here) it isn't checked.
+  const took = Number(p.took);
+  if (p.took !== undefined && p.took !== '' && isFinite(took) && took >= 0 && took < MIN_FORM_SECONDS) {
+    return { ok: false, error: 'Please check your message and send it again.' };
+  }
   const data = {
     name: clip_(p.name, LIMITS.name),
     organisation: clip_(p.organisation, LIMITS.organisation),
@@ -106,6 +150,9 @@ function cleanEnquiry_(p) {
     page: clip_(p.page, LIMITS.page),
     journey: cleanJourney_(p.journey),
   };
+  // A web address in the name or organisation is what spam looks like; in the message, a few are fine.
+  if (linkCount_(data.name) || linkCount_(data.organisation)) return { ok: true, spam: true, reason: 'link in a name' };
+  if (linkCount_(data.message) > MAX_LINKS) return { ok: false, error: 'Please leave out the web links, or send no more than ' + MAX_LINKS + ', and try again.' };
   if (!data.name) return { ok: false, error: 'Please enter your name.' };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) return { ok: false, error: 'Please enter a valid email address.' };
   if (TOPICS.indexOf(data.topic) < 0) return { ok: false, error: 'Please choose what your enquiry is about.' };
@@ -265,13 +312,21 @@ function enquiryFields_(d, fileCount, nowMs) {
  * Whose phones hear about it: the enquiry teams and admins, with a phone, not still
  * waiting for a first sign-in. users: [{ team, role, pending, tokens }].
  */
-function enquiryTokens_(users) {
+function enquiryTokens_(users, topic) {
   let tokens = [];
   users.forEach(function(u) {
     if (u.pending) return;
-    if (u.role !== 'admin' && ENQUIRY_TEAMS.indexOf(u.team) < 0) return;
+    const service = topic === SERVICE_TOPIC && SERVICE_TEAMS.indexOf(u.team) >= 0;
+    if (u.role !== 'admin' && ENQUIRY_TEAMS.indexOf(u.team) < 0 && !service) return;
     tokens = tokens.concat(u.tokens || []);
   });
+  return tokens.filter(function(t, i) { return tokens.indexOf(t) === i; });
+}
+
+// The admins' phones only (for "the website form has a problem").
+function adminTokens_(users) {
+  let tokens = [];
+  users.forEach(function(u) { if (!u.pending && u.role === 'admin') tokens = tokens.concat(u.tokens || []); });
   return tokens.filter(function(t, i) { return tokens.indexOf(t) === i; });
 }
 
@@ -285,6 +340,13 @@ function pushText_(d) {
  * The addresses to email, from the ENQUIRY_EMAIL_TO property ("a@x.nz, b@x.nz"): the valid ones, once each.
  * Empty when nothing is set, which turns the email off.
  */
+// Who is emailed this topic: ENQUIRY_EMAIL_TO, and for a service request SERVICE_EMAIL_TO as well.
+function recipientsFor_(topic) {
+  let raw = props_().getProperty('ENQUIRY_EMAIL_TO') || '';
+  if (topic === SERVICE_TOPIC) raw += ',' + (props_().getProperty('SERVICE_EMAIL_TO') || '');
+  return recipients_(raw);
+}
+
 function recipients_(raw) {
   const out = [];
   String(raw || '').split(/[,;\s]+/).forEach(function(a) {
@@ -370,16 +432,24 @@ function doPost(e) {
     if (body && body.t === 'hit') return recordHit_(body);
     const c = cleanEnquiry_(body);
     if (!c.ok) return respond_({ success: false, error: c.error });
-    if (c.spam) { Logger.log('Enquiry ignored (honeypot).'); return respond_({ success: true }); }
+    if (c.spam) { Logger.log('Enquiry ignored (' + (c.reason || 'spam') + ').'); countSpam_(); return respond_({ success: true }); }
+    // The same message again (a double click, a bot repeating itself): it is already in, so say so and do nothing more.
+    if (sentRecently_(c.data)) { Logger.log('Enquiry ignored (sent twice).'); return respond_({ success: true }); }
     if (rateLimited_(c.data.email)) {
       Logger.log('Enquiry refused (too many this hour).');
       return respond_({ success: false, error: 'We have had a lot of messages from this address. Please call us on 0800 424 797.' });
     }
     const id = Utilities.getUuid().replace(/-/g, '').slice(0, 20);
-    save_(id, c.data, c.files);
+    try {
+      save_(id, c.data, c.files);
+    } catch (err) {
+      saveFailed_(c.data, c.files.length, err);
+      throw err;
+    }
+    markSent_(c.data); // only now: if saving failed, sending it again must work
     Logger.log('Enquiry saved: ' + c.files.length + ' file(s).');
-    try { push_(c.data); } catch (err) { Logger.log('Enquiry push failed: ' + err); }
-    try { email_(c.data, c.files.length); } catch (err) { Logger.log('Enquiry email failed: ' + err); }
+    try { push_(c.data); } catch (err) { Logger.log('Enquiry push failed: ' + err); problem_('push', 'The phone notification for a new website enquiry failed. The enquiry is saved in the hub.'); }
+    try { email_(c.data, c.files.length); } catch (err) { Logger.log('Enquiry email failed: ' + err); problem_('email', 'The team email for a new website enquiry failed (the day\'s mail allowance may be used up). The enquiry is saved in the hub.'); }
     try { autoReply_(c.data); } catch (err) { Logger.log('Enquiry auto-reply failed: ' + err); }
     return respond_({ success: true });
   } catch (err) {
@@ -418,6 +488,94 @@ function rateLimited_(email) {
   if (seen[0] >= caps[0] || seen[1] >= caps[1]) return true;
   keys.forEach(function(k, i) { cache.put(k, String(seen[i] + 1), 3700); });
   return false;
+}
+
+// Whether this exact message from this address was already taken in the last few minutes. Only a SAVED enquiry is
+// remembered (markSent_), so one that failed can be sent again.
+function dupKey_(d) {
+  return 'dup:' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, d.email + '|' + d.message)).slice(0, 24);
+}
+function sentRecently_(d) { return !!CacheService.getScriptCache().get(dupKey_(d)); }
+function markSent_(d) { CacheService.getScriptCache().put(dupKey_(d), '1', DUPLICATE_MINUTES * 60); }
+
+// One more in the hub's "Spam blocked" click count (a counter, never what was sent), capped per hour.
+function countSpam_() {
+  try {
+    const cache = CacheService.getScriptCache();
+    const key = 'spam:' + Math.floor(Date.now() / 3600000);
+    const seen = Number(cache.get(key) || 0);
+    if (seen >= MAX_SPAM_COUNTS_PER_HOUR) return;
+    cache.put(key, String(seen + 1), 3700);
+    const day = Utilities.formatDate(new Date(), 'Pacific/Auckland', 'yyyy-MM-dd');
+    const docBase = 'projects/' + projectId_() + '/databases/(default)/documents/';
+    UrlFetchApp.fetch(docsUrl_().replace(/\/$/, '') + ':commit', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { Authorization: 'Bearer ' + accessToken_() },
+      payload: JSON.stringify({ writes: counterWrites_([['event', 'spam_blocked']], day, docBase) })
+    });
+  } catch (err) { Logger.log('Spam count failed: ' + err); }
+}
+
+// ── When something breaks ─────────────────────────────────────────────────
+
+// Who is told: ENQUIRY_ALERT_TO, else the people who get the enquiries by email.
+function alertRecipients_() {
+  const set = recipients_(props_().getProperty('ENQUIRY_ALERT_TO'));
+  return set.length ? set : recipients_(props_().getProperty('ENQUIRY_EMAIL_TO'));
+}
+
+function shortError_(err) {
+  return String((err && err.message) || err || '').replace(/\s+/g, ' ').slice(0, 160);
+}
+
+/** The text of an alert email: the points, then where to look. No names or messages, ever. */
+function alertBody_(lines) {
+  return 'Hello,\n\n' + lines.map(function(l) { return '- ' + l; }).join('\n') + '\n\nThe hub: ' + HUB_URL +
+    '\nThe script: CMCHS Hub website enquiries, in Apps Script (Executions shows what failed).\n';
+}
+
+// Email to the alert addresses and a push to the admins' phones; each tried separately, because either may be what is broken.
+function alert_(subject, lines) {
+  const to = alertRecipients_();
+  if (to.length) {
+    try { MailApp.sendEmail({ to: to.join(','), subject: subject, body: alertBody_(lines), name: 'CHS website enquiries' }); }
+    catch (err) { Logger.log('Alert email failed: ' + err); }
+  }
+  try {
+    const tokens = adminTokens_(loadUsers_());
+    if (tokens.length) sendPush_(tokens, { title: subject, body: String(lines[0] || '').slice(0, 140) });
+  } catch (err) { Logger.log('Alert push failed: ' + err); }
+}
+
+// An event-time problem, told once an hour for each kind so a run of failures doesn't flood anyone.
+function problem_(kind, text) {
+  try {
+    const cache = CacheService.getScriptCache();
+    const key = 'problem:' + kind + ':' + Math.floor(Date.now() / 3600000);
+    if (cache.get(key)) return;
+    cache.put(key, '1', 3700);
+    alert_('Website form problem', [text]);
+  } catch (err) { Logger.log('Problem alert failed: ' + err); }
+}
+
+/**
+ * The enquiry could not be saved in the hub. The visitor is told to call; the team is emailed the enquiry itself,
+ * so it is not lost, and told there is a problem. (The same people who get an enquiry's email would have seen it.)
+ */
+function saveFailed_(d, fileCount, err) {
+  Logger.log('Enquiry could not be saved: ' + shortError_(err));
+  try {
+    const to = recipientsFor_(d.topic);
+    if (to.length) {
+      const m = emailMessage_(d, fileCount);
+      MailApp.sendEmail({
+        to: to.join(','), replyTo: d.email, name: 'CHS website enquiries', subject: 'NOT SAVED IN THE HUB: ' + m.subject,
+        body: 'The website form could not save this enquiry in the hub (' + shortError_(err) + '), so it is only in this email. ' +
+          'Please follow it up, and tell whoever looks after the hub. Any attachments are lost; ask the customer to send them again.\n\n' + m.body
+      });
+    }
+  } catch (mailErr) { Logger.log('The not-saved email failed: ' + mailErr); }
+  problem_('save', 'The website form could not save an enquiry in the hub (' + shortError_(err) + '). The enquiry was emailed to the team instead, if email is set up.');
 }
 
 // ── Firestore ─────────────────────────────────────────────────────────────
@@ -526,9 +684,13 @@ const PUSH_ICON = 'https://internal.chsnz.co.nz/icons/icon-192.png';
 const PUSH_BADGE = 'https://internal.chsnz.co.nz/icons/badge-96.png';
 
 function push_(d) {
-  const tokens = enquiryTokens_(loadUsers_());
+  const tokens = enquiryTokens_(loadUsers_(), d.topic);
   if (!tokens.length) { Logger.log('Enquiry push: nobody has a phone turned on.'); return; }
-  const text = pushText_(d);
+  sendPush_(tokens, pushText_(d));
+}
+
+// One push, { title, body }, to each phone; opens the Enquiries tab. Counts only in the log.
+function sendPush_(tokens, text) {
   const endpoint = 'https://fcm.googleapis.com/v1/projects/' + projectId_() + '/messages:send';
   const results = UrlFetchApp.fetchAll(tokens.map(function(token) {
     return {
@@ -544,7 +706,7 @@ function push_(d) {
 
 // Emails the details to ENQUIRY_EMAIL_TO, if it's set. A failure never loses the enquiry: it is already saved.
 function email_(d, fileCount) {
-  const to = recipients_(props_().getProperty('ENQUIRY_EMAIL_TO'));
+  const to = recipientsFor_(d.topic);
   if (!to.length) return;
   const m = emailMessage_(d, fileCount);
   MailApp.sendEmail({ to: to.join(','), replyTo: d.email, subject: m.subject, body: m.body, name: 'CHS website enquiries' });
@@ -582,10 +744,157 @@ function autoReply_(d) {
   Logger.log('Enquiry auto-reply: sent.');
 }
 
+// ── The daily check ───────────────────────────────────────────────────────
+
+// How long, in words: '5 hours', '2 days'.
+function ageText_(ms) {
+  const hours = Math.floor(ms / 3600000);
+  return hours < 48 ? hours + ' hour' + (hours === 1 ? '' : 's') : Math.floor(hours / 24) + ' days';
+}
+
+// 'Sales enquiry x2, Service request' for a list of { topic }.
+function topicsText_(list) {
+  const counts = {};
+  list.forEach(function(u) { counts[u.topic || 'Other'] = (counts[u.topic || 'Other'] || 0) + 1; });
+  return Object.keys(counts).map(function(t) { return counts[t] > 1 ? t + ' x' + counts[t] : t; }).join(', ');
+}
+
+/**
+ * What is wrong and what is worth mentioning, from the facts the daily check gathers:
+ * { nowMs, weekday (1 Monday to 7 Sunday, NZ), quotaLeft, emailTo (how many addresses), tokenOk, firestoreOk, error,
+ *   unpicked: [{ topic, createdMs }] (enquiries nobody has taken), newestMs (the latest enquiry, 0 if none) }.
+ * Only problems send anything; notes go in Monday's email.
+ */
+function healthReport_(f) {
+  const problems = [];
+  const notes = [];
+  if (!f.tokenOk) problems.push('The script cannot sign in to Firebase (' + f.error + '). Its FIREBASE_SERVICE_ACCOUNT_KEY may have been removed or replaced, so no enquiry can be saved.');
+  else if (!f.firestoreOk) problems.push('The script cannot read the hub database (' + f.error + ').');
+  if (f.quotaLeft < MAIL_QUOTA_LOW) problems.push('Only ' + f.quotaLeft + ' emails are left in today\'s mail allowance, so team emails and automatic replies may stop.');
+  if (f.firestoreOk && f.weekday >= 1 && f.weekday <= 5) {
+    const allowed = (f.weekday === 1 ? 72 : UNPICKED_HOURS) * 3600000;
+    const late = (f.unpicked || []).filter(function(u) { return f.nowMs - u.createdMs > allowed; });
+    if (late.length) {
+      const oldest = Math.max.apply(null, late.map(function(u) { return f.nowMs - u.createdMs; }));
+      problems.push(late.length + (late.length === 1 ? ' website enquiry has' : ' website enquiries have') + ' not been taken yet and ' +
+        (late.length === 1 ? 'is' : 'are') + ' over a working day old (the oldest is ' + ageText_(oldest) + '). Topics: ' + topicsText_(late) + '.');
+    }
+  }
+  if (!f.emailTo) notes.push('No ENQUIRY_EMAIL_TO is set, so enquiries reach phones and the hub but not anyone\'s email.');
+  if (f.firestoreOk && f.newestMs && f.nowMs - f.newestMs > QUIET_DAYS * 86400000) {
+    notes.push('No enquiry has arrived for ' + Math.floor((f.nowMs - f.newestMs) / 86400000) + ' days. If that is a surprise, send a dummy one from the website.');
+  }
+  return { problems: problems, notes: notes };
+}
+
+// The enquiries' { topic, createdMs } out of a Firestore runQuery answer.
+function queryDocs_(rows) {
+  return (rows || []).filter(function(r) { return r && r.document; }).map(function(r) {
+    const f = r.document.fields || {};
+    return { topic: (f.topic && f.topic.stringValue) || '', createdMs: f.createdAt && f.createdAt.timestampValue ? Date.parse(f.createdAt.timestampValue) : 0 };
+  });
+}
+
+function runQuery_(structuredQuery) {
+  const r = UrlFetchApp.fetch(docsUrl_().replace(/\/$/, '') + ':runQuery', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + accessToken_() },
+    payload: JSON.stringify({ structuredQuery: structuredQuery })
+  });
+  if (r.getResponseCode() !== 200) throw new Error('Firestore refused a query (' + r.getResponseCode() + ')');
+  return queryDocs_(JSON.parse(r.getContentText()));
+}
+
+// Enquiries nobody has taken, how many came in the last 7 days, and when the latest one came.
+function readHealth_(nowMs) {
+  const from = [{ collectionId: 'webEnquiries' }];
+  const select = { fields: [{ fieldPath: 'createdAt' }, { fieldPath: 'topic' }] };
+  const unpicked = runQuery_({ from: from, select: select, limit: 200,
+    where: { fieldFilter: { field: { fieldPath: 'status' }, op: 'EQUAL', value: { stringValue: 'new' } } } });
+  const week = runQuery_({ from: from, select: select, limit: 500,
+    where: { fieldFilter: { field: { fieldPath: 'createdAt' }, op: 'GREATER_THAN_OR_EQUAL', value: { timestampValue: new Date(nowMs - 7 * 86400000).toISOString() } } } });
+  const newest = runQuery_({ from: from, select: select, limit: 1, orderBy: [{ field: { fieldPath: 'createdAt' }, direction: 'DESCENDING' }] });
+  return { unpicked: unpicked, lastWeek: week.length, newestMs: newest.length ? newest[0].createdMs : 0 };
+}
+
+// One line in Settings > Background jobs (jobRuns/{id}), like the backup and the proxy write. Plain words and counts only.
+function reportJob_(id, ok, message) {
+  try {
+    const url = docsUrl_() + 'jobRuns/' + encodeURIComponent(id);
+    const headers = { Authorization: 'Bearer ' + accessToken_() };
+    const now = String(Date.now());
+    const text = String(message || '').replace(/[^\s@]+@[^\s@]+/g, '…').replace(/\s+/g, ' ').trim().slice(0, 300);
+    const fields = { id: { stringValue: id }, lastRunMs: { integerValue: now }, lastOk: { booleanValue: !!ok }, lastMessage: { stringValue: text } };
+    if (ok) {
+      fields.lastSuccessMs = { integerValue: now };
+      fields.failuresInARow = { integerValue: '0' };
+    } else {
+      let streak = 0;
+      const r = UrlFetchApp.fetch(url, { headers: headers, muteHttpExceptions: true });
+      if (r.getResponseCode() === 200) streak = Number((((JSON.parse(r.getContentText()).fields || {}).failuresInARow) || {}).integerValue || 0);
+      fields.lastFailureMs = { integerValue: now };
+      fields.lastFailureMessage = { stringValue: text };
+      fields.failuresInARow = { integerValue: String(streak + 1) };
+    }
+    const mask = Object.keys(fields).map(function(k) { return 'updateMask.fieldPaths=' + k; }).join('&');
+    UrlFetchApp.fetch(url + '?' + mask, { method: 'patch', contentType: 'application/json', headers: headers, payload: JSON.stringify({ fields: fields }), muteHttpExceptions: true });
+  } catch (err) { Logger.log('Job report failed: ' + err); }
+}
+
+/**
+ * Runs about 7am NZ time (installChecks). Tells people only when something is wrong; on Mondays a short
+ * "all well" email as well, so no email is never mistaken for a check that has stopped.
+ */
+function dailyCheck() {
+  const nowMs = Date.now();
+  const f = {
+    nowMs: nowMs, weekday: Number(Utilities.formatDate(new Date(nowMs), 'Pacific/Auckland', 'u')),
+    quotaLeft: MailApp.getRemainingDailyQuota(), emailTo: recipients_(props_().getProperty('ENQUIRY_EMAIL_TO')).length,
+    tokenOk: true, firestoreOk: true, error: '', unpicked: [], newestMs: 0, lastWeek: 0
+  };
+  try { CacheService.getScriptCache().remove('webEnquiriesToken'); accessToken_(); } catch (err) { f.tokenOk = false; f.error = shortError_(err); }
+  if (f.tokenOk) {
+    try { const h = readHealth_(nowMs); f.unpicked = h.unpicked; f.newestMs = h.newestMs; f.lastWeek = h.lastWeek; }
+    catch (err) { f.firestoreOk = false; f.error = shortError_(err); }
+  }
+  const r = healthReport_(f);
+  if (r.problems.length) {
+    alert_('The website form needs attention', r.problems.concat(r.notes));
+    reportJob_('web-enquiries-check', false, r.problems[0]);
+    Logger.log('Daily check: ' + r.problems.length + ' problem(s) reported.');
+    return;
+  }
+  if (f.weekday === 1) {
+    const to = alertRecipients_();
+    if (to.length) {
+      try {
+        MailApp.sendEmail({ to: to.join(','), name: 'CHS website enquiries', subject: 'Website form: weekly check, all well',
+          body: alertBody_(['Everything the daily check looks at is working.', f.lastWeek + ' enquir' + (f.lastWeek === 1 ? 'y' : 'ies') + ' in the last 7 days; ' +
+            f.unpicked.length + ' not taken yet. Emails left today: ' + f.quotaLeft + '.'].concat(r.notes)) });
+      } catch (err) { Logger.log('Weekly email failed: ' + err); }
+    }
+  }
+  reportJob_('web-enquiries-check', true, 'Checked: ' + f.lastWeek + ' enquiries in the last 7 days, ' + f.unpicked.length + ' not taken yet.');
+  Logger.log('Daily check: all well.');
+}
+
+// Run once from the editor (and approve the permission): the daily check at about 7am New Zealand time.
+function installChecks() {
+  ScriptApp.getProjectTriggers().forEach(function(t) { if (t.getHandlerFunction() === 'dailyCheck') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('dailyCheck').timeBased().everyDays(1).atHour(7).inTimezone('Pacific/Auckland').create();
+  Logger.log('The daily check is set to run at about 7am New Zealand time. Run dailyCheck() now to see it work.');
+}
+
 // Run once from the editor after setting the Script Properties: checks the key works and who would hear.
 function checkWebEnquiries() {
   accessToken_();
-  Logger.log('The service account key works. Phones that would hear about a new enquiry: ' + enquiryTokens_(loadUsers_()).length + '.');
+  const users = loadUsers_();
+  Logger.log('The service account key works. Phones that would hear about a new enquiry: ' + enquiryTokens_(users).length +
+    ', and about a service request: ' + enquiryTokens_(users, SERVICE_TOPIC).length + '. Admins\' phones for problems: ' + adminTokens_(users).length + '.');
+  Logger.log('Problems and the daily check go to ' + alertRecipients_().length + ' address(es) (ENQUIRY_ALERT_TO, else ENQUIRY_EMAIL_TO) and the admins\' phones. ' +
+    (ScriptApp.getProjectTriggers().some(function(t) { return t.getHandlerFunction() === 'dailyCheck'; }) ? 'The daily check is scheduled.' : 'The daily check is NOT scheduled: run installChecks().'));
+  const service = recipientsFor_(SERVICE_TOPIC).length - recipients_(props_().getProperty('ENQUIRY_EMAIL_TO')).length;
+  if (service > 0) Logger.log('Service requests are also emailed to ' + service + ' more address(es) (SERVICE_EMAIL_TO).');
   const to = recipients_(props_().getProperty('ENQUIRY_EMAIL_TO'));
   Logger.log(to.length ? 'Each enquiry will also be emailed to ' + to.length + ' address(es). Emails left today: ' + MailApp.getRemainingDailyQuota() + '.' : 'No ENQUIRY_EMAIL_TO set, so no email is sent.');
   Logger.log(autoReplyOn_()

@@ -25,6 +25,8 @@ export const JOBS = [
   { id: 'backup-tracker',   group: 'script', name: 'Backup: demo tracker JSON',        does: 'Keeps a full copy of the demo tracker’s data in Drive.',         when: 'Every day 03:00', staleMin: 2 * DAY },
   { id: 'backup-projects',  group: 'script', name: 'Backup: project tracker',          does: 'Keeps a full copy of the project tracker in Drive.',             when: 'Every day 03:00', staleMin: 2 * DAY },
   { id: 'backup-asks',      group: 'script', name: 'Backup: asks',                     does: 'Keeps a full copy of the asks and their conversations in Drive.', when: 'Every day 03:00', staleMin: 2 * DAY },
+  { id: 'backup-web-enquiries', group: 'script', name: 'Backup: website enquiries', does: 'Keeps a full copy of the website enquiries and their attachments in Drive.', when: 'Every day 03:00', staleMin: 2 * DAY },
+  { id: 'web-enquiries-check', group: 'script', name: 'Website form check', does: 'Checks the website form can save and tell the team, and that no enquiry has waited over a working day.', when: 'Every day about 07:00', staleMin: 2 * DAY },
   { id: 'backup-activity',  group: 'script', name: 'Backup: activity log',             does: 'Adds the day’s activity log lines to the monthly files in Drive.', when: 'Every day 03:00', staleMin: 2 * DAY },
   { id: 'demo-reminders',   group: 'script', name: 'Demo reminders',                   does: 'Sends the loans-starting-today reminders and calendar invites.', when: 'Every day 08:00', staleMin: 2 * DAY },
   { id: 'delivery-reminders', group: 'script', name: 'Delivery truck reminders',       does: 'Reminds whoever books the delivery trucks about trips still to book in the next week.', when: 'Every day 08:00', staleMin: 2 * DAY },

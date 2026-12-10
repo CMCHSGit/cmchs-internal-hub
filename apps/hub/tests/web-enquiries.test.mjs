@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
-import { ENQUIRY_TEAMS, STATUSES, isEnquiryTeam, newCount, replyTo, sortEnquiries, statusOf } from '../src/enquiries.js'
+import { ENQUIRY_TEAMS, SERVICE_TEAMS, SERVICE_TOPIC, STATUSES, enquiryScope, isEnquiryTeam, isServiceTeam, newCount, replyTo, sortEnquiries, statusOf } from '../src/enquiries.js'
 import { PRODUCT_AREAS, bySection, donutSegments, duration, monthStart, nzDay, pageName, percent, productAreas, rangeDays, sectionOf, shiftDay, summarise, top, weekStart } from '../src/webstats.js'
 
 const ctx = vm.createContext({})
@@ -49,7 +49,7 @@ test('fields are cut to their own limits and control characters dropped', () => 
 })
 
 test('the honeypot: a filled hidden field is treated as spam and nothing is saved', () => {
-  assert.deepEqual(plain(ctx.cleanEnquiry_({ ...good, website: 'http://spam.example' })), { ok: true, spam: true })
+  assert.deepEqual(plain(ctx.cleanEnquiry_({ ...good, website: 'http://spam.example' })), { ok: true, spam: true, reason: 'honeypot' })
 })
 
 test('attachments: split into parts, sized, and limited', () => {
@@ -404,4 +404,135 @@ test('the ring: slices add up to the whole circle, each shortened by a gap, a lo
   assert.ok(donutSegments([{ key: 'a', n: 1 }, { key: 'b', n: 10000 }], C, 2)[0].len > 0) // a sliver still shows
   assert.deepEqual(donutSegments([], C), [])
   assert.deepEqual(donutSegments([{ key: 'a', n: 0 }], C), [])
+})
+
+// ── Spam, alerts, Engineers ───────────────────────────────────────────────
+
+test('spam: a form sent in seconds is asked to be sent again, links in a name are dropped, a few in a message are fine', () => {
+  assert.equal(ctx.cleanEnquiry_({ ...good, website: 'http://spam.example' }).spam, true)
+  assert.equal(ctx.cleanEnquiry_({ ...good, website: 'x' }).reason, 'honeypot')
+  // how long the form was open (the website says); a person needs more than a few seconds
+  const quick = ctx.cleanEnquiry_({ ...good, took: 1 })
+  assert.equal(quick.ok, false)
+  assert.match(quick.error, /send it again/i)
+  assert.equal(ctx.cleanEnquiry_({ ...good, took: 2 }).ok, false)
+  assert.equal(ctx.cleanEnquiry_({ ...good, took: 3 }).ok, true)
+  assert.equal(ctx.cleanEnquiry_({ ...good, took: 240 }).ok, true)
+  assert.equal(ctx.cleanEnquiry_({ ...good, took: undefined }).ok, true) // an older page: not checked
+  assert.equal(ctx.cleanEnquiry_({ ...good, took: 'soon' }).ok, true) // not a number: not checked
+  // links
+  assert.equal(ctx.linkCount_('see http://a.test and https://b.test and www.c.test'), 3)
+  assert.equal(ctx.linkCount_('no links here'), 0)
+  assert.equal(ctx.cleanEnquiry_({ ...good, name: 'Buy at www.cheap.test' }).spam, true)
+  assert.equal(ctx.cleanEnquiry_({ ...good, organisation: 'https://x.test' }).spam, true)
+  assert.equal(ctx.cleanEnquiry_({ ...good, message: 'a http://1.test b http://2.test c http://3.test' }).ok, true)
+  const many = ctx.cleanEnquiry_({ ...good, message: 'http://1.test http://2.test http://3.test http://4.test' })
+  assert.equal(many.ok, false)
+  assert.match(many.error, /links/i)
+})
+
+test('Engineers hear about service requests only, and admins hear about problems', () => {
+  const users = [
+    { team: 'Sales', role: 'user', tokens: ['s'] },
+    { team: 'Engineers', role: 'user', tokens: ['e1', 'e2'] },
+    { team: 'Engineers', role: 'user', pending: true, tokens: ['ep'] },
+    { team: 'Engineers', role: 'admin', tokens: ['ea'] },
+    { team: 'Application', role: 'user', tokens: ['x'] },
+  ]
+  assert.deepEqual(plain(ctx.enquiryTokens_(users, 'Service request')), ['s', 'e1', 'e2', 'ea'])
+  assert.deepEqual(plain(ctx.enquiryTokens_(users, 'Sales enquiry')), ['s', 'ea']) // an Engineer admin still hears everything
+  assert.deepEqual(plain(ctx.enquiryTokens_(users)), ['s', 'ea'])
+  assert.deepEqual(plain(ctx.adminTokens_(users)), ['ea'])
+  // one list for the script, the hub and the rules
+  assert.deepEqual(plain(vm.runInContext('SERVICE_TEAMS', ctx)), SERVICE_TEAMS)
+  assert.equal(vm.runInContext('SERVICE_TOPIC', ctx), SERVICE_TOPIC)
+  const rules = readFileSync(new URL('../../../rules/firestore.rules', import.meta.url), 'utf8')
+  assert.match(rules, /get\('team', ''\) == 'Engineers'/)
+  assert.match(rules, /topic == 'Service request'/)
+})
+
+test('who sees what in the hub: everyone, only the service requests, or nothing', () => {
+  assert.equal(enquiryScope({ role: 'user', team: 'Sales' }), 'all')
+  assert.equal(enquiryScope({ role: 'user', team: 'Management' }), 'all')
+  assert.equal(enquiryScope({ role: 'admin', team: 'Engineers' }), 'all') // an admin sees everything, wherever they sit
+  assert.equal(enquiryScope({ role: 'user', team: 'Engineers' }), 'service')
+  assert.equal(enquiryScope({ role: 'user', team: 'Application' }), null)
+  assert.equal(enquiryScope({ role: 'user' }), null)
+  assert.equal(enquiryScope(null), null)
+  assert.equal(isServiceTeam({ team: 'Engineers' }), true)
+  assert.equal(isServiceTeam({ team: 'Sales' }), false)
+})
+
+test('service requests are also emailed to SERVICE_EMAIL_TO; problems to ENQUIRY_ALERT_TO, else the enquiry addresses', () => {
+  const props = { ENQUIRY_EMAIL_TO: 'sales@example.nz', SERVICE_EMAIL_TO: 'service@example.nz, sales@example.nz' }
+  vm.runInContext('var PropertiesService = { getScriptProperties: function() { return { getProperty: function(k) { return globalThis.__props[k] || null; } }; } };', ctx)
+  ctx.__props = props
+  assert.deepEqual(plain(ctx.recipientsFor_('Sales enquiry')), ['sales@example.nz'])
+  assert.deepEqual(plain(ctx.recipientsFor_('Service request')), ['sales@example.nz', 'service@example.nz'])
+  assert.deepEqual(plain(ctx.alertRecipients_()), ['sales@example.nz'])
+  ctx.__props = { ...props, ENQUIRY_ALERT_TO: 'it@example.nz' }
+  assert.deepEqual(plain(ctx.alertRecipients_()), ['it@example.nz'])
+  ctx.__props = {}
+  assert.deepEqual(plain(ctx.recipientsFor_('Service request')), [])
+  assert.deepEqual(plain(ctx.alertRecipients_()), [])
+})
+
+test('the daily check: what counts as a problem, and what is only worth a mention', () => {
+  const H = 3600000
+  const base = { nowMs: Date.UTC(2026, 11, 10, 18, 30), weekday: 4, quotaLeft: 90, emailTo: 2, tokenOk: true, firestoreOk: true, error: '', unpicked: [], newestMs: Date.UTC(2026, 11, 9) }
+  const ok = plain(ctx.healthReport_(base))
+  assert.deepEqual(ok, { problems: [], notes: [] })
+  // the key stopped working, or the database can't be read
+  const noKey = plain(ctx.healthReport_({ ...base, tokenOk: false, error: 'token exchange failed (401)' }))
+  assert.equal(noKey.problems.length, 1)
+  assert.match(noKey.problems[0], /sign in to Firebase.*401/)
+  assert.match(plain(ctx.healthReport_({ ...base, firestoreOk: false, error: 'refused (403)' })).problems[0], /read the hub database.*403/)
+  // the mail allowance
+  assert.match(plain(ctx.healthReport_({ ...base, quotaLeft: 12 })).problems[0], /Only 12 emails/)
+  assert.equal(plain(ctx.healthReport_({ ...base, quotaLeft: 30 })).problems.length, 0)
+  // enquiries nobody has taken: over a working day is a problem, with the topics and no names
+  const waiting = (hoursAgo, topic = 'Sales enquiry') => ({ topic, createdMs: base.nowMs - hoursAgo * H })
+  assert.equal(plain(ctx.healthReport_({ ...base, unpicked: [waiting(5), waiting(23)] })).problems.length, 0)
+  const late = plain(ctx.healthReport_({ ...base, unpicked: [waiting(5), waiting(26), waiting(60, 'Service request'), waiting(70)] }))
+  assert.equal(late.problems.length, 1)
+  assert.match(late.problems[0], /3 website enquiries have not been taken/)
+  assert.match(late.problems[0], /oldest is 2 days/)
+  assert.match(late.problems[0], /Sales enquiry x2, Service request/)
+  assert.match(plain(ctx.healthReport_({ ...base, unpicked: [waiting(30)] })).problems[0], /1 website enquiry has not been taken/)
+  // the weekend is allowed for: nothing is chased on a Saturday or Sunday, and on a Monday only what is over three days old
+  assert.equal(plain(ctx.healthReport_({ ...base, weekday: 6, unpicked: [waiting(90)] })).problems.length, 0)
+  assert.equal(plain(ctx.healthReport_({ ...base, weekday: 7, unpicked: [waiting(90)] })).problems.length, 0)
+  assert.equal(plain(ctx.healthReport_({ ...base, weekday: 1, unpicked: [waiting(60)] })).problems.length, 0)
+  assert.equal(plain(ctx.healthReport_({ ...base, weekday: 1, unpicked: [waiting(80)] })).problems.length, 1)
+  // worth a mention, not an alert
+  const quiet = plain(ctx.healthReport_({ ...base, emailTo: 0, newestMs: base.nowMs - 20 * 24 * H }))
+  assert.equal(quiet.problems.length, 0)
+  assert.equal(quiet.notes.length, 2)
+  assert.match(quiet.notes[0], /ENQUIRY_EMAIL_TO/)
+  assert.match(quiet.notes[1], /No enquiry has arrived for 20 days/)
+  assert.equal(plain(ctx.healthReport_({ ...base, newestMs: 0 })).notes.length, 0) // none ever: nothing to say
+})
+
+test('the daily check reads the enquiries back from Firestore, and says ages in plain words', () => {
+  const rows = [
+    { document: { fields: { topic: { stringValue: 'Service request' }, createdAt: { timestampValue: '2026-12-10T01:00:00Z' } } } },
+    { readTime: '2026-12-10T02:00:00Z' }, // no document: an empty answer
+    { document: { fields: {} } },
+  ]
+  assert.deepEqual(plain(ctx.queryDocs_(rows)), [{ topic: 'Service request', createdMs: Date.UTC(2026, 11, 10, 1) }, { topic: '', createdMs: 0 }])
+  assert.deepEqual(plain(ctx.queryDocs_(undefined)), [])
+  assert.equal(ctx.ageText_(3600000), '1 hour')
+  assert.equal(ctx.ageText_(5 * 3600000), '5 hours')
+  assert.equal(ctx.ageText_(47 * 3600000), '47 hours')
+  assert.equal(ctx.ageText_(72 * 3600000), '3 days')
+  assert.equal(ctx.topicsText_([{ topic: 'A' }, { topic: 'B' }, { topic: 'A' }, {}]), 'A x2, B, Other')
+})
+
+test('an alert says what is wrong and where to look, and never carries a name or a message', () => {
+  const body = ctx.alertBody_(['The website form could not save an enquiry in the hub (refused).'])
+  assert.match(body, /^Hello,/)
+  assert.match(body, /- The website form could not save/)
+  assert.match(body, /internal\.chsnz\.co\.nz/)
+  assert.equal(ctx.shortError_(new Error('a\n  long   error')), 'a long error')
+  assert.equal(ctx.shortError_('x'.repeat(500)).length, 160)
 })
