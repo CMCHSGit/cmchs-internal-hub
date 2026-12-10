@@ -5,7 +5,9 @@
  * sending an email. Each enquiry is saved to the hub's Firestore as
  * `webEnquiries/{id}` (its attachments in `files/{n}/parts/{k}`, base64, the way
  * Asks keeps files), and the Sales and Management teams and the admins get a
- * push that opens the Enquiries tab. Nothing is emailed.
+ * push that opens the Enquiries tab. If ENQUIRY_EMAIL_TO is set, the team is also
+ * emailed the details (no attachments; they stay in the hub), sent by Google's own
+ * mail from the account that owns this script, with Reply-To set to the customer.
  *
  * A SEPARATE Apps Script project from ../proxy on purpose, like ../news-inbox:
  * this one is a PUBLIC web app (anyone on the internet can post to it, no
@@ -22,6 +24,7 @@
  *   Script Properties (Project settings → Script properties):
  *     FIREBASE_SERVICE_ACCOUNT_KEY   the same JSON key as the proxy's FCM_SERVICE_ACCOUNT_KEY
  *     FIREBASE_SCHEDULE_PROJECT_ID   optional; defaults to cmchsstaffschedule
+ *     ENQUIRY_EMAIL_TO               optional; who is emailed each enquiry, addresses separated by commas
  *   Deploy → New deployment → Web app: Execute as Me, Who has access: Anyone.
  *   Put the /exec address in FORM_ENDPOINT in the website's tools/build.mjs.
  *
@@ -146,6 +149,38 @@ function pushText_(d) {
   return { title: 'New website enquiry', body: d.topic + ' from ' + first };
 }
 
+/**
+ * The addresses to email, from the ENQUIRY_EMAIL_TO property ("a@x.nz, b@x.nz"): the valid ones, once each.
+ * Empty when nothing is set, which turns the email off.
+ */
+function recipients_(raw) {
+  const out = [];
+  String(raw || '').split(/[,;\s]+/).forEach(function(a) {
+    a = a.trim().toLowerCase();
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a) && out.indexOf(a) < 0) out.push(a);
+  });
+  return out;
+}
+
+/** The email: the form's details and a link to the hub. Attachments stay in the hub. */
+function emailMessage_(d, fileCount) {
+  const oneLine = function(v) { return String(v || '').replace(/\s+/g, ' ').trim(); };
+  const lines = [
+    'A new enquiry came in through the website contact form.',
+    '',
+    'Topic: ' + d.topic,
+    'Name: ' + d.name,
+  ];
+  if (d.organisation) lines.push('Organisation: ' + d.organisation);
+  lines.push('Email: ' + d.email);
+  if (d.phone) lines.push('Phone: ' + d.phone);
+  if (d.product) lines.push('Product: ' + d.product);
+  lines.push('', 'Message:', d.message || '(none)', '');
+  if (fileCount > 0) lines.push('Attachments: ' + fileCount + ' (open the enquiry in the hub to view them)');
+  lines.push('Open it in the hub: ' + HUB_URL, '', 'Reply to this email to answer the customer. Please do not forward patient information.');
+  return { subject: 'Website enquiry: ' + oneLine(d.topic) + ' from ' + oneLine(d.name), body: lines.join('\n') };
+}
+
 // ── The web app ───────────────────────────────────────────────────────────
 
 function respond_(obj) {
@@ -174,6 +209,7 @@ function doPost(e) {
     save_(id, c.data, c.files);
     Logger.log('Enquiry saved: ' + c.files.length + ' file(s).');
     try { push_(c.data); } catch (err) { Logger.log('Enquiry push failed: ' + err); }
+    try { email_(c.data, c.files.length); } catch (err) { Logger.log('Enquiry email failed: ' + err); }
     return respond_({ success: true });
   } catch (err) {
     Logger.log('doPost error: ' + err);
@@ -316,7 +352,18 @@ function push_(d) {
 }
 
 // Run once from the editor after setting the Script Properties: checks the key works and who would hear.
+// Emails the details to ENQUIRY_EMAIL_TO, if it's set. A failure never loses the enquiry: it is already saved.
+function email_(d, fileCount) {
+  const to = recipients_(props_().getProperty('ENQUIRY_EMAIL_TO'));
+  if (!to.length) return;
+  const m = emailMessage_(d, fileCount);
+  MailApp.sendEmail({ to: to.join(','), replyTo: d.email, subject: m.subject, body: m.body, name: 'CHS website enquiries' });
+  Logger.log('Enquiry email: sent to ' + to.length + ' address(es).');
+}
+
 function checkWebEnquiries() {
   accessToken_();
   Logger.log('The service account key works. Phones that would hear about a new enquiry: ' + enquiryTokens_(loadUsers_()).length + '.');
+  const to = recipients_(props_().getProperty('ENQUIRY_EMAIL_TO'));
+  Logger.log(to.length ? 'Each enquiry will also be emailed to ' + to.length + ' address(es). Emails left today: ' + MailApp.getRemainingDailyQuota() + '.' : 'No ENQUIRY_EMAIL_TO set, so no email is sent.');
 }
