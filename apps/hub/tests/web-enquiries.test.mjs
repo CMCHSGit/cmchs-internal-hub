@@ -180,6 +180,115 @@ test('the automatic reply: fixed wording, within 1 working day, the topic and a 
   assert.ok(!anon.body.includes('example.test'))
 })
 
+// ── Sending email: Microsoft 365 (Graph) when configured, Google otherwise ──
+// The script is run again in a context with fake Google and Microsoft services, so nothing is sent.
+function mailCtx(props = {}, { quota = 100, graph = [202] } = {}) {
+  const calls = { fetch: [], mail: [], logs: [] }
+  const cache = new Map()
+  const replies = [...graph]
+  const c = vm.createContext({
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] }) },
+    CacheService: { getScriptCache: () => ({ get: (k) => cache.get(k) || null, put: (k, v) => { cache.set(k, v) }, remove: (k) => { cache.delete(k) } }) },
+    UrlFetchApp: {
+      fetch: (url, opts) => {
+        calls.fetch.push({ url, opts })
+        if (url.includes('login.microsoftonline.com')) return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ access_token: 'TOKEN-1' }) }
+        const code = replies.length > 1 ? replies.shift() : replies[0]
+        return { getResponseCode: () => code, getContentText: () => (code === 202 ? '' : JSON.stringify({ error: { code: 'ErrorAccessDenied', message: 'secret@example.nz was refused' } })) }
+      },
+    },
+    MailApp: { sendEmail: (o) => { calls.mail.push(o) }, getRemainingDailyQuota: () => quota },
+    Utilities: { base64EncodeWebSafe: (s) => Buffer.from(typeof s === 'string' ? s : Buffer.from(s)).toString('base64url'), computeDigest: (_a, s) => [...Buffer.from(s)], DigestAlgorithm: { SHA_256: 0 } },
+    Logger: { log: (m) => { calls.logs.push(m) } },
+    encodeURIComponent,
+  })
+  vm.runInContext(readFileSync(new URL('../../../backend/apps-script/web-enquiries/Code.js', import.meta.url), 'utf8'), c)
+  return { c, calls }
+}
+const GRAPH = { GRAPH_TENANT_ID: 'tenant-1', GRAPH_CLIENT_ID: 'client-1', GRAPH_CLIENT_SECRET: 'SECRET-VALUE', GRAPH_SENDER: 'sales@cass.co.nz' }
+const msg = { to: ['pat@example.nz'], subject: 'Hello', body: 'Body text', replyTo: 'team@cass.co.nz', name: 'Connected Healthcare Systems' }
+
+test('Graph message: plain text, the recipients, Reply-To only when there is one, a copy kept in Sent Items', () => {
+  const { c } = mailCtx()
+  assert.deepEqual(plain(c.graphMessage_(msg)), {
+    message: { subject: 'Hello', body: { contentType: 'Text', content: 'Body text' }, toRecipients: [{ emailAddress: { address: 'pat@example.nz' } }], replyTo: [{ emailAddress: { address: 'team@cass.co.nz' } }] },
+    saveToSentItems: true,
+  })
+  assert.equal('replyTo' in plain(c.graphMessage_({ ...msg, replyTo: '' })).message, false)
+})
+
+test('with the four GRAPH_ properties set, email goes out through Microsoft 365 from the shared mailbox, not Google', () => {
+  const { c, calls } = mailCtx(GRAPH)
+  assert.equal(c.graphReady_(), true)
+  assert.equal(c.sendMail_(msg), 'microsoft365')
+  assert.equal(calls.mail.length, 0)
+  const [token, send] = calls.fetch
+  assert.equal(token.url, 'https://login.microsoftonline.com/tenant-1/oauth2/v2.0/token')
+  assert.equal(token.opts.payload.grant_type, 'client_credentials')
+  assert.equal(token.opts.payload.scope, 'https://graph.microsoft.com/.default')
+  assert.equal(send.url, 'https://graph.microsoft.com/v1.0/users/sales%40cass.co.nz/sendMail')
+  assert.equal(send.opts.headers.Authorization, 'Bearer TOKEN-1')
+})
+
+test('the Graph token is reused: a second email does not sign in again', () => {
+  const { c, calls } = mailCtx(GRAPH)
+  c.sendMail_(msg); c.sendMail_(msg)
+  assert.equal(calls.fetch.filter((f) => f.url.includes('login.microsoftonline.com')).length, 1)
+  assert.equal(calls.fetch.filter((f) => f.url.includes('/sendMail')).length, 2)
+})
+
+test('a stale cached token (401) is replaced once and the email is sent', () => {
+  const { c, calls } = mailCtx(GRAPH, { graph: [401, 202] })
+  assert.equal(c.sendMail_(msg), 'microsoft365')
+  assert.equal(calls.fetch.filter((f) => f.url.includes('login.microsoftonline.com')).length, 2)
+})
+
+test('without all four GRAPH_ properties it falls back to Google as before', () => {
+  for (const missing of Object.keys(GRAPH)) {
+    const props = { ...GRAPH }; delete props[missing]
+    const { c, calls } = mailCtx(props)
+    assert.equal(c.sendMail_(msg), 'google', missing)
+    assert.equal(calls.fetch.length, 0)
+    assert.deepEqual(plain(calls.mail[0]), { to: 'pat@example.nz', subject: 'Hello', body: 'Body text', name: 'Connected Healthcare Systems', replyTo: 'team@cass.co.nz' })
+  }
+})
+
+test('when Microsoft 365 refuses, it throws with the status and error name only: no address, no secret', () => {
+  const { c } = mailCtx(GRAPH, { graph: [403] })
+  assert.throws(() => c.sendMail_(msg), (err) => {
+    assert.match(err.message, /refused the email \(403 ErrorAccessDenied\)/)
+    assert.doesNotMatch(err.message, /secret@example\.nz|SECRET-VALUE|TOKEN-1/)
+    return true
+  })
+})
+
+test('the automatic reply goes through Microsoft 365 when set, and Google\'s daily allowance does not stop it', () => {
+  const { c, calls } = mailCtx({ ...GRAPH, AUTO_REPLY_REPLY_TO: 'sales@cass.co.nz' }, { quota: 0 })
+  c.autoReply_({ name: 'Pat Customer', email: 'pat@example.nz', topic: 'Sales enquiry', message: 'Hello' })
+  const send = calls.fetch.find((f) => f.url.includes('/sendMail'))
+  const body = JSON.parse(send.opts.payload)
+  assert.equal(body.message.toRecipients[0].emailAddress.address, 'pat@example.nz')
+  assert.equal(body.message.replyTo[0].emailAddress.address, 'sales@cass.co.nz')
+  assert.match(body.message.body.content, /^Kia ora Pat,/)
+  assert.match(body.message.body.content, /Thank you for getting in touch\.\n/)
+  assert.deepEqual(calls.mail, [])
+})
+
+test('on the Google route the automatic reply still stops when the daily allowance is nearly used', () => {
+  const { c, calls } = mailCtx({}, { quota: 5 })
+  c.autoReply_({ name: 'Pat', email: 'pat@example.nz', topic: 'Sales enquiry', message: 'Hello' })
+  assert.deepEqual(calls.mail, [])
+  assert.ok(calls.logs.some((l) => /allowance/.test(l)))
+})
+
+test('the team email carries the customer as Reply-To and goes through the same route', () => {
+  const { c, calls } = mailCtx({ ...GRAPH, ENQUIRY_EMAIL_TO: 'a@cass.co.nz, b@cass.co.nz' })
+  c.email_({ name: 'Pat', email: 'pat@example.nz', topic: 'Sales enquiry', message: 'Hello', organisation: '', phone: '', product: '', page: '' }, 0)
+  const body = JSON.parse(calls.fetch.find((f) => f.url.includes('/sendMail')).opts.payload)
+  assert.deepEqual(body.message.toRecipients.map((r) => r.emailAddress.address), ['a@cass.co.nz', 'b@cass.co.nz'])
+  assert.equal(body.message.replyTo[0].emailAddress.address, 'pat@example.nz')
+})
+
 // ── Website statistics: what the tracker may count, and what the view shows ──
 
 test('a page address is kept without its query or hash, in lower case, and only if it is plain', () => {

@@ -38,6 +38,12 @@
  *                                    unless this is "off"
  *     AUTO_REPLY_REPLY_TO            optional; where a customer's reply to that email goes (defaults to the
  *                                    first ENQUIRY_EMAIL_TO address)
+ *     GRAPH_TENANT_ID, GRAPH_CLIENT_ID, GRAPH_CLIENT_SECRET, GRAPH_SENDER
+ *                                    optional but recommended: all four send the team's email and the customer's
+ *                                    automatic reply through Microsoft 365 from the shared mailbox GRAPH_SENDER,
+ *                                    so they come from a real cass.co.nz address. Without them email goes out
+ *                                    through Google as the account that owns this script, which Microsoft 365
+ *                                    and other receivers may reject when that address is on our own domain.
  *   Deploy → New deployment → Web app: Execute as Me, Who has access: Anyone.
  *   Put the /exec address in FORM_ENDPOINT in the website's tools/build.mjs.
  *
@@ -317,7 +323,7 @@ function autoReplyMessage_(d) {
   const lines = [
     first ? 'Kia ora ' + first + ',' : 'Kia ora,',
     '',
-    'Thank you for getting in touch with Connected Healthcare Systems.',
+    'Thank you for getting in touch.',
     'We have received your message and aim to reply within 1 working day.',
     '',
     'Your enquiry: ' + d.topic,
@@ -531,8 +537,73 @@ function email_(d, fileCount) {
   const to = recipients_(props_().getProperty('ENQUIRY_EMAIL_TO'));
   if (!to.length) return;
   const m = emailMessage_(d, fileCount);
-  MailApp.sendEmail({ to: to.join(','), replyTo: d.email, subject: m.subject, body: m.body, name: 'CHS website enquiries' });
-  Logger.log('Enquiry email: sent to ' + to.length + ' address(es).');
+  const via = sendMail_({ to: to, replyTo: d.email, subject: m.subject, body: m.body, name: 'CHS website enquiries' });
+  Logger.log('Enquiry email: sent to ' + to.length + ' address(es) via ' + via + '.');
+}
+
+// ── Sending email ────────────────────────────────────────────────────────
+// With the four GRAPH_ properties set, email goes out through Microsoft 365 (Microsoft Graph) from the shared
+// mailbox GRAPH_SENDER, using an app registration that is limited to that one mailbox. Without them it falls
+// back to Google's MailApp, which sends as the account that owns this script.
+function graphReady_() {
+  const p = props_();
+  return !!(p.getProperty('GRAPH_TENANT_ID') && p.getProperty('GRAPH_CLIENT_ID') && p.getProperty('GRAPH_CLIENT_SECRET') && p.getProperty('GRAPH_SENDER'));
+}
+
+// An app-only access token for Graph; cached for 50 minutes. Errors carry the status and Microsoft's error name, never the secret.
+function graphToken_() {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('webEnquiriesGraphToken');
+  if (hit) return hit;
+  const p = props_();
+  const resp = UrlFetchApp.fetch('https://login.microsoftonline.com/' + encodeURIComponent(p.getProperty('GRAPH_TENANT_ID').trim()) + '/oauth2/v2.0/token', {
+    method: 'post', contentType: 'application/x-www-form-urlencoded', muteHttpExceptions: true,
+    payload: {
+      grant_type: 'client_credentials',
+      client_id: p.getProperty('GRAPH_CLIENT_ID').trim(),
+      client_secret: p.getProperty('GRAPH_CLIENT_SECRET').trim(),
+      scope: 'https://graph.microsoft.com/.default'
+    }
+  });
+  let json = {};
+  try { json = JSON.parse(resp.getContentText()); } catch (err) { /* not JSON */ }
+  if (!json.access_token) throw new Error('Microsoft 365 sign-in failed (' + resp.getResponseCode() + (json.error ? ' ' + json.error : '') + ')');
+  cache.put('webEnquiriesGraphToken', json.access_token, 50 * 60);
+  return json.access_token;
+}
+
+// What Graph's sendMail wants: plain-text body, the recipients, an optional Reply-To, a copy kept in the mailbox's Sent Items.
+function graphMessage_(m) {
+  const addr = function(a) { return { emailAddress: { address: a } }; };
+  const message = { subject: m.subject, body: { contentType: 'Text', content: m.body }, toRecipients: m.to.map(addr) };
+  if (m.replyTo) message.replyTo = [addr(m.replyTo)];
+  return { message: message, saveToSentItems: true };
+}
+
+// Sends one email, m = { to: [addresses], subject, body, replyTo, name }. Returns 'microsoft365' or 'google'. Throws if refused.
+function sendMail_(m) {
+  if (!graphReady_()) {
+    const o = { to: m.to.join(','), subject: m.subject, body: m.body, name: m.name };
+    if (m.replyTo) o.replyTo = m.replyTo;
+    MailApp.sendEmail(o);
+    return 'google';
+  }
+  const url = 'https://graph.microsoft.com/v1.0/users/' + encodeURIComponent(props_().getProperty('GRAPH_SENDER').trim()) + '/sendMail';
+  const post = function() {
+    return UrlFetchApp.fetch(url, {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { Authorization: 'Bearer ' + graphToken_() },
+      payload: JSON.stringify(graphMessage_(m))
+    });
+  };
+  let resp = post();
+  if (resp.getResponseCode() === 401) { CacheService.getScriptCache().remove('webEnquiriesGraphToken'); resp = post(); } // a stale cached token: sign in again once
+  if (resp.getResponseCode() !== 202) {
+    let code = '';
+    try { code = JSON.parse(resp.getContentText()).error.code || ''; } catch (err) { /* not JSON */ }
+    throw new Error('Microsoft 365 refused the email (' + resp.getResponseCode() + (code ? ' ' + code : '') + ')');
+  }
+  return 'microsoft365';
 }
 
 // On unless the AUTO_REPLY property is "off".
@@ -553,17 +624,14 @@ function autoReplyReplyTo_() {
  */
 function autoReply_(d) {
   if (!autoReplyOn_()) return;
-  if (MailApp.getRemainingDailyQuota() < AUTO_REPLY_KEEP_QUOTA) { Logger.log('Auto-reply skipped (mail allowance nearly used).'); return; }
+  if (!graphReady_() && MailApp.getRemainingDailyQuota() < AUTO_REPLY_KEEP_QUOTA) { Logger.log('Auto-reply skipped (mail allowance nearly used).'); return; }
   const cache = CacheService.getScriptCache();
   const key = 'reply:' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, d.email)).slice(0, 20);
   if (cache.get(key)) { Logger.log('Auto-reply skipped (already sent to this address recently).'); return; }
   cache.put(key, '1', 21600);
   const m = autoReplyMessage_(d);
-  const opts = { to: d.email, subject: m.subject, body: m.body, name: 'Connected Healthcare Systems' };
-  const replyTo = autoReplyReplyTo_();
-  if (replyTo) opts.replyTo = replyTo;
-  MailApp.sendEmail(opts);
-  Logger.log('Enquiry auto-reply: sent.');
+  const via = sendMail_({ to: [d.email], replyTo: autoReplyReplyTo_(), subject: m.subject, body: m.body, name: 'Connected Healthcare Systems' });
+  Logger.log('Enquiry auto-reply: sent via ' + via + '.');
 }
 
 // Run once from the editor after setting the Script Properties: checks the key works and who would hear.
@@ -572,7 +640,22 @@ function checkWebEnquiries() {
   Logger.log('The service account key works. Phones that would hear about a new enquiry: ' + enquiryTokens_(loadUsers_()).length + '.');
   const to = recipients_(props_().getProperty('ENQUIRY_EMAIL_TO'));
   Logger.log(to.length ? 'Each enquiry will also be emailed to ' + to.length + ' address(es). Emails left today: ' + MailApp.getRemainingDailyQuota() + '.' : 'No ENQUIRY_EMAIL_TO set, so no email is sent.');
+  if (graphReady_()) {
+    graphToken_();
+    Logger.log('Microsoft 365 sign-in works. Email goes out from ' + props_().getProperty('GRAPH_SENDER').trim() + '. Run testEnquiryEmail to send one.');
+  } else {
+    Logger.log('The GRAPH_ properties are not all set, so email goes out through Google as the account that owns this script. Microsoft 365 may reject that when the address is on our own domain.');
+  }
   Logger.log(autoReplyOn_()
     ? 'Customers get an automatic reply saying we aim to reply within 1 working day. Replies to it go to: ' + (autoReplyReplyTo_() || '(nobody set: the sender account)') + '.'
     : 'AUTO_REPLY is off, so customers get no automatic reply.');
+}
+
+// Run from the editor: sends one short test email by the same route as the real ones, to the first ENQUIRY_EMAIL_TO
+// address (else the first AUTO_REPLY_REPLY_TO address). Fixed wording, nothing about any customer.
+function testEnquiryEmail() {
+  const to = recipients_(props_().getProperty('ENQUIRY_EMAIL_TO'))[0] || recipients_(props_().getProperty('AUTO_REPLY_REPLY_TO'))[0];
+  if (!to) { Logger.log('Set ENQUIRY_EMAIL_TO first: there is nobody to send the test to.'); return; }
+  const via = sendMail_({ to: [to], subject: 'Website enquiries: test email', body: 'This is a test from the website enquiries script. If you can read it, email is working.', name: 'CHS website enquiries' });
+  Logger.log('Test email sent via ' + via + '.');
 }
