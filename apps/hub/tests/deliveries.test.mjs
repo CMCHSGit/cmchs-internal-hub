@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import {
   activityLine, addDays, blankTrip, daysBetween, fmtDate, fmtDay, isoDay, loanDay, loanFinished, loanTruckLine, movedSinceBooked, remindToday,
   safeLink, sheetHtml, tripDay, tripProblem, tripState, tripsByLoan, tripsFor, tripsForLoan, viewCounts,
-  BRANDS, MAX_REPS, brandOf, repText, repsOf, simproJobNo, simproJobUrl,
+  BRANDS, MAX_REPS, brandOf, repText, repsOf, simproJobNo, simproJobUrl, truckLine,
 } from '../../deliveries/src/model.js'
 
 const me = { uid: 'u1', name: 'Ann Manager' }
@@ -148,7 +148,8 @@ test('the printed sheet: two copies with a cut line, every field, text escaped',
   assert.ok(html.includes('Jo &lt;b&gt;'))
   assert.ok(html.includes('Grace<br>Ward 7'))
   assert.ok(html.includes('14-Dec-2026 9am'))
-  assert.ok(html.includes('Sam, Mainfreight'))
+  assert.ok(html.includes('<span>Driver:</span><b>Sam</b>'))
+  assert.ok(html.includes('<div class="truck"><span>Truck:</span> Mainfreight</div>'), 'the hire company on the truck line')
   assert.ok(html.includes('<svg id="qr"></svg>'))
   assert.equal(html.match(/&#10003;/g).length, 2, 'one tick, on each copy')
   assert.ok(sheetHtml({ ...trip, kind: 'collect' }).includes('Collection Process'))
@@ -200,4 +201,23 @@ test('Simpro job: the number as typed, its page in Simpro, and on the sheet (the
   assert.ok(sheetHtml({ kind: 'deliver', simproJob: '209677' }).includes('<span>Job:</span><b>Simpro 209677</b>'))
   assert.ok(sheetHtml({ kind: 'deliver' }, { job: 209306 }).includes('Simpro 209306'), 'a loan’s trip: the loan’s job')
   assert.ok(!sheetHtml({ kind: 'deliver' }).includes('Job:'), 'none, no line')
+})
+
+test('the hired truck: hire company, size and fuel in a few words, on the sheet’s Truck line', () => {
+  assert.equal(truckLine({ company: 'Example Hire' }, { size: '17-20 cbm', fuel: 'ev' }), 'Example Hire, 17-20 cbm, Electric (EV)')
+  assert.equal(truckLine({}, { fuel: 'diesel' }), 'Diesel')
+  assert.equal(truckLine({}, { fuel: 'petrol' }), '', 'only the fuels the page offers')
+  assert.equal(truckLine(), '')
+  const html = sheetHtml({ kind: 'deliver', booking: { company: 'Example Hire', driver: 'Pat' }, truck: { size: '17-20 cbm', fuel: 'diesel' } })
+  assert.ok(html.includes('<span>Truck:</span> Example Hire, 17-20 cbm, Diesel</div>'))
+  assert.ok(!sheetHtml({ kind: 'deliver' }).includes('Truck:'), 'nothing booked, no truck line')
+  assert.ok(sheetHtml({ kind: 'deliver', booking: { company: 'Example Hire' }, truck: { collectDay: '2026-12-14', collectTime: '7:30 am' } })
+    .includes('<span>Truck:</span> Example Hire · collect it 14-Dec-2026 7:30 am</div>'), 'when the driver collects the hired truck')
+  assert.equal(activityLine('rebooked', [{ kind: 'deliver' }]), 'Changed the booking of a delivery')
+})
+
+test('the email trail is never printed', () => {
+  const html = sheetHtml({ kind: 'deliver', emails: 'From: someone@example.test\nSubject: the truck' })
+  assert.ok(!html.includes('someone@example.test'))
+  assert.equal(blankTrip({ uid: 'u1', name: 'Ann' }, '2026-12-10').emails, '')
 })

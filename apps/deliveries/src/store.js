@@ -131,7 +131,7 @@ export async function addTrips(trips, me) {
  * screen visit by the screen, not on every save).
  */
 export async function changeTrip(trip, patch, me, type = '') {
-  const tell = type === 'booked' || type === 'cancelled'
+  const tell = type === 'booked' || type === 'rebooked' || type === 'cancelled'
   const fields = { ...patch, updatedAt: Date.now(), updatedByName: me.name, ...(tell ? { event: eventOf(type, me) } : {}) }
   if (!live) {
     const t = localTrips().find((x) => x.id === trip.id)

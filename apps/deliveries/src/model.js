@@ -170,6 +170,16 @@ export function tripsForLoan(loan, want, me, now = Date.now()) {
   return out
 }
 
+/** A hired truck's fuel (the booking's `truck.fuel`). */
+export const FUELS = { diesel: 'Diesel', ev: 'Electric (EV)' }
+/**
+ * The hired truck in a few words: the hire company, its size and its fuel ("Example Hire, 17-20 cbm, Electric (EV)").
+ * `b` is the booking ({ day, time, company, driver, ref }), `truck` the rest of it ({ size, fuel, collectDay, collectTime }).
+ */
+export function truckLine(b = {}, truck = {}) {
+  return [b?.company, truck?.size, FUELS[truck?.fuel]].map((s) => String(s ?? '').trim()).filter(Boolean).join(', ')
+}
+
 /** The most rep contacts a trip takes. */
 export const MAX_REPS = 6
 
@@ -205,7 +215,7 @@ export function tripProblem(t) {
 export function blankTrip(me, today, now = Date.now()) {
   return {
     kind: 'deliver', status: 'to-book', batchId: '', test: false, brand: 'cass', simproJob: '', date: today, customer: '', deliverTo: '', customerContact: '',
-    repContact: repText([{ name: clean(me.name, 80), mobile: clean(me.mobile, 30) }]),
+    emails: '', repContact: repText([{ name: clean(me.name, 80), mobile: clean(me.mobile, 30) }]),
     reps: [{ uid: me.uid, name: clean(me.name, 80), mobile: clean(me.mobile, 30) }], routeLink: '', checks: {}, details: '', devices: [],
     booking: { day: '', time: '', company: '', driver: '', ref: '' }, dateWhenBooked: '', remindedOn: '',
     requestedBy: me.uid, requestedByName: clean(me.name, 120), createdAt: now, updatedAt: now, updatedByName: clean(me.name, 120),
@@ -225,6 +235,7 @@ export function activityLine(type, trips = []) {
   switch (type) {
     case 'requested': return `Asked for ${what}${trips.some((t) => t.batchId) ? ' for a demo loan' : ''}`
     case 'booked': return `Marked ${what} booked`
+    case 'rebooked': return `Changed the booking of ${what}`
     case 'unbooked': return `Put ${what} back to be booked`
     case 'done': return `Marked ${what} done`
     case 'cancelled': return `Cancelled ${what}`
@@ -277,6 +288,9 @@ export function sheetHtml(trip, { day = '', qrSvg = '', origin = '', job = '' } 
   const brand = BRANDS[brandOf(trip)]
   const jobNo = simproJobNo(trip.simproJob) || simproJobNo(job)
   const b = trip.booking || {}
+  const tr = trip.truck || {}
+  const pickUp = [tr.collectDay ? fmtDate(tr.collectDay) : '', String(tr.collectTime || '').trim()].filter(Boolean).join(' ')
+  const truck = [truckLine(b, tr), pickUp ? `collect it ${pickUp}` : ''].filter(Boolean).join(' · ')
   const ticks = CHECKS.map(([k, label]) => `<div class="tick"><span class="box">${trip.checks?.[k] ? '&#10003;' : ''}</span>${esc(label)}</div>`).join('')
   const link = safeLink(trip.routeLink)
   const date = b.day ? fmtDate(b.day) + (b.time ? ' ' + esc(b.time) : '') : fmtDate(day)
@@ -286,8 +300,9 @@ export function sheetHtml(trip, { day = '', qrSvg = '', origin = '', job = '' } 
     <div class="top">
       <div class="logo"><img src="${esc(origin + brand.logo)}" alt="${esc(brand.name)}"></div>
       <h1>${trip.kind === 'collect' ? 'Collection' : 'Delivery'} Process</h1>
-      <div class="meta"><div><span>Date:</span><b>${esc(date)}</b></div><div><span>Driver:</span><b>${esc([b.driver, b.company].filter(Boolean).join(', '))}</b></div>${jobNo ? `<div><span>Job:</span><b>Simpro ${jobNo}</b></div>` : ''}</div>
+      <div class="meta"><div><span>Date:</span><b>${esc(date)}</b></div><div><span>Driver:</span><b>${esc(b.driver || '')}</b></div>${jobNo ? `<div><span>Job:</span><b>Simpro ${jobNo}</b></div>` : ''}</div>
     </div>
+    ${truck ? `<div class="truck"><span>Truck:</span> ${esc(truck)}</div>` : ''}
     <div class="body">
       <div class="left">
         <div class="f"><span>Customer contact:</span><div class="v">${lines(trip.customerContact)}</div></div>
@@ -316,8 +331,9 @@ body { font: 11pt Arial, Helvetica, sans-serif; color: #000; -webkit-print-color
 .top { display: flex; align-items: center; gap: 6mm; padding: 2.5mm 4mm; border-bottom: 3px solid #009a44; flex: none; }
 .logo { width: 52mm; flex: none; } .logo img { display: block; max-width: 100%; max-height: 15mm; }
 h1 { flex: 1; margin: 0; font: 400 19pt Arial, sans-serif; text-align: center; }
-.meta div { display: flex; gap: 3mm; align-items: center; margin: 1mm 0; } .meta span { width: 14mm; font-size: 9pt; }
-.meta b { display: inline-block; min-width: 40mm; border-bottom: 1px solid #999; font-weight: 400; min-height: 5mm; }
+.meta { flex: none; } .meta div { display: flex; gap: 3mm; align-items: center; margin: 0.8mm 0; } .meta span { width: 12mm; flex: none; font-size: 9pt; }
+.meta b { display: inline-block; min-width: 40mm; max-width: 58mm; border-bottom: 1px solid #999; font-weight: 400; min-height: 4.5mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.truck { flex: none; padding: 1.2mm 4mm; border-bottom: 1.5px solid #000; font-size: 10pt; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .truck span { font-weight: 700; }
 .body { flex: 1; display: flex; min-height: 0; }
 .left, .right { flex: 1; padding: 2.5mm 4mm; display: flex; flex-direction: column; gap: 2mm; min-width: 0; min-height: 0; overflow: hidden; }
 .left { border-right: 1.5px solid #000; padding-bottom: 0; }

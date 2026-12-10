@@ -13,7 +13,7 @@ import { AuthProvider, useAuth } from '../../schedule/src/contexts/AuthContext'
 import { Alert, Badge, Button, Loading, Tag, Toast, useConfirm, useToast } from '../../../shared/ui/index.jsx'
 import { qrSvg } from '../../qr/src/qr.js'
 import {
-  BRANDS, CHECKS, KINDS, MAPS_HOW, MAX_REPS, STATUSES, brandOf, repText, repsOf, simproJobNo, simproJobUrl, VIEWS, activityLine, blankTrip, fmtDate, fmtDay, isoDay, loanFinished, movedSinceBooked, safeLink, sheetHtml,
+  BRANDS, CHECKS, FUELS, KINDS, MAPS_HOW, MAX_REPS, STATUSES, truckLine, brandOf, repText, repsOf, simproJobNo, simproJobUrl, VIEWS, activityLine, blankTrip, fmtDate, fmtDay, isoDay, loanFinished, movedSinceBooked, safeLink, sheetHtml,
   tripProblem, tripState, tripsFor, viewCounts,
 } from './model.js'
 import { addTrips, changeTrip, loadPeople, saveBookers, testMode, watchLoans, watchSettings, watchTrips } from './store.js'
@@ -63,11 +63,16 @@ function Deliveries() {
   // The loans the open trips come from, for their days (a done or cancelled one keeps the day it had).
   const loanIds = useMemo(() => [...new Set((trips || []).filter((t) => t.batchId && (t.status === 'to-book' || t.status === 'booked' || t.id === route)).map((t) => t.batchId))].sort().join(','), [trips, route])
   useEffect(() => watchLoans(loanIds ? loanIds.split(',') : [], setLoans), [loanIds])
+  // Whoever drove the latest booked trip: a new booking's driver to start with (most of the time it's the same person).
+  const lastDriver = useMemo(() => {
+    const t = (trips || []).filter((x) => x.booking?.driver && (x.status === 'booked' || x.status === 'done')).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0]
+    return t ? { name: t.booking.driver, uid: t.driverUid || '' } : null
+  }, [trips])
 
   if (user === undefined || (user && !profileReady)) return <div className="dl-page"><Loading /></div>
   const me = { uid: user?.uid || '', name: profile?.displayName || user?.displayName || 'Someone', mobile: profile?.workMobile || '', admin: profile?.role === 'admin' }
   const bookers = (settings?.bookers || []).map((uid) => people.find((p) => p.uid === uid)?.name).filter(Boolean)
-  const ctx = { me, today, loans, bookers, settings, people, showToast, test }
+  const ctx = { me, today, loans, bookers, settings, people, showToast, test, lastDriver }
 
   let body
   if (error) body = <Alert tone="critical" title="The deliveries didn’t load">{error}</Alert>
@@ -226,8 +231,9 @@ function TripView({ trip, ctx }) {
       {trip.test && <Alert tone="info" title="A test-mode loan’s trip">Nobody is told about it, and it shows only on devices in the tracker’s test mode.</Alert>}
       {moved && <Alert tone="warning" title="The loan’s dates have moved">The {trip.kind === 'collect' ? 'loan now ends' : 'loan now starts'} {fmtDay(moved, today)}; the truck was booked when it was {fmtDay(trip.dateWhenBooked, today)}. Change the booking, then save it again.</Alert>}
       {finished && <Alert tone="info" title="The loan is closed">Its devices are all back. This trip probably isn’t needed: cancel it if so.</Alert>}
-      <Booking trip={trip} day={st.day} busy={busy} today={today}
-        onBook={(booking) => act({ status: 'booked', booking, dateWhenBooked: st.day || booking.day }, trip.status === 'booked' ? '' : 'booked', trip.status === 'booked' ? 'Booking saved.' : 'Booked. Whoever asked for it is told.')}
+      <Booking trip={trip} day={st.day} busy={busy} today={today} people={ctx.people} lastDriver={ctx.lastDriver}
+        onBook={({ booking, truck, driverUid }) => act({ status: 'booked', booking, truck, driverUid, dateWhenBooked: st.day || booking.day },
+          trip.status === 'booked' ? 'rebooked' : 'booked', trip.status === 'booked' ? 'Booking saved. Everyone on it is told.' : 'Booked. Everyone on it is told.')}
         onUnbook={() => act({ status: 'to-book', dateWhenBooked: '' }, 'unbooked', 'Back to be booked.')}
         onDone={() => act({ status: 'done' }, 'done', 'Marked done.')}
         onReopen={() => act({ status: 'to-book' }, 'unbooked', 'Back to be booked.')} />
@@ -248,18 +254,46 @@ function TripView({ trip, ctx }) {
   )
 }
 
-/** When it's booked: the truck's day and time, the company, the driver and a reference. */
-function Booking({ trip, day, busy, today, onBook, onUnbook, onDone, onReopen }) {
+/**
+ * When it's booked: the hired truck (hire company, size, fuel), when the truck is collected and when it delivers, the
+ * driver (one of our staff, from the staff list; whoever drove the last one to start with) and a reference. The driver's
+ * uid is kept beside the booking (`driverUid`), so they can be told.
+ */
+function Booking({ trip, day, busy, today, people = [], lastDriver, onBook, onUnbook, onDone, onReopen }) {
   const b = trip.booking || {}
+  const tr = trip.truck || {}
+  const fresh = !b.driver && !trip.driverUid
   const [editing, setEditing] = useState(trip.status === 'to-book')
-  const [f, setF] = useState(() => ({ day: b.day || day || '', time: b.time || '', company: b.company || '', driver: b.driver || '', ref: b.ref || '' }))
+  const [f, setF] = useState(() => ({
+    day: b.day || day || '', time: b.time || '', company: b.company || '', ref: b.ref || '',
+    driver: fresh ? lastDriver?.name || '' : b.driver || '', driverUid: fresh ? lastDriver?.uid || '' : trip.driverUid || '',
+    size: tr.size || '', fuel: tr.fuel || '', collectDay: tr.collectDay || '', collectTime: tr.collectTime || '',
+  }))
   useEffect(() => { setEditing(trip.status === 'to-book') }, [trip.status])
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
+  function driver(e) {
+    const v = e.target.value
+    const p = people.find((x) => !x.pending && x.name.toLowerCase() === v.trim().toLowerCase())
+    setF((x) => ({ ...x, driver: p ? p.name : v, driverUid: p ? p.uid : '' }))
+  }
+  function submit(e) {
+    e.preventDefault()
+    const next = {
+      booking: { day: isoDay(f.day), time: f.time.trim(), company: f.company.trim(), driver: f.driver.trim(), ref: f.ref.trim() },
+      truck: { size: f.size.trim(), fuel: FUELS[f.fuel] ? f.fuel : '', collectDay: isoDay(f.collectDay), collectTime: f.collectTime.trim() },
+      driverUid: f.driverUid,
+    }
+    const was = { booking: { day: b.day || '', time: b.time || '', company: b.company || '', driver: b.driver || '', ref: b.ref || '' },
+      truck: { size: tr.size || '', fuel: tr.fuel || '', collectDay: tr.collectDay || '', collectTime: tr.collectTime || '' }, driverUid: trip.driverUid || '' }
+    if (trip.status === 'booked' && JSON.stringify(next) === JSON.stringify(was)) { setEditing(false); return }
+    onBook(next)
+  }
+  const when = (d, t) => [d ? fmtDay(d, today) : '', t].filter(Boolean).join(', ')
   if (trip.status === 'done' || trip.status === 'cancelled') {
     return (
       <section className="card dl-card">
         <h2 className="dl-h2">{STATUSES[trip.status]}</h2>
-        {b.company && <p className="dl-note">It went with {[b.company, b.driver].filter(Boolean).join(', ')}{b.day ? ' on ' + fmtDay(b.day, today) : ''}.</p>}
+        {(b.company || b.driver) && <p className="dl-note">It went with {[b.driver, truckLine(b, tr)].filter(Boolean).join(', ')}{b.day ? ' on ' + fmtDay(b.day, today) : ''}.</p>}
         <div className="dl-actions"><Button variant="secondary" onClick={onReopen} disabled={busy}>Back to be booked</Button></div>
       </section>
     )
@@ -269,8 +303,9 @@ function Booking({ trip, day, busy, today, onBook, onUnbook, onDone, onReopen })
       <section className="card dl-card">
         <h2 className="dl-h2">Booked</h2>
         <dl className="dl-booked">
-          <dt>Truck</dt><dd>{b.day ? fmtDay(b.day, today) : 'No day'}{b.time ? ', ' + b.time : ''}</dd>
-          {b.company && <><dt>Company</dt><dd>{b.company}</dd></>}
+          {truckLine(b, tr) && <><dt>Truck</dt><dd>{truckLine(b, tr)}</dd></>}
+          {(tr.collectDay || tr.collectTime) && <><dt>Truck collection</dt><dd>{when(tr.collectDay, tr.collectTime)}</dd></>}
+          <dt>Truck delivery</dt><dd>{when(b.day, b.time) || 'No day'}</dd>
           {b.driver && <><dt>Driver</dt><dd>{b.driver}</dd></>}
           {b.ref && <><dt>Reference</dt><dd>{b.ref}</dd></>}
         </dl>
@@ -283,16 +318,27 @@ function Booking({ trip, day, busy, today, onBook, onUnbook, onDone, onReopen })
     )
   }
   return (
-    <form className="card dl-card" onSubmit={(e) => { e.preventDefault(); onBook({ ...f, day: isoDay(f.day) }) }}>
+    <form className="card dl-card" onSubmit={submit}>
       <h2 className="dl-h2">{trip.status === 'booked' ? 'Change the booking' : 'Book the truck'}</h2>
-      <p className="dl-note">Once it’s booked, say so here: the reminders stop, and {trip.requestedByName || 'whoever asked for it'} is told.</p>
+      <p className="dl-note">Once it’s booked, say so here: the reminders stop, and the account manager, the rep contacts and the driver are told{trip.status === 'booked' ? ' about any change' : ''}.</p>
       <div className="dl-grid">
-        <label className="field"><span className="field-label">Day of the truck</span><input className="input" type="date" value={f.day} onChange={set('day')} required /></label>
-        <label className="field"><span className="field-label">Time</span><input className="input" value={f.time} maxLength={MAX.time} onChange={set('time')} placeholder="e.g. 9 am" /></label>
-        <label className="field"><span className="field-label">Truck company</span><input className="input" value={f.company} maxLength={MAX.company} onChange={set('company')} placeholder="Who’s bringing the truck" /></label>
-        <label className="field"><span className="field-label">Driver</span><input className="input" value={f.driver} maxLength={MAX.driver} onChange={set('driver')} /></label>
+        <label className="field"><span className="field-label">Truck hire company</span><input className="input" value={f.company} maxLength={MAX.company} onChange={set('company')} placeholder="Who the truck is hired from" /></label>
+        <label className="field"><span className="field-label">Truck size</span><input className="input" value={f.size} maxLength={MAX.size} onChange={set('size')} placeholder="e.g. 17–20 cbm" /></label>
+        <label className="field"><span className="field-label">Truck fuel type</span>
+          <select value={f.fuel} onChange={set('fuel')}>
+            <option value="">Not known yet</option>
+            {Object.entries(FUELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+        </label>
+        <label className="field"><span className="field-label">Driver</span><input className="input" list="dl-drivers" value={f.driver} maxLength={MAX.driver} onChange={driver} placeholder="One of our staff" /></label>
+        <label className="field"><span className="field-label">Truck collection date</span><input className="input" type="date" value={f.collectDay} onChange={set('collectDay')} /></label>
+        <label className="field"><span className="field-label">Truck collection time</span><input className="input" value={f.collectTime} maxLength={MAX.time} onChange={set('collectTime')} placeholder="e.g. 7:30 am" /></label>
+        <label className="field"><span className="field-label">Truck delivery date</span><input className="input" type="date" value={f.day} onChange={set('day')} required /></label>
+        <label className="field"><span className="field-label">Truck delivery time</span><input className="input" value={f.time} maxLength={MAX.time} onChange={set('time')} placeholder="e.g. 9 am" /></label>
         <label className="field"><span className="field-label">Booking reference</span><input className="input" value={f.ref} maxLength={MAX.ref} onChange={set('ref')} /></label>
       </div>
+      {f.driver && !f.driverUid && <p className="dl-note">{f.driver} isn’t on the staff list, so they won’t be told. Pick a name from the list to tell them.</p>}
+      <datalist id="dl-drivers">{people.filter((p) => !p.pending).map((p) => <option key={p.uid} value={p.name} />)}</datalist>
       <div className="dl-actions">
         <Button type="submit" disabled={busy}>{trip.status === 'booked' ? 'Save the booking' : 'It’s booked'}</Button>
         {trip.status === 'booked' && <Button variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>}
@@ -302,10 +348,10 @@ function Booking({ trip, day, busy, today, onBook, onUnbook, onDone, onReopen })
 }
 
 // The longest each box takes: what the database rules allow (rules/firestore.rules, isDelivery).
-const MAX = { simproJob: 20, customer: 200, customerContact: 300, repContact: 300, deliverTo: 1000, routeLink: 1000, details: 4000, time: 40, company: 120, driver: 120, ref: 80 }
+const MAX = { simproJob: 20, size: 40, emails: 50000, customer: 200, customerContact: 300, repContact: 300, deliverTo: 1000, routeLink: 1000, details: 4000, time: 40, company: 120, driver: 120, ref: 80 }
 
 // The sheet's boxes, and how two values of one are compared (the ticks by what's ticked, a day as yyyy-mm-dd).
-const SHEET_KEYS = ['brand', 'simproJob', 'kind', 'date', 'customer', 'customerContact', 'reps', 'deliverTo', 'routeLink', 'details', 'checks']
+const SHEET_KEYS = ['brand', 'simproJob', 'kind', 'date', 'customer', 'customerContact', 'reps', 'deliverTo', 'routeLink', 'details', 'checks', 'emails']
 const norm = (k, v) => (k === 'checks' ? CHECKS.map(([c]) => !!v?.[c]).join() : k === 'date' ? isoDay(v) : k === 'brand' ? brandOf({ brand: v }) : String(v ?? '').trim())
 const same = (k, a, b) => norm(k, a) === norm(k, b)
 // A box's value on a trip or on the sheet as typed (the rep contacts as rows, also on a trip from before there were any).
@@ -407,6 +453,10 @@ function SheetFields({ f, onField, people = [], loanTrip = false, loanJob = '', 
           )}
         </div>
       </div>
+      <label className="field dl-emails"><span className="field-label">Email trail</span>
+        <textarea className="input" rows={String(f.emails || '').length > 300 ? 12 : 4} {...text('emails')} placeholder="Paste the emails already sent about this delivery, so the whole chain is here to refer back to." />
+      </label>
+      <p className="dl-note">For reference only: it isn’t printed or sent to anyone, and anyone signed in to the hub can read it. Never patient details.</p>
     </>
   )
 }
@@ -456,7 +506,7 @@ function NewTrip({ ctx }) {
     try {
       const now = Date.now()
       const reps = repsOf(f)
-      const [id] = await addTrips([{ ...f, reps, repContact: repText(reps), simproJob: String(f.simproJob || '').trim(), date: isoDay(f.date), createdAt: now, updatedAt: now }], me)
+      const [id] = await addTrips([{ ...f, reps, repContact: repText(reps), simproJob: String(f.simproJob || '').trim(), emails: String(f.emails || '').trim(), date: isoDay(f.date), createdAt: now, updatedAt: now }], me)
       showToast(ctx.bookers.length ? `Saved. ${ctx.bookers.join(' and ')} ${ctx.bookers.length === 1 ? 'is' : 'are'} told.` : 'Saved.')
       go(id)
     } catch (err) { setError(readError(err)) } finally { setBusy(false) }
