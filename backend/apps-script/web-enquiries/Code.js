@@ -207,7 +207,7 @@ function autoReplyMessage_(d) {
   const lines = [
     first ? 'Kia ora ' + first + ',' : 'Kia ora,',
     '',
-    'Thank you for getting in touch with Connected Healthcare Systems.',
+    'Thank you for getting in touch.',
     'We have received your message and aim to reply within 1 working day.',
     '',
     'Your enquiry: ' + d.topic,
