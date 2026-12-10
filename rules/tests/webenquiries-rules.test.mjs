@@ -1,4 +1,4 @@
-// Firestore rules tests for website enquiries (Manage → Website enquiries):
+// Firestore rules tests for website enquiries (the Enquiries tab):
 // what the contact form on the public site saves through the web-enquiries Apps
 // Script (a service account, which rules don't apply to), and who may read and
 // change it in the hub. Runs the REAL rules engine (the emulator). Needs Java;

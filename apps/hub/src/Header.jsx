@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Boxes, CalendarDays, ChevronDown, ClipboardList, Ellipsis, FolderKanban, Home as HomeIcon, Inbox, Moon, Settings, Sun, Users, Wrench } from 'lucide-react'
+import { Boxes, CalendarDays, ChevronDown, ClipboardList, Ellipsis, FolderKanban, Home as HomeIcon, Inbox, Mail, Moon, Settings, Sun, Users, Wrench } from 'lucide-react'
 import { initialsOf, signOutUser } from '../../../shared/session.js'
 import { currentTheme, setTheme } from '../../../shared/tool-chrome.js'
 import Icon from './Icon.jsx'
@@ -24,8 +24,8 @@ function useBadge(id) {
 /** The red count on a section's tab (old: the demo tracker's tab badge). */
 function TabBadge({ id }) {
   const n = useBadge(id)
-  const label = id === 'asks' ? `, ${n} with news you haven’t read` : `, ${n} need${n === 1 ? 's' : ''} you`
-  return n > 0 ? <span className="tab-badge" aria-label={label} title={id === 'asks' ? 'Asks with news you haven’t read' : undefined}>{badgeText(n)}</span> : null
+  const label = id === 'asks' ? `, ${n} with news you haven’t read` : id === 'enquiries' ? `, ${n} new website enquir${n === 1 ? 'y' : 'ies'} to pick up` : `, ${n} need${n === 1 ? 's' : ''} you`
+  return n > 0 ? <span className="tab-badge" aria-label={label} title={id === 'asks' ? 'Asks with news you haven’t read' : id === 'enquiries' ? 'Website enquiries nobody has picked up yet' : undefined}>{badgeText(n)}</span> : null
 }
 
 /** The search box: opens the one search (Palette.jsx), the same as Ctrl+K. */
@@ -137,7 +137,7 @@ function ServiceMenu({ on }) {
 // Ctrl+K still opens the one search).
 // All '/#/…', so switching between them stays on the page. A plain '/' from
 // '/#/people' is a new page load: a white screen and signing-in check again.
-const NAV = [['home', 'Home', '/#/', HomeIcon], ['schedule', 'Schedule', '/schedule/', CalendarDays], ['people', 'People', '/#/people', Users], ['asks', 'Asks', '/asks/', Inbox], ['projects', 'Projects', '/projects/', FolderKanban], ['service', 'Service', '', Wrench], ['equipment', 'Demo', '/equipment/', Boxes], ['manage', 'Manage', '/#/manage', ClipboardList]]
+const NAV = [['home', 'Home', '/#/', HomeIcon], ['schedule', 'Schedule', '/schedule/', CalendarDays], ['people', 'People', '/#/people', Users], ['asks', 'Asks', '/asks/', Inbox], ['projects', 'Projects', '/projects/', FolderKanban], ['service', 'Service', '', Wrench], ['equipment', 'Demo', '/equipment/', Boxes], ['manage', 'Manage', '/#/manage', ClipboardList], ['enquiries', 'Enquiries', '/#/enquiries', Mail]]
 // Phones: the sections used most on a phone as bottom tabs; the rest, and
 // Settings, under More. Projects is mostly used at a desk.
 const BAR = ['home', 'schedule', 'asks', 'equipment']
@@ -145,7 +145,7 @@ const BAR = ['home', 'schedule', 'asks', 'equipment']
 const MORE = [...NAV.filter(([id]) => !BAR.includes(id) && id !== 'service'),
   ['service', 'Service', '/service/', Wrench], ['settings', 'Settings', '/settings/', Settings]]
 
-function BottomNav({ page }) {
+function BottomNav({ page, enquiries }) {
   const [open, setOpen] = useState(false)
   const box = useRef(null)
   useEffect(() => {
@@ -156,7 +156,8 @@ function BottomNav({ page }) {
     document.addEventListener('keydown', esc)
     return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', esc) }
   }, [open])
-  const inMore = MORE.some(([id]) => id === page)
+  const more = MORE.filter(([id]) => id !== 'enquiries' || enquiries)
+  const inMore = more.some(([id]) => id === page)
   return (
     <nav className="bottom-nav" aria-label="Sections" ref={box}>
       {NAV.filter(([id]) => BAR.includes(id)).map(([id, label, href, Glyph]) => (
@@ -171,7 +172,7 @@ function BottomNav({ page }) {
       </button>
       {open && (
         <div id="more-sheet" className="more-sheet">
-          {MORE.map(([id, label, href, Glyph]) => (
+          {more.map(([id, label, href, Glyph]) => (
             <a key={id} href={href} className={`more-item ${page === id ? 'on' : ''}`} aria-current={page === id ? 'page' : undefined} onClick={() => setOpen(false)}>
               <Glyph size={20} aria-hidden="true" />{label}
             </a>
@@ -182,7 +183,8 @@ function BottomNav({ page }) {
   )
 }
 
-export default function Header({ user, search = true, page = 'home' }) {
+// enquiries: show the Enquiries tab (the enquiry team only, useEnquiriesBadge.js)
+export default function Header({ user, search = true, page = 'home', enquiries = false }) {
   return (
     <>
     <header className="header">
@@ -195,7 +197,7 @@ export default function Header({ user, search = true, page = 'home' }) {
           <span className="brand-name">Internal Hub</span>
         </a>
         <nav className="nav-tabs wide-only" aria-label="Hub">
-          {NAV.map(([id, label, href]) => id === 'service' ? <ServiceMenu key={id} on={page === 'service'} /> : (
+          {NAV.filter(([id]) => id !== 'enquiries' || enquiries).map(([id, label, href]) => id === 'service' ? <ServiceMenu key={id} on={page === 'service'} /> : (
             <a key={id} href={href} className={`nav-tab ${page === id ? 'on' : ''}`} aria-current={page === id ? 'page' : undefined}>{label}<TabBadge id={id} /></a>
           ))}
         </nav>
@@ -219,7 +221,7 @@ export default function Header({ user, search = true, page = 'home' }) {
       <div className="stripe-rule" aria-hidden="true"><span /><span /><span /></div>
     </header>
     {/* Phones: the sections as bottom tabs, like the staff schedule's, instead of crowding the header. */}
-    <BottomNav page={page} />
+    <BottomNav page={page} enquiries={enquiries} />
     </>
   )
 }

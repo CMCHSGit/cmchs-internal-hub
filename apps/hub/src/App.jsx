@@ -12,12 +12,14 @@ import { loadSection } from './sections.js'
 import Header from './Header.jsx'
 import Home from './Home.jsx'
 import Manage from './Manage.jsx'
+import Enquiries from './Enquiries.jsx'
 import NewsPost from './NewsPost.jsx'
 import Palette from './Palette.jsx'
 import People from './People.jsx'
 import PushPrompt from './PushPrompt.jsx'
 import SignIn from './SignIn.jsx'
 import useAsksBadge from './useAsksBadge.js'
+import useEnquiriesBadge from './useEnquiriesBadge.js'
 
 // Each moved tool loads the first time someone opens it, not with the home page. By id, through sections.js: the shell
 // never names a section's file (see there), so a deploy that changes one section leaves the shell as it was.
@@ -95,12 +97,15 @@ class SectionBoundary extends Component {
   }
 }
 
-// The hub's own pages still route on #/: #/people, #/people/<uid>, #/manage, #/manage/<tab>, #/news/<id>
+// The hub's own pages still route on #/: #/people, #/people/<uid>, #/manage, #/manage/<tab>, #/enquiries, #/news/<id>
 function hubRouteOf() {
   const m = location.hash.match(/^#\/people(?:\/([^/?#]+))?/)
   if (m) return { page: 'people', uid: m[1] ? decodeURIComponent(m[1]) : null }
   const g = location.hash.match(/^#\/manage(?:\/([^/?#]+))?/)
+  // Enquiries was a Manage tab at first: old links and pushes to #/manage/enquiries still land.
+  if (g && g[1] === 'enquiries') return { page: 'enquiries' }
   if (g) return { page: 'manage', tab: g[1] || 'news' }
+  if (/^#\/enquiries(?:[/?#]|$)/.test(location.hash)) return { page: 'enquiries' }
   const n = location.hash.match(/^#\/news\/([^/?#]+)/)
   if (n) return { page: 'news', id: decodeURIComponent(n[1]) }
   return { page: 'home' }
@@ -149,6 +154,8 @@ export default function App() {
   }, [user])
   // The header's Asks tab counts asks with news you haven't opened, on every page (useAsksBadge.js).
   useAsksBadge(user, !!user && (!configured || profileFor === user.uid))
+  // The Enquiries tab and its red count, for the Sales and Management teams and admins (useEnquiriesBadge.js).
+  const showEnquiries = useEnquiriesBadge(user, !!user && (!configured || profileFor === user.uid))
   // A new hub page starts at the top, as a new page load would.
   useEffect(() => { window.scrollTo(0, 0) }, [page, route?.uid, route?.tab, route?.id])
 
@@ -167,12 +174,13 @@ export default function App() {
   return (
     <div className="shell">
       <div className="hub-page hub-chrome">
-        <Header user={user} search={page !== 'home'} page={page} />
+        <Header user={user} search={page !== 'home'} page={page} enquiries={showEnquiries} />
       </div>
       {section === 'hub' ? (
         <div className="hub-page">
           {route.page === 'people' ? <People user={user} route={route} />
             : route.page === 'manage' ? <Manage user={user} route={route} />
+            : route.page === 'enquiries' ? <Enquiries user={user} />
             : route.page === 'news' ? <NewsPost user={user} id={route.id} />
             : <Home user={user} />}
         </div>
