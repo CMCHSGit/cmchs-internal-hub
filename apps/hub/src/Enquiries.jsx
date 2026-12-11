@@ -7,6 +7,7 @@ import Icon from './Icon.jsx'
 import { Toast, failMsg, useToast } from './ui.jsx'
 import { loadDirectory } from './people.js'
 import WebStats from './WebStats.jsx'
+import PictureViewer from './PictureViewer.jsx'
 import { isoToday, shortDate } from './news.js'
 import {
   MAX_NOTE, STATUSES as ENQUIRY_STATUSES, canView, deleteEnquiry, enquiryScope, loadEnquiries, loadFileBlob, loadFiles, newCount, pickUp, saveWork, sizeLabel,
@@ -17,10 +18,11 @@ export default function Enquiries({ user }) {
   const [dir, setDir] = useState(null)
   const [toast, showToast] = useToast()
   const [view, setView] = useState('enquiries') // enquiries | stats
+  const [picture, setPicture] = useState(null) // { name, blob }: the attachment open in the viewer (kept here, not in a card)
   useEffect(() => { loadDirectory(user, async () => null).then(setDir).catch(e => { console.error(e); setDir({ users: [], directory: [] }) }) }, [])
   if (!dir) return <main className="pp-page" aria-busy="true"><span className="caption">Loading…</span></main>
   const me = dir.users.find(u => u.uid === user.uid) || { uid: user.uid, displayName: user.displayName, email: user.email }
-  const ctx = { user, me: { ...me, uid: user.uid }, showToast }
+  const ctx = { user, me: { ...me, uid: user.uid }, showToast, showPicture: setPicture }
   const scope = enquiryScope(ctx.me)
   return (
     <main className="pp-page">
@@ -40,6 +42,7 @@ export default function Enquiries({ user }) {
       )}
       {scope === 'service' && <div className="card mg-note"><span className="body-sm">You see the service requests. The other website enquiries go to the Sales and Management teams.</span></div>}
       {scope ? (view === 'stats' && scope === 'all' ? <WebStats /> : <EnquiriesList ctx={ctx} />) : <div className="alert">Website enquiries are for the Sales and Management teams and admins, and service requests for the Engineers team.</div>}
+      {picture && <PictureViewer file={picture} onClose={() => setPicture(null)} />}
       <Toast text={toast} />
     </main>
   )
@@ -106,6 +109,9 @@ function EnquiryCard({ e, ctx, onChange, onDeleted }) {
   async function open(file) {
     try {
       const blob = await loadFileBlob(e, file)
+      // A picture opens in the page (PictureViewer: some phones refuse a pop-up opened after the file loads, and
+      // the bare browser tab showed the customer's blank margin). A PDF still opens in a tab; anything else downloads.
+      if (blob.type.startsWith('image/')) { ctx.showPicture({ name: file.name, blob }); return }
       const url = URL.createObjectURL(blob)
       if (canView(file.type)) window.open(url, '_blank', 'noopener')
       else { const a = document.createElement('a'); a.href = url; a.download = file.name; a.click() }
