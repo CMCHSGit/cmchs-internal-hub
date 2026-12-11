@@ -20,9 +20,16 @@ export const USAGE_COLLECTION = 'toolUsage'
 /** The same tool opened again inside this is the same visit (people keep a tab open and click about inside it). */
 export const VISIT_GAP_MS = 30 * 60 * 1000
 
-/** Tools the activity log has no name for (its keys only cover what logs changes). */
-const EXTRA_LABELS = { service: 'Service', simprojobs: 'Simpro jobs', logreader: 'Log Viewer', qr: 'QR codes' }
-export const toolLabel = (app) => APP_LABELS[app] || EXTRA_LABELS[app] || app || 'Hub'
+/**
+ * Names here win over the activity log's (shared/activity-core.js), which only covers what logs changes. 'hub' is the home page;
+ * the hub's other pages (People, Manage, Enquiries, a news post) are counted as 'hub-<page>' (hubUsageKey in apps/hub/src/App.jsx).
+ */
+const EXTRA_LABELS = {
+  hub: 'Home page', 'hub-people': 'People', 'hub-manage': 'Manage', 'hub-enquiries': 'Enquiries (website)', 'hub-news': 'News posts',
+  equipment: 'Demo tracker',
+  service: 'Service', simprojobs: 'Simpro jobs', logreader: 'Log Viewer', qr: 'QR codes',
+}
+export const toolLabel = (app) => EXTRA_LABELS[app] || APP_LABELS[app] || app || 'Home page'
 
 /** A date as yyyy-mm-dd in New Zealand, the way every other hub count keeps its days. */
 export const nzDay = (date = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Pacific/Auckland' }).format(date)
