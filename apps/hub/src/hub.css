@@ -924,3 +924,20 @@ a.pp-act:hover { text-decoration: none; filter: brightness(0.95); }
 .ws-about { padding: 14px 18px; }
 .ws-about p { margin: 10px 0 0; color: var(--text-body); }
 .mg-enq-journey { word-break: break-all; }
+
+/* The Enquiries picture viewer (PictureViewer.jsx): a customer's attachment, in the page, cropped to its content.
+   Sized to the visible screen (dvh) so a phone's sliding address bar can't leave a gap; 100vh is the fallback. */
+.pv { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 80; height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: rgba(18, 18, 22, .96); color: #fff; }
+.pv-bar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; padding-top: calc(10px + env(safe-area-inset-top)); }
+.pv-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 14px/1.3 var(--font-body); }
+.pv-actions { flex: none; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.pv-btn { min-width: 40px; height: 40px; padding: 0 12px; border: 1px solid rgba(255, 255, 255, .35); border-radius: 999px; background: rgba(255, 255, 255, .12); color: #fff; font: 600 18px/1 var(--font-body); cursor: pointer; }
+.pv-btn.pv-text { font-size: 13px; }
+.pv-btn:hover:not(:disabled) { background: rgba(255, 255, 255, .24); }
+.pv-btn:disabled { opacity: .4; cursor: default; }
+.pv-btn:focus-visible, .pv-link:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.pv-stage { flex: 1 1 auto; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch; display: flex; padding: 0 8px calc(12px + env(safe-area-inset-bottom)); }
+.pv-img { display: block; margin: auto; max-width: 100%; max-height: 100%; object-fit: contain; background: #fff; border-radius: 4px; }
+.pv-note { margin: auto; color: #fff; font: 500 14px/1.5 var(--font-body); text-align: center; }
+.pv-link { background: none; border: 0; padding: 0; color: #fff; text-decoration: underline; font: inherit; cursor: pointer; }
+@media (max-width: 520px) { .pv-name { flex: 1 1 100%; } .pv-bar { flex-wrap: wrap; } .pv-actions { width: 100%; justify-content: flex-start; } }
