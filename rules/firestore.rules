@@ -216,6 +216,32 @@ service cloud.firestore {
         && request.resource.data.summary.size() <= 500;
     }
 
+    // Which tools get opened (shared/usage.js, shown on Settings → Admin → Tool usage): one document per tool per
+    // day, { day, app, n, ph, pw, u, uw, um }, counters only: nothing says who. Anyone signed in adds a visit, which
+    // can only be one at a time (n goes up by exactly 1, the others by 0 or 1); only admins read; nobody removes
+    // one but an admin. The document's id is its day and tool, and the day must look like a day.
+    match /toolUsage/{usageId} {
+      function usageStep(k) { return request.resource.data[k] - resource.data[k]; }
+      allow read:   if isAdmin();
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['day', 'app', 'n', 'ph', 'pw', 'u', 'uw', 'um'])
+        && request.resource.data.keys().hasAll(['day', 'app', 'n', 'ph', 'pw', 'u', 'uw', 'um'])
+        && request.resource.data.day is string
+        && request.resource.data.day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.app is string
+        && request.resource.data.app.size() > 0 && request.resource.data.app.size() <= 40
+        && usageId == request.resource.data.day + '_' + request.resource.data.app
+        && request.resource.data.n == 1
+        && request.resource.data.ph in [0, 1] && request.resource.data.pw in [0, 1]
+        && request.resource.data.u in [0, 1] && request.resource.data.uw in [0, 1] && request.resource.data.um in [0, 1];
+      allow update: if isSignedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['n', 'ph', 'pw', 'u', 'uw', 'um'])
+        && usageStep('n') == 1
+        && usageStep('ph') in [0, 1] && usageStep('pw') in [0, 1]
+        && usageStep('u') in [0, 1] && usageStep('uw') in [0, 1] && usageStep('um') in [0, 1];
+      allow delete: if isAdmin();
+    }
+
     // Maintenance schedule (internal.chsnz.co.nz/maintenance/) — replaces the
     // PM tracking spreadsheet. One document per scheduled PM.
     match /maintenance/{entryId} {

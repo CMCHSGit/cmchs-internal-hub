@@ -202,6 +202,29 @@ logActivity(null, 'Added a PM for Hutt (First PM)') // ...then say what happened
   The proxy also refuses a job update whose Stage isn't one of Simpro's four, whose Status isn't a number, or whose Notes aren't text
   (50,000 characters at most), and an attachment marked public.
 
+## Tool usage: which tools get opened (11 Dec 2026)
+
+Admins read it on **Settings → Admin → Tool usage** (`/settings/usage`, `apps/settings/src/ToolUsage.jsx`): visits per tool over
+7, 30 or 90 days, people this week and this month, how many were on a phone or the installed app, when each was last used and which
+tools nobody opened. Download CSV for a meeting. It is the hub's version of the website's stats, kept simpler because staff sign in.
+
+**Counts only: nothing says who.** Firestore `toolUsage/{day}_{tool}` = `{ day, app, n, ph, pw, u, uw, um }` (New Zealand days;
+`shared/usage-core.js` says what each counter is). The shell (`apps/hub/src/App.jsx`) adds one when a section is shown or the app
+comes back to the front, through `shared/usage.js`; **no tool does anything**, and a new section is counted by being in `SECTIONS`
+(a test checks it has a name in the view: add it to `APP_LABELS` in `shared/activity-core.js`, or `EXTRA_LABELS` in `usage-core.js`).
+The same tool again within 30 minutes in a browser is the same visit. People are counted per browser with the website's trick: the
+browser remembers (in `hub:usage:<uid>`, never sent) the day, week and month it last counted a tool, and sends 1 on its first visit
+of each, so adding `u`, `uw` and `um` up gives people without keeping any. Someone on two devices counts twice. The pages' addresses
+are never sent (they carry job and ask numbers); the tool is all it knows.
+
+It is not the activity log: that is the record of changes (who did what) and stays so; opening a tool is not an action, and one line
+for each would drown it and fill the nightly Drive copy. Rules: `toolUsage` in `rules/firestore.rules` (anyone signed in adds one
+visit at a time, only admins read; tested in `rules/tests/toolusage-rules.test.mjs`) — **a push does not publish them**; until they
+are pasted into the console the counts are quietly not saved and the page says so. Tests: `apps/hub/tests/usage.test.mjs`.
+Like everything counted this way the figures are indicative: offline visits and phones on an older version are missed, and a
+signed-in person could add visits one at a time. Staff should know it is there (it counts tools, not people); adding who opened
+what would change that, so ask first.
+
 ## CHS Test Bench (`/testbench/`)
 
 The electrical-safety and performance test app (AS/NZS 3551, ESA612 and ProSim over USB), moved in 2 Nov 2026 from the

@@ -54,6 +54,7 @@ and hero line go; Asks unreadable → panel goes).
 **The shell, same folder:** `main.jsx` (redirect restore, start page `hub:start`, link interception, service worker),
 `App.jsx` (sign-in, profile creation, header, lazy-loads every section by id through `sections.js`, `SectionBoundary` for chunks lost to a deploy;
 **never `import()` a section's file there**: the shell must not name section files, or every deploy reloads everyone, see README "Updates: only what changed"),
+`App.jsx` also counts each section opened (`shared/usage.js`, one effect; README "Tool usage": counts per tool per day, nothing about who, never the page address),
 `sections.js` + `section-sources.js` (how a section's file is found, from `build-info.json`; the list of sections, checked against `router.js` by a test),
 `router.js` (`SECTIONS`; hub pages still route on `#/people`, `#/manage`, `#/news/<id>`), `Header.jsx`, `Palette.jsx` +
 `search.js` (Ctrl+K), `sw.js` (built separately by `vite.sw.config.js`), `public/404.html` (deep links, `MOVED`),
