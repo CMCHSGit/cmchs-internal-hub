@@ -242,6 +242,35 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // The same visits by team (shared/usage.js, Settings → Admin → Tool usage, "By team"): one document per tool per day per
+    // team, { day, app, team, n, u, uw, um }, still counters only: a team's counter is shared by everyone in it. The team must
+    // be the person's own (their users record), so nobody counts against another team. Same one-at-a-time limits as toolUsage.
+    match /toolUsageTeams/{usageId} {
+      function ownTeam() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('team', ''); }
+      function teamStep(k) { return request.resource.data[k] - resource.data[k]; }
+      allow read:   if isAdmin();
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['day', 'app', 'team', 'n', 'u', 'uw', 'um'])
+        && request.resource.data.keys().hasAll(['day', 'app', 'team', 'n', 'u', 'uw', 'um'])
+        && request.resource.data.day is string
+        && request.resource.data.day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.app is string
+        && request.resource.data.app.size() > 0 && request.resource.data.app.size() <= 40
+        && request.resource.data.team is string
+        && request.resource.data.team.size() > 0 && request.resource.data.team.size() <= 40
+        && request.resource.data.team == ownTeam()
+        && usageId.size() > request.resource.data.day.size() + request.resource.data.app.size() + 2
+        && usageId[0:request.resource.data.day.size() + request.resource.data.app.size() + 2] == request.resource.data.day + '_' + request.resource.data.app + '_'
+        && request.resource.data.n == 1
+        && request.resource.data.u in [0, 1] && request.resource.data.uw in [0, 1] && request.resource.data.um in [0, 1];
+      allow update: if isSignedIn()
+        && resource.data.team == ownTeam()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['n', 'u', 'uw', 'um'])
+        && teamStep('n') == 1
+        && teamStep('u') in [0, 1] && teamStep('uw') in [0, 1] && teamStep('um') in [0, 1];
+      allow delete: if isAdmin();
+    }
+
     // Maintenance schedule (internal.chsnz.co.nz/maintenance/) — replaces the
     // PM tracking spreadsheet. One document per scheduled PM.
     match /maintenance/{entryId} {

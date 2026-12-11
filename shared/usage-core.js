@@ -51,6 +51,17 @@ export const rangeDays = (days, today = nzDay()) => Array.from({ length: days },
 /** The tool's document: one per tool per day. */
 export const usageId = (day, app) => `${day}_${app}`
 
+export const TEAM_COLLECTION = 'toolUsageTeams'
+/** A team as it goes in a document's id: "Service & Projects" -> "service-projects". */
+export const teamSlug = (team) => String(team || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+/** The team's document for a tool on a day: `toolUsageTeams/{day}_{app}_{team}`. */
+export const teamUsageId = (day, app, team) => `${usageId(day, app)}_${teamSlug(team)}`
+/**
+ * Teams smaller than this are shown together as "Smaller teams", so a team figure is never one or two people's.
+ * Counted from the staff list when the page is read, not when a visit is saved.
+ */
+export const MIN_TEAM_SIZE = 3
+
 /**
  * What to count for a tool being open now, or null when it is the same visit as one already counted.
  * `state` is this browser's memory for this person: { [app]: { t: when last counted (ms), d: day, w: week, m: month } }.
@@ -117,4 +128,36 @@ export function usageToCsv(summary) {
   const rows = [['Tool', 'Visits', 'From a phone or tablet', 'From the installed app', 'People today', 'People this week', 'People this month', 'Last used']]
     .concat(summary.tools.map((t) => [t.label, t.n, t.ph, t.pw, t.today, t.week, t.month, t.lastDay]))
   return '﻿' + rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n'
+}
+
+/**
+ * Visits by team, from `toolUsageTeams` rows { day, app, team, n } and the size of each team ({ [team]: people on the staff list }).
+ * Teams with fewer than `minSize` people are added together as 'Smaller teams' (key '*'), whoever they are, so a figure is
+ * never one or two people's. Columns are the teams (biggest first, smaller ones last); rows are the tools with visits in the range,
+ * most visits first, each with its visits per team. `perPerson` is a team's visits divided by its size.
+ */
+export function summariseTeams(rows, days, sizes = {}, today = nzDay(), minSize = MIN_TEAM_SIZE) {
+  const list = rangeDays(days, today)
+  const first = list[0], last = list[list.length - 1]
+  const bigEnough = (t) => num(sizes[t]) >= minSize
+  const keyOf = (t) => (bigEnough(t) ? t : '*')
+  const teamNames = Object.keys(sizes).filter(bigEnough)
+  const smallNames = Object.keys(sizes).filter((t) => !bigEnough(t))
+  const cols = new Map(teamNames.map((t) => [t, { key: t, label: t, size: num(sizes[t]), n: 0 }]))
+  const small = { key: '*', label: 'Smaller teams', size: smallNames.reduce((s, t) => s + num(sizes[t]), 0), n: 0, teams: smallNames.length }
+  const byApp = new Map()
+  for (const r of rows) {
+    if (!r.app || !r.team || r.day < first || r.day > last) continue
+    const k = keyOf(r.team)
+    const col = k === '*' ? small : (cols.get(k) || cols.set(k, { key: k, label: k, size: 0, n: 0 }).get(k))
+    col.n += num(r.n)
+    const t = byApp.get(r.app) || byApp.set(r.app, { app: r.app, label: toolLabel(r.app), n: 0, byTeam: {} }).get(r.app)
+    t.n += num(r.n)
+    t.byTeam[k] = (t.byTeam[k] || 0) + num(r.n)
+  }
+  const teams = [...cols.values()].sort((a, b) => b.size - a.size || a.label.localeCompare(b.label))
+  if (small.size || small.n) teams.push(small)
+  for (const c of teams) c.perPerson = c.size ? c.n / c.size : null
+  const tools = [...byApp.values()].filter((t) => t.n > 0).sort((a, b) => b.n - a.n || a.label.localeCompare(b.label))
+  return { teams, tools, hasData: tools.length > 0 }
 }

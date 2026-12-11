@@ -1,7 +1,7 @@
 // npm test -w apps/hub — the tool usage counters' plain parts (shared/usage-core.js).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { planVisit, summariseUsage, usageToCsv, usageId, weekStart, monthStart, shiftDay, rangeDays, nzDay, toolLabel, VISIT_GAP_MS } from '../../../shared/usage-core.js'
+import { planVisit, summariseUsage, summariseTeams, teamSlug, teamUsageId, MIN_TEAM_SIZE, usageToCsv, usageId, weekStart, monthStart, shiftDay, rangeDays, nzDay, toolLabel, VISIT_GAP_MS } from '../../../shared/usage-core.js'
 // router.js listens for popstate on load, so give it a window to listen on.
 globalThis.window ??= { addEventListener() {}, location: { pathname: '/', hash: '', search: '' } }
 const { SECTIONS } = await import('../src/router.js')
@@ -131,4 +131,46 @@ test('every section of the hub has a name in the usage view (a new section must 
   // The hub's own pages are counted as 'hub-<page>' (hubRouteOf in App.jsx: people, manage, enquiries, news; home is 'hub').
   const missing = SECTIONS.map((s) => s.id).concat('hub', 'hub-people', 'hub-manage', 'hub-enquiries', 'hub-news').filter((id) => toolLabel(id) === id)
   assert.deepEqual(missing, [])
+})
+
+test('a team is named in a document id without spaces or symbols', () => {
+  assert.equal(teamSlug('Sales'), 'sales')
+  assert.equal(teamSlug('Service & Projects'), 'service-projects')
+  assert.equal(teamSlug('  /odd/ '), 'odd')
+  assert.equal(teamSlug(''), '')
+  assert.equal(teamUsageId('2026-12-11', 'asks', 'Service & Projects'), '2026-12-11_asks_service-projects')
+})
+
+const teamRows = [
+  { day: '2026-12-11', app: 'asks', team: 'Sales', n: 6 },
+  { day: '2026-12-10', app: 'asks', team: 'Engineers', n: 4 },
+  { day: '2026-12-11', app: 'schedule', team: 'Sales', n: 3 },
+  { day: '2026-12-11', app: 'schedule', team: 'Management', n: 5 }, // a team of 2: folded in
+  { day: '2026-12-11', app: 'asks', team: 'Admin', n: 1 },        // a team of 1: folded in
+  { day: '2026-12-11', app: 'asks', team: 'Gone', n: 2 },         // a team no longer on the staff list: folded in
+  { day: '2026-11-01', app: 'asks', team: 'Sales', n: 50 },       // outside the range
+]
+const sizes = { Sales: 6, Engineers: 4, Management: 2, Admin: 1 }
+
+test('visits by team: teams under the minimum size are added together, never shown alone', () => {
+  assert.equal(MIN_TEAM_SIZE, 3)
+  const t = summariseTeams(teamRows, 7, sizes, '2026-12-11')
+  assert.deepEqual(t.teams.map((c) => c.key), ['Sales', 'Engineers', '*'], 'biggest first, smaller teams last')
+  assert.equal(t.teams[2].label, 'Smaller teams')
+  assert.equal(t.teams[2].size, 3, 'their people added up (2 + 1)')
+  assert.equal(t.teams[2].n, 5 + 1 + 2)
+  assert.ok(!t.teams.some((c) => ['Management', 'Admin', 'Gone'].includes(c.key)), 'no small team has a column of its own')
+  assert.equal(t.teams[0].n, 9, 'Sales in range only')
+  assert.equal(t.teams[0].perPerson, 1.5)
+  const asks = t.tools.find((r) => r.app === 'asks')
+  assert.deepEqual(asks.byTeam, { Sales: 6, Engineers: 4, '*': 3 })
+  assert.equal(t.tools[0].app, 'asks', 'most visits first')
+  assert.ok(t.hasData)
+})
+
+test('no team counts gives an empty view, not a crash', () => {
+  const t = summariseTeams([], 7, sizes, '2026-12-11')
+  assert.equal(t.hasData, false)
+  assert.deepEqual(t.tools, [])
+  assert.equal(summariseTeams([], 7, {}, '2026-12-11').teams.length, 0)
 })
