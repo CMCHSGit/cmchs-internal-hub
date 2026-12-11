@@ -169,6 +169,17 @@ export default function App() {
   const showEnquiries = useEnquiriesBadge(user, profileReady)
   // A new hub page starts at the top, as a new page load would.
   useEffect(() => { window.scrollTo(0, 0) }, [page, route?.uid, route?.tab, route?.id])
+  // Which tools get opened (shared/usage.js): a count per tool per day, nothing about who. Counted when a section
+  // is shown and when the app comes back to the front; the same tool again within half an hour is the same visit.
+  // Loaded on demand, after the page is up, and never blocks it.
+  useEffect(() => {
+    if (!user || !profileReady || !configured) return
+    const count = () => import('../../../shared/usage.js').then(m => m.recordVisit(section)).catch(() => {})
+    count()
+    const back = () => { if (document.visibilityState === 'visible') count() }
+    document.addEventListener('visibilitychange', back)
+    return () => document.removeEventListener('visibilitychange', back)
+  }, [user?.uid, profileReady, section])
 
   // Sent here by a tool's sign-in check (/?next=/maintenance/): go back once signed in
   const next = nextPath()

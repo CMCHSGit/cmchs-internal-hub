@@ -102,6 +102,37 @@
 .activity-app { justify-self: start; max-width: 100%; padding: 1px 8px; border-radius: 999px; background: var(--surface-sunken, var(--border-subtle));
   color: var(--text-muted); font: var(--type-caption); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .activity-what { min-width: 0; color: var(--text-body); overflow-wrap: anywhere; }
+/* Tool usage (ToolUsage.jsx): a few totals, then one row per tool with a bar for its visits. */
+.usage-page { display: flex; flex-direction: column; gap: 14px; }
+.usage-intro { max-width: 760px; }
+.usage-seg { display: inline-flex; border: 1px solid var(--border-hairline); border-radius: var(--radius-md); overflow: hidden; }
+.usage-seg-btn { min-height: 36px; padding: 0 14px; border: 0; border-left: 1px solid var(--border-hairline); background: var(--surface-card);
+  color: var(--text-body); font: var(--weight-semibold) 14px/1 var(--font-body); cursor: pointer; }
+.usage-seg-btn:first-child { border-left: 0; }
+.usage-seg-btn.on { background: var(--chs-purple-20); color: var(--accent-fg); }
+.usage-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.usage-kpi { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; }
+.usage-kpi-value { font: var(--type-h2); color: var(--text-strong); }
+.usage-empty { padding: 16px; color: var(--text-muted); font: var(--type-body-sm); }
+.usage-list { padding: 0; overflow-x: auto; }
+.usage-table { width: 100%; border-collapse: collapse; font: var(--type-body-sm); }
+.usage-table th, .usage-table td { padding: 9px 14px; text-align: left; border-top: 1px solid var(--border-subtle); vertical-align: middle; }
+.usage-table thead th { border-top: 0; color: var(--text-muted); font: var(--type-caption); white-space: nowrap; }
+.usage-table tbody th { font-weight: var(--weight-semibold); color: var(--text-strong); white-space: nowrap; }
+.usage-table tbody tr:hover { background: var(--surface-subtle); }
+.usage-table tr.idle th, .usage-table tr.idle td { color: var(--text-muted); }
+.usage-num { text-align: right !important; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.usage-bar-col { min-width: 200px; }
+.usage-bar-col .usage-bar-track { display: inline-block; vertical-align: middle; width: calc(100% - 64px); height: 10px; border-radius: 5px; background: var(--border-subtle); overflow: hidden; }
+.usage-bar-fill { display: block; height: 100%; border-radius: 5px; background: var(--accent-fg); }
+.usage-fig { display: inline-block; width: 56px; margin-left: 8px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-strong); }
+.usage-about { padding: 12px 16px; }
+.usage-about summary { cursor: pointer; font: var(--type-body-strong); color: var(--text-strong); }
+.usage-about .st-note { margin-top: 8px; max-width: 760px; }
+@media (max-width: 699px) {
+  /* Narrow: the table scrolls sideways rather than squeezing the figures. */
+  .usage-table { min-width: 560px; }
+}
 @media (max-width: 899px) {
   /* Narrow: when and tool on one line, who and what below. */
   .activity-row { grid-template-columns: auto minmax(0, 1fr); }

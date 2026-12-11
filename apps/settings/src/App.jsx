@@ -18,7 +18,7 @@
    /settings/appearance. */
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { Activity, Bell, CalendarDays, ChevronLeft, ChevronRight, FolderKanban, Palette, ScrollText, ShieldCheck, Users, Wrench } from 'lucide-react'
+import { Activity, Bell, BarChart3, CalendarDays, ChevronLeft, ChevronRight, FolderKanban, Palette, ScrollText, ShieldCheck, Users, Wrench } from 'lucide-react'
 import { AuthProvider, useAuth } from '../../schedule/src/contexts/AuthContext'
 import AdminLock, { isUnlocked } from '../../schedule/src/components/AdminLock'
 import { Loading } from '../../../shared/ui/index.jsx'
@@ -31,6 +31,7 @@ const ScheduleSettings = lazy(() => import('../../schedule/src/pages/Settings.js
 const TrackerSettings = lazy(() => import('../../projects/src/settings-page.jsx'))
 const Jobs = lazy(() => import('./Jobs.jsx'))
 const ActivityLog = lazy(() => import('./ActivityLog.jsx'))
+const ToolUsage = lazy(() => import('./ToolUsage.jsx'))
 const PmTypes = lazy(() => import('../../maintenance/src/PmTypes.jsx'))
 
 const PAGES = [
@@ -43,6 +44,8 @@ const PAGES = [
   { group: 'Sections', admin: true, to: '/schedule', label: 'Staff schedule', Icon: CalendarDays, title: 'Staff schedule', sub: 'Location suggestions and the Excel import.' },
   { group: 'Sections', to: '/projects', label: 'Project tracker', Icon: FolderKanban, title: 'Project tracker', sub: 'Staff, categories, statuses, demo equipment and backups.' },
   { group: 'Sections', to: '/maintenance', label: 'Maintenance', Icon: Wrench, title: 'Maintenance', sub: 'The PM types a site can be scheduled for.' },
+  // Last, so the pages above keep their numbers (the routes below index PAGES).
+  { group: 'Admin', admin: true, to: '/usage', label: 'Tool usage', Icon: BarChart3, title: 'Tool usage', sub: 'Which tools get opened, and by how many people. Counts only.' },
 ]
 
 export default function App() {
@@ -120,6 +123,7 @@ function Layout() {
             <Route path="/notifications" element={<Page p={PAGES[3]}><AdminOnly><div className="page admin-page"><NotificationsTab /></div></AdminOnly></Page>} />
             <Route path="/jobs" element={<Page p={PAGES[4]}><AdminOnly><Jobs /></AdminOnly></Page>} />
             <Route path="/activity" element={<Page p={PAGES[5]}><AdminOnly><ActivityLog /></AdminOnly></Page>} />
+            <Route path="/usage" element={<Page p={PAGES[9]}><AdminOnly><ToolUsage /></AdminOnly></Page>} />
             {/* Has its own admin check and password, as it always had. */}
             <Route path="/schedule" element={<Page p={PAGES[6]}><ScheduleSettings /></Page>} />
             <Route path="/projects" element={<Page p={PAGES[7]}><TrackerSettings /></Page>} />
