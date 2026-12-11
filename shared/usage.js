@@ -4,10 +4,10 @@
 // tools themselves do nothing. Fire-and-forget, like the activity log: a failure (offline, rules not yet published)
 // only means that one visit is not counted, and never blocks or slows the page. The browser's memory of what it has
 // counted is per person (`hub:usage:<uid>`), so a shared phone counts each person once.
-import { doc, increment, setDoc } from 'firebase/firestore'
+import { doc, getDoc, increment, setDoc } from 'firebase/firestore'
 import { auth } from './firebase.js'
 import { firestore } from './firestore.js'
-import { planVisit, USAGE_COLLECTION } from './usage-core.js'
+import { planVisit, teamSlug, teamUsageId, TEAM_COLLECTION, USAGE_COLLECTION } from './usage-core.js'
 
 export { USAGE_COLLECTION } from './usage-core.js'
 
@@ -32,7 +32,27 @@ export async function recordVisit(app) {
       day: plan.day, app: plan.app,
       n: increment(add.n), ph: increment(add.ph), pw: increment(add.pw), u: increment(add.u), uw: increment(add.uw), um: increment(add.um),
     }, { merge: true })
+    await recordTeamVisit(user.uid, plan)
   } catch (e) {
     console.warn('[usage] not counted', e?.code || e)
+  }
+}
+
+/**
+ * The same visit counted against the person's team (their `users` record's team), in its own document so the totals above never
+ * depend on it. Nothing says who: a team's counter is shared by everyone in it. A person with no team yet is left out here only.
+ */
+async function recordTeamVisit(uid, plan) {
+  try {
+    const db = firestore()
+    const team = String((await getDoc(doc(db, 'users', uid))).data()?.team || '').trim().slice(0, 40)
+    if (!teamSlug(team)) return
+    const add = plan.add
+    await setDoc(doc(db, TEAM_COLLECTION, teamUsageId(plan.day, plan.app, team)), {
+      day: plan.day, app: plan.app, team,
+      n: increment(add.n), u: increment(add.u), uw: increment(add.uw), um: increment(add.um),
+    }, { merge: true })
+  } catch (e) {
+    console.warn('[usage] team not counted', e?.code || e)
   }
 }

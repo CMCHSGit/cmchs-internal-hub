@@ -218,6 +218,12 @@ browser remembers (in `hub:usage:<uid>`, never sent) the day, week and month it 
 of each, so adding `u`, `uw` and `um` up gives people without keeping any. Someone on two devices counts twice. The pages' addresses
 are never sent (they carry job and ask numbers); the tool is all it knows.
 
+**By team (11 Dec 2026).** Each visit is also added to `toolUsageTeams/{day}_{tool}_{team}` = `{ day, app, team, n, u, uw, um }`, where `team` is the team on
+the person's own `users` record (no team yet: left out of this only). A team's counter is shared by everyone in it, so it says which teams use a tool, not who. The rules
+check the team is the person's own. It is written apart from the totals, so the totals never depend on it. The page's **Visits by team** table adds teams of fewer than
+`MIN_TEAM_SIZE` (3) people together as "Smaller teams", counted from the staff list when the page is read, so no figure is one or two people's; change it in
+`shared/usage-core.js`. If someone changes team, their old visits stay with the old team. Tests: `rules/tests/toolusageteams-rules.test.mjs`, `apps/hub/tests/usage.test.mjs`. Rules need publishing as above.
+
 It is not the activity log: that is the record of changes (who did what) and stays so; opening a tool is not an action, and one line
 for each would drown it and fill the nightly Drive copy. Rules: `toolUsage` in `rules/firestore.rules` (anyone signed in adds one
 visit at a time, only admins read; tested in `rules/tests/toolusage-rules.test.mjs`) — **a push does not publish them**; until they
