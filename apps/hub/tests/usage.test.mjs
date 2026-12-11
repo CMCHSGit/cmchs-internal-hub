@@ -104,7 +104,9 @@ test('a tool nobody opened still has a row, and is named in the unused list; a t
   assert.deepEqual([idle.n, idle.lastDay], [0, ''])
   assert.ok(s.unused.includes('On call'))
   assert.ok(!s.unused.includes('Asks'))
-  assert.ok(!s.unused.includes('Hub'), 'the home page is not a tool to retire')
+  assert.ok(!s.unused.includes('Home page'), 'the home page is not a tool to retire')
+  assert.equal(toolLabel('equipment'), 'Demo tracker', 'the demo tracker is called what the header calls it')
+  assert.equal(toolLabel('hub-people'), 'People')
   assert.ok(!s.tools.some((t) => t.app === 'admin'), 'the old admin page is counted as Settings, so it is not a row of its own')
   assert.ok(s.tools.find((t) => t.app === 'zzz-new-tool'))
   assert.equal(toolLabel('zzz-new-tool'), 'zzz-new-tool')
@@ -126,6 +128,7 @@ test('the CSV has a line a tool, with the figures', () => {
 })
 
 test('every section of the hub has a name in the usage view (a new section must be added to the labels)', () => {
-  const missing = SECTIONS.map((s) => s.id).concat('hub').filter((id) => toolLabel(id) === id)
+  // The hub's own pages are counted as 'hub-<page>' (hubRouteOf in App.jsx: people, manage, enquiries, news; home is 'hub').
+  const missing = SECTIONS.map((s) => s.id).concat('hub', 'hub-people', 'hub-manage', 'hub-enquiries', 'hub-news').filter((id) => toolLabel(id) === id)
   assert.deepEqual(missing, [])
 })

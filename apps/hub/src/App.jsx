@@ -174,12 +174,14 @@ export default function App() {
   // Loaded on demand, after the page is up, and never blocks it.
   useEffect(() => {
     if (!user || !profileReady || !configured) return
-    const count = () => import('../../../shared/usage.js').then(m => m.recordVisit(section)).catch(() => {})
+    // The hub's own pages are counted one by one ('hub' is the home page; 'hub-people', 'hub-manage'…), a tool by its section id.
+    const key = section === 'hub' && route.page !== 'home' ? `hub-${route.page}` : section
+    const count = () => import('../../../shared/usage.js').then(m => m.recordVisit(key)).catch(() => {})
     count()
     const back = () => { if (document.visibilityState === 'visible') count() }
     document.addEventListener('visibilitychange', back)
     return () => document.removeEventListener('visibilitychange', back)
-  }, [user?.uid, profileReady, section])
+  }, [user?.uid, profileReady, section, route?.page])
 
   // Sent here by a tool's sign-in check (/?next=/maintenance/): go back once signed in
   const next = nextPath()

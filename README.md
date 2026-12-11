@@ -212,6 +212,7 @@ tools nobody opened. Download CSV for a meeting. It is the hub's version of the 
 `shared/usage-core.js` says what each counter is). The shell (`apps/hub/src/App.jsx`) adds one when a section is shown or the app
 comes back to the front, through `shared/usage.js`; **no tool does anything**, and a new section is counted by being in `SECTIONS`
 (a test checks it has a name in the view: add it to `APP_LABELS` in `shared/activity-core.js`, or `EXTRA_LABELS` in `usage-core.js`).
+The hub's own pages are counted one by one: `hub` is the home page, then `hub-people`, `hub-manage`, `hub-enquiries` and `hub-news` (counted this way from 11 Dec 2026; before that the home page's row held them all). The demo tracker is `equipment`, shown as "Demo tracker".
 The same tool again within 30 minutes in a browser is the same visit. People are counted per browser with the website's trick: the
 browser remembers (in `hub:usage:<uid>`, never sent) the day, week and month it last counted a tool, and sends 1 on its first visit
 of each, so adding `u`, `uw` and `um` up gives people without keeping any. Someone on two devices counts twice. The pages' addresses
