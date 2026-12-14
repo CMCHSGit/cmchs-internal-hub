@@ -6,11 +6,11 @@
      until the person taps its button; technicians are only ever added (manage.js buildAssignPlan, held to that again by the relay).
    `store` is passed in so the page can be tried without Firebase. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Badge, Button, Spinner, Toast, useConfirm, useToast } from '../../../shared/ui/index.jsx'
+import { Alert, Badge, Button, Spinner, Switch, Toast, useConfirm, useToast } from '../../../shared/ui/index.jsx'
 import { friendly, loadStaff, matchStaff } from './lookups.js'
 import { buildAssignPlan } from './manage.js'
 import {
-  COMPLETE_SHOWN, NEW_JOB_DAYS, OPEN_STAGES, SORTS, STALE_DAYS, ageLabel, annotate, arrange, daysSince, filterRows, fmtDate, loadDashboardJobs, readTechnicians, summarise,
+  COMPLETE_SHOWN, NEW_JOB_DAYS, OPEN_STAGES, SORTS, STALE_DAYS, ageLabel, annotate, arrange, daysSince, filterRows, fmtDate, loadDashboardJobs, readPeopleView, readTechnicians, summarise, writePeopleView,
 } from './dashboard.js'
 import { ChangeSheet, leaveFrom, stageTone, useChange } from './Jobs.jsx'
 import { Row, Sheet } from './Sheets.jsx'
@@ -22,6 +22,9 @@ const STALE_AFTER = 5 * 60 * 1000 // the list is read again when the tab is open
 
 const keep = (key, fallback = '') => { try { return sessionStorage.getItem('simprojobs.dash.' + key) ?? fallback } catch { return fallback } }
 const remember = (key, value) => { try { sessionStorage.setItem('simprojobs.dash.' + key, value) } catch { /* not kept */ } }
+// The "My people" view is kept on this computer until the person changes it (the other filters only until the tab is closed).
+const keepLong = (key) => { try { return localStorage.getItem(key) } catch { return null } }
+const rememberLong = (key, value) => { try { localStorage.setItem(key, value) } catch { /* not kept */ } }
 
 /** `#/dashboard?show=stale` (what the morning alert opens) starts on that flag. */
 const flagFromHash = () => {
@@ -138,8 +141,16 @@ export default function Dashboard({ call, companyId, who, store }) {
   const [sort, setSort] = useState(() => keep('sort', 'issued'))
   const [dir, setDir] = useState(() => keep('dir', 'desc'))
   const [limit, setLimit] = useState(SHOWN)
+  // "My people": show only the jobs of the chosen people, and (if asked) jobs nobody is on. Kept per Simpro company, on this computer.
+  const peopleKey = `simprojobs.dash.people.${companyId}`
+  const [people, setPeople] = useState(() => readPeopleView(keepLong(peopleKey)))
+  const peopleFor = useRef(peopleKey)
+  useEffect(() => {
+    if (peopleFor.current !== peopleKey) { peopleFor.current = peopleKey; setPeople(readPeopleView(keepLong(peopleKey))); return }
+    rememberLong(peopleKey, writePeopleView(people))
+  }, [people, peopleKey])
   useEffect(() => { remember('stage', view); remember('q', q); remember('tech', tech); remember('flag', flag); remember('sort', sort); remember('dir', dir) }, [view, q, tech, flag, sort, dir])
-  useEffect(() => { setLimit(SHOWN) }, [view, q, tech, flag, sort, dir])
+  useEffect(() => { setLimit(SHOWN) }, [view, q, tech, flag, sort, dir, people])
   // The morning alert opens #/dashboard?show=stale: follow it even when this tab is already open.
   useEffect(() => {
     const on = () => { const f = flagFromHash(); if (f) setFlag(f) }
@@ -199,9 +210,16 @@ export default function Dashboard({ call, companyId, who, store }) {
     return annotate(rows, { now: Date.now(), reads, watch, companyId })
   }, [jobs.open, jobs.complete, view, reads, watch, companyId, jobs.at])
   const stages = view === 'open' ? OPEN_STAGES : [view]
-  const forStage = useMemo(() => filterRows(all, { stages }), [all, view]) // eslint-disable-line react-hooks/exhaustive-deps
+  // The numbers above the table and the stage counts follow "My people" too, so they are the numbers for the jobs that view is about. While it is
+  // on, the Technician list below it is not used (the two would only get in each other's way).
+  // A Simpro that doesn’t list technicians can’t say whose a job is, so the view is left off rather than hiding every job.
+  const peopleNow = useMemo(() => (jobs.open?.columns?.technicians === false ? { ...people, on: false } : people), [people, jobs.open])
+  const forStage = useMemo(() => filterRows(all, { stages, people: peopleNow }), [all, view, peopleNow]) // eslint-disable-line react-hooks/exhaustive-deps
   const counts = useMemo(() => summarise(forStage), [forStage])
-  const shown = useMemo(() => filterRows(all, { q, stages, tech, flag }), [all, q, view, tech, flag]) // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = useMemo(() => filterRows(all, { q, stages, tech: peopleNow.on ? '' : tech, flag, people: peopleNow }), [all, q, view, tech, flag, peopleNow]) // eslint-disable-line react-hooks/exhaustive-deps
+  const staffName = (id) => (staff || []).find((s) => s.id === id)?.name || `Staff ${id}`
+  const addPerson = (id) => { if (Number.isInteger(id) && id > 0) setPeople((p) => (p.ids.includes(id) ? p : { ...p, ids: [...p.ids, id] })) }
+  const removePerson = (id) => setPeople((p) => ({ ...p, ids: p.ids.filter((x) => x !== id) }))
   // Pinning needs to know what is read: with the marks not loaded nothing is lifted (every old job would look unread).
   const { pinned, rest } = useMemo(() => arrange(shown, { sort, dir, pin: readsOk === true }), [shown, sort, dir, readsOk])
   const visibleRest = rest.slice(0, Math.max(0, limit - pinned.length))
@@ -279,8 +297,8 @@ export default function Dashboard({ call, companyId, who, store }) {
         </label>
         <label className="field">
           <span className="field-label">Technician</span>
-          <select className="sj-select sd-select" value={tech} disabled={!staff && !staffError} onChange={(e) => setTech(e.target.value)}>
-            <option value="">{!staff && !staffError ? 'Loading staff…' : 'Anyone'}</option>
+          <select className="sj-select sd-select" value={peopleNow.on ? '' : tech} disabled={peopleNow.on || (!staff && !staffError)} title={peopleNow.on ? 'My people is on: it chooses the technicians' : undefined} onChange={(e) => setTech(e.target.value)}>
+            <option value="">{peopleNow.on ? 'My people (see below)' : !staff && !staffError ? 'Loading staff…' : 'Anyone'}</option>
             <option value="none">No one assigned</option>
             {me && <option value={String(me.id)}>Me ({me.name})</option>}
             {(staff || []).filter((s) => !me || s.id !== me.id).map((s) => <option key={s.id} value={String(s.id)}>{s.name}{s.type === 'contractor' ? ' (contractor)' : ''}</option>)}
@@ -301,6 +319,22 @@ export default function Dashboard({ call, companyId, who, store }) {
               {label}{stageCount(v) != null ? ` (${stageCount(v)})` : ''}
             </button>
           ))}
+        </div>
+        <div className="sd-people" role="group" aria-label="My people">
+          <Switch checked={people.on} onChange={(on) => setPeople((p) => ({ ...p, on }))} label="Only show my people’s jobs" />
+          {people.ids.map((id) => (
+            <button key={id} type="button" className="tag tag-selected sd-person" onClick={() => removePerson(id)} aria-label={`Take ${staffName(id)} out of my people`} title="Take out of my people">
+              {staffName(id)} <span aria-hidden="true">×</span>
+            </button>
+          ))}
+          <select className="sj-select sd-select sd-add-person" value="" disabled={!staff} aria-label="Add a person to my people" onChange={(e) => { addPerson(Number(e.target.value)); e.target.value = '' }}>
+            <option value="">{!staff ? 'Loading staff…' : people.ids.length ? 'Add another person…' : 'Add a person…'}</option>
+            {me && !people.ids.includes(me.id) && <option value={String(me.id)}>Me ({me.name})</option>}
+            {(staff || []).filter((s) => !people.ids.includes(s.id) && (!me || s.id !== me.id)).map((s) => <option key={s.id} value={String(s.id)}>{s.name}{s.type === 'contractor' ? ' (contractor)' : ''}</option>)}
+          </select>
+          <Switch checked={people.unassigned} onChange={(unassigned) => setPeople((p) => ({ ...p, unassigned }))} label="Also show jobs with no technician" />
+          {people.on && !people.ids.length && <span className="sj-hint">Add at least one person{people.unassigned ? '; until then only jobs with no technician are shown' : ''}.</span>}
+          {people.on && degraded?.technicians === false && <span className="sj-hint">This Simpro doesn’t list technicians, so this can’t be worked out.</span>}
         </div>
         <div className="sd-refresh">
           {jobs.busy ? <span className="sj-busy"><Spinner size={16} /> Reading Simpro…</span> : jobs.at ? <span className="sj-hint">Updated {clock(jobs.at)}</span> : null}

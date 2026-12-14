@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  COLUMN_SETS, NEW_JOB_DAYS, PAGE, STALE_DAYS, ageLabel, annotate, arrange, dashRow, daysSince, filterRows, fmtDate, loadDashboardJobs, parseWhen, sortRows, stageSince, summarise,
+  COLUMN_SETS, NEW_JOB_DAYS, PAGE, STALE_DAYS, ageLabel, annotate, arrange, dashRow, daysSince, filterRows, fmtDate, inPeopleView, loadDashboardJobs, parseWhen, readPeopleView, sortRows, stageSince, summarise, writePeopleView,
 } from '../src/dashboard.js'
 import { makeCall } from '../../testbench/src/simpro-api.js'
 
@@ -194,4 +194,36 @@ test('the newest Complete jobs are read, capped, newest first; a Simpro that is 
   assert.equal(r.capped, true)
   assert.equal(r.rows[0].id, 100 + PAGE + 9, 'the newest')
   await assert.rejects(() => loadDashboardJobs(fakeSimpro([], { fail: 500 }).call, 1), /Jobs:/)
+})
+
+test('my people: the chosen people’s jobs, and jobs nobody is on, while it is switched on', () => {
+  const list = annotate(rows([
+    raw(1, { Technicians: [T5] }), raw(2, { Technicians: [T6] }), raw(3, { Technicians: [T5, T6] }), raw(4, { Technicians: [] }), raw(5, { Technicians: [7] }),
+  ]), { now: NOW })
+  const ids = (people, more = {}) => filterRows(list, { people, ...more }).map((r) => r.id).sort()
+  assert.deepEqual(ids({ on: true, ids: [5], unassigned: true }), [1, 3, 4], 'Peter, and the job nobody is on')
+  assert.deepEqual(ids({ on: true, ids: [5], unassigned: false }), [1, 3], 'Peter only')
+  assert.deepEqual(ids({ on: true, ids: [5, 6], unassigned: false }), [1, 2, 3], 'two people: a job with either of them')
+  assert.deepEqual(ids({ on: true, ids: [], unassigned: true }), [4], 'no one chosen yet: only the unassigned jobs')
+  assert.deepEqual(ids({ on: true, ids: [], unassigned: false }), [], 'nothing chosen, nothing asked for')
+  assert.deepEqual(ids({ on: false, ids: [5], unassigned: false }), [1, 2, 3, 4, 5], 'switched off: every job, the choice is kept but not used')
+  assert.deepEqual(ids(null), [1, 2, 3, 4, 5])
+  assert.deepEqual(ids({ on: true, ids: [5, 6], unassigned: true }, { q: 'alex' }), [2, 3], 'it works together with the other filters')
+  assert.deepEqual(ids({ on: true, ids: ['5'], unassigned: false }), [1, 3], 'ids kept as text still match')
+})
+
+test('my people: a Simpro that doesn’t list technicians has no unassigned jobs to include', () => {
+  const none = rows([{ ...raw(1), Technicians: undefined }]).map((r) => ({ ...r, hasTechs: false }))
+  assert.equal(inPeopleView(none[0], { on: true, ids: [5], unassigned: true }), false)
+  assert.equal(inPeopleView(none[0], { on: false, ids: [5], unassigned: true }), true)
+})
+
+test('my people: what is kept is read back safely', () => {
+  assert.deepEqual(readPeopleView(writePeopleView({ on: true, ids: [5, 6], unassigned: false })), { on: true, ids: [5, 6], unassigned: false })
+  assert.deepEqual(readPeopleView(null), { on: false, ids: [], unassigned: true }, 'nothing kept yet: off, and jobs nobody is on included once it is on')
+  assert.deepEqual(readPeopleView('not json {'), { on: false, ids: [], unassigned: true })
+  assert.deepEqual(readPeopleView('42'), { on: false, ids: [], unassigned: true })
+  assert.deepEqual(readPeopleView({ on: 'yes', ids: [5, '5', 0, -1, 2.5, 'x', null, 6], unassigned: 0 }), { on: false, ids: [5, 6], unassigned: true }, 'only a real true switches it on; bad and repeated ids are dropped')
+  assert.deepEqual(readPeopleView({ ids: 'nope' }), { on: false, ids: [], unassigned: true })
+  assert.equal(readPeopleView({ on: true, unassigned: false }).unassigned, false)
 })

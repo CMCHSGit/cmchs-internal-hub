@@ -175,6 +175,9 @@ body.sj-lock { overflow: hidden; }
 .sd-sort-row { display: flex; gap: 8px; }
 .sd-sort-row .sd-select { flex: 1; min-width: 0; }
 .sd-stages, .sd-refresh { grid-column: 1 / -1; }
+.sd-people { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+.sd-person { min-height: 36px; }
+.sd-add-person { width: auto; min-width: 190px; max-width: 100%; }
 .sd-refresh { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
 @media (max-width: 599px) { .sd-search { grid-column: 1 / -1; } }
 
