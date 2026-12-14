@@ -120,14 +120,45 @@ export const FLAGS = [
   ['unassigned', 'No technician'],
 ]
 
+// ── "My people": a view that is kept from one visit to the next ───────────────────────────────
+
+/** Nothing chosen, switched off, and jobs nobody is on included once it is switched on. */
+export const NO_PEOPLE = Object.freeze({ on: false, ids: Object.freeze([]), unassigned: true })
+
+/** A people view from whatever was kept (text or an object): a bad or old one is the empty view, never an error. Ids are unique whole numbers. */
+export function readPeopleView(kept) {
+  let v = kept
+  if (typeof v === 'string') { try { v = JSON.parse(v) } catch { v = null } }
+  if (!v || typeof v !== 'object') return { on: false, ids: [], unassigned: true }
+  const seen = new Set()
+  const ids = (Array.isArray(v.ids) ? v.ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0 && !seen.has(n) && seen.add(n))
+  return { on: v.on === true, ids, unassigned: v.unassigned !== false }
+}
+
+/** The text that is kept for a people view. */
+export const writePeopleView = (v) => JSON.stringify(readPeopleView(v))
+
+/**
+ * Does this job belong in the view? Always, while the view is off. On: a job with one of the chosen people on it, or (when asked for) a job
+ * nobody is on. A Simpro that doesn't list technicians can't say who is on a job, so then no job counts as unassigned.
+ */
+export function inPeopleView(row, view) {
+  if (!view?.on) return true
+  const ids = new Set((view.ids || []).map(Number))
+  if (row.techs.some((t) => ids.has(Number(t.id)))) return true
+  return view.unassigned !== false && row.hasTechs !== false && row.techs.length === 0
+}
+
 /**
  * `q` words must all be in the job (number, title, customer, site, status, technicians); `stages` is a list of stage names ([] = any);
- * `tech` is '' (anyone), 'none' (nobody assigned) or a staff id; `flag` is one of FLAGS.
+ * `tech` is '' (anyone), 'none' (nobody assigned) or a staff id; `flag` is one of FLAGS; `people` is a people view (readPeopleView), which
+ * only narrows the list while it is switched on.
  */
-export function filterRows(rows, { q = '', stages = [], tech = '', flag = '' } = {}) {
+export function filterRows(rows, { q = '', stages = [], tech = '', flag = '', people = null } = {}) {
   const words = String(q).toLowerCase().split(/\s+/).map((w) => w.replace(/^#/, '')).filter(Boolean)
   return rows.filter((r) => {
     if (stages.length && !stages.includes(r.stage)) return false
+    if (people && !inPeopleView(r, people)) return false
     if (tech === 'none' ? r.techs.length > 0 : tech && !r.techs.some((t) => String(t.id) === String(tech))) return false
     if (flag === 'look' && !r.look) return false
     if (flag === 'stale' && !r.stale) return false
