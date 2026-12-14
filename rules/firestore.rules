@@ -115,6 +115,8 @@ service cloud.firestore {
         && n.keys().hasOnly(['scheduleReminder', 'asksSummary', 'demoReminders', 'deliveries', 'simproJobs'])
         && n.get('scheduleReminder', true) is bool
         && n.get('asksSummary', true) is bool
+        // Simpro Jobs: the morning alert for jobs left a month in Pending or In progress (the proxy's simproJobAlertRun_).
+        && n.get('simproJobs', true) is bool
         // The demo tracker's due-soon and booking pushes (step 5D).
         && n.get('demoReminders', true) is bool
         // Deliveries: trucks asked for, booked, cancelled, and the morning reminder (notifyDelivery_).
@@ -123,8 +125,6 @@ service cloud.firestore {
 
     function isHRNewPerson() {
       let d = request.resource.data;
-        // Simpro Jobs: the morning alert for jobs left a month in Pending or In progress (the proxy's simproJobAlertRun_).
-        && n.get('simproJobs', true) is bool
       return d.keys().hasOnly(['displayName', 'email', 'team', 'role', 'pending', 'workMobile', 'createdAt'])
         && d.role == 'user' && d.pending == true;
     }
@@ -680,14 +680,6 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // The Test Bench's finished tests (internal.chsnz.co.nz/testbench/), kept so
-    // every engineer sees them under Previous tests, not just the laptop that
-    // ran them (apps/testbench/src/bench-tests.js). benchTests is the one line
-    // the list reads; benchTestData is the whole test (one JSON string, a few
-    // dozen KB), read only when someone opens it. The Bench's teams read; the
-    // engineer who shared a test, or an admin, changes or removes it; nobody
-    // can put a test under another person's email.
-    function canBench() {
     // Simpro Jobs dashboard (apps/simprojobs/src/store.js, internal.chsnz.co.nz/simprojobs/). Whoever may use Simpro in the hub (an admin,
     // or someone an admin gave simproAccess: the same rule the Simpro relay applies) reads and writes these; nobody else sees them.
     function hasSimproAccess() {
@@ -716,6 +708,14 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // The Test Bench's finished tests (internal.chsnz.co.nz/testbench/), kept so
+    // every engineer sees them under Previous tests, not just the laptop that
+    // ran them (apps/testbench/src/bench-tests.js). benchTests is the one line
+    // the list reads; benchTestData is the whole test (one JSON string, a few
+    // dozen KB), read only when someone opens it. The Bench's teams read; the
+    // engineer who shared a test, or an admin, changes or removes it; nobody
+    // can put a test under another person's email.
+    function canBench() {
       return isSignedIn() && (
         isAdmin() ||
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('team', '') in ['Admin', 'Management', 'Engineers', 'Application']

@@ -73,6 +73,15 @@ test('jobs no longer open are removed only when the list was complete', () => {
   assert.deepEqual(plan([], watch, false).deletes, [])
 })
 
+test('a list that suddenly lacks most of what was recorded does not wipe the records', () => {
+  const watch = {}
+  for (let i = 1; i <= 40; i++) watch['3-' + i] = { stage: 'Pending', since: ago(5) }
+  const wiped = plan([], watch, true)
+  assert.deepEqual(wiped.deletes, [], 'an empty answer from Simpro is not 40 jobs closing at once')
+  const few = plan([...Array(35).keys()].map((i) => ({ id: i + 1, stage: 'Pending', issued: ago(5) })), watch, true)
+  assert.equal(few.deletes.length, 5, 'a handful closing is real')
+})
+
 test('stages other than Pending and In progress are ignored', () => {
   const p = plan([{ id: 1, stage: 'Complete', issued: ago(400), modified: ago(400) }, { id: 2, stage: 'Invoiced', issued: ago(400) }])
   assert.deepEqual(p.writes, [])

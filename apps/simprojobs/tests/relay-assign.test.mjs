@@ -81,6 +81,16 @@ test('the reach: only added to, on a job that is not invoiced or archived', () =
   assert.match(e.scope(JOB + '99', { Technicians: [5] }), /could not show \(404\)/)
 })
 
+test('technicians Simpro shows in a form that cannot be read are a reason to stop, never to carry on with fewer people to keep', () => {
+  const e = env({
+    1: { Stage: 'Pending', Technicians: null },
+    2: { Stage: 'Pending', Technicians: [{ Name: 'No id' }, P5] },
+    3: { Stage: 'Pending', Technicians: [null] },
+    4: { Stage: 'Pending', Technicians: 5 },
+  })
+  for (const id of [1, 2, 3, 4]) assert.match(e.scope(JOB + id, { Technicians: [6] }), /cannot be checked/, 'job ' + id)
+})
+
 test('the address is the job’s own and nothing else gains a way to set technicians', () => {
   const e = env()
   assert.equal(e.allowed('patch', JOB + '1'), true)

@@ -2365,7 +2365,11 @@ function simproJobsScopeError_(method, path, who, body) {
     if (!tj.ok || !tj.json) return 'is for a job Simpro could not show (' + tj.code + ')';
     if (SIMPRO_JOBS_EDITABLE_STAGES.indexOf(tj.json.Stage) === -1) return 'is for a job that is ' + String(tj.json.Stage) + ', so its technicians can no longer be changed here';
     if (!Object.prototype.hasOwnProperty.call(tj.json, 'Technicians')) return 'is for a job whose technicians Simpro does not show, so it cannot be checked that nobody is taken off';
-    const have = simproJobsTechnicianIds_(tj.json.Technicians);
+    // Anything Simpro shows that can't be read as a list of staff ids is a reason to stop, not to carry on with fewer people to keep.
+    const rawTech = tj.json.Technicians;
+    if (!Array.isArray(rawTech)) return 'is for a job whose technicians Simpro shows in a form that cannot be checked, so it cannot be checked that nobody is taken off';
+    const have = simproJobsTechnicianIds_(rawTech);
+    if (have.length !== rawTech.length) return 'is for a job whose technicians Simpro shows in a form that cannot be checked, so it cannot be checked that nobody is taken off';
     const wanted = body.Technicians;
     const missing = have.filter(function (id) { return wanted.indexOf(id) === -1; });
     if (missing.length) return 'would take ' + (missing.length === 1 ? 'a technician' : missing.length + ' technicians') + ' off the job: technicians can only be added here';
@@ -3145,7 +3149,10 @@ function simproJobAlertPlan_(company, jobs, watch, nowMs, complete) {
     if (isDue) { dueKeys.push(key); due[j.stage]++; }
     if (!same) writes.push({ key: key, id: j.id, stage: j.stage, since: since });
   });
-  const deletes = complete ? Object.keys(watch).filter(function(k) { return !seen[k] && k.indexOf(company + '-') === 0; }) : [];
+  let deletes = complete ? Object.keys(watch).filter(function(k) { return !seen[k] && k.indexOf(company + '-') === 0; }) : [];
+  // Simpro answering 200 with an empty or much shorter list (an outage, a changed filter) must not wipe the records: that would restart every
+  // In progress job's clock and send the whole backlog again. Real closures are a few at a time.
+  if (deletes.length > 20 && deletes.length * 2 > Object.keys(watch).length) deletes = [];
   return { writes: writes, dueKeys: dueKeys, due: due, deletes: deletes };
 }
 
