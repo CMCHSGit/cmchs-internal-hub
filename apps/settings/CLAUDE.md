@@ -53,6 +53,7 @@ asks for the admin password, compared as a SHA-256 in the browser and remembered
 | `notifications.{scheduleReminder, asksSummary, demoReminders, deliveries}` | You → Notifications (own); Everyone's notifications (admin) | `remind.mjs`, `summary.mjs`, proxy `hubDemoOff_` | own via `isOwnNotifications` (exactly these keys, booleans); admin. **Missing means on.** |
 | `fcmTokens[]` | the turn-on flows (below) | every push sender; device counts in Everyone's notifications | own (no shape check) |
 | `homeLayout {quick}` | home hero → Customise (`apps/hub/src/home-layout.js`) | the home page | own via `isHomeLayout` |
+| `toolbarLayout {items, search, account}` | the pencil in the header (`apps/hub/src/toolbar-layout.js`) | the person's own header toolbar | own via `isToolbarLayout` (**not yet published**, 14 Dec 2026) |
 | `displayName`, `workMobile`, `email` | hub People (own, HR) | everywhere | own (name, mobile), HR, admin |
 
 A new field a person sets on themselves means changing `isOwnSafeUpdate` in `rules/firestore.rules` and its test, and pasting the

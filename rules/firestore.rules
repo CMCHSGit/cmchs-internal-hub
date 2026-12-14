@@ -95,11 +95,13 @@ service cloud.firestore {
     function isOwnSafeUpdate() {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
       // Not the team: only an admin or HR sets that (Settings → People and access, People).
-      return changed.hasOnly(['fcmTokens', 'displayName', 'workMobile', 'notifications', 'homeLayout'])
+      return changed.hasOnly(['fcmTokens', 'displayName', 'workMobile', 'notifications', 'homeLayout', 'toolbarLayout'])
         // Settings → Your notifications: your own reminders on or off, nothing else in there.
         && (!changed.hasAny(['notifications']) || isOwnNotifications(request.resource.data.notifications))
         // The home page's icon row: { quick: [tool ids and { label, url } links] }, at most 30.
         && (!changed.hasAny(['homeLayout']) || isHomeLayout(request.resource.data.homeLayout))
+        // The header toolbar: { items: [tab ids and folders], search, account }, at most 40 entries (the hub's toolbar-ops.js).
+        && (!changed.hasAny(['toolbarLayout']) || isToolbarLayout(request.resource.data.toolbarLayout))
         && (!changed.hasAny(['displayName']) || isShortText(request.resource.data.displayName, 1, 80))
         && (!changed.hasAny(['workMobile']) || isShortText(request.resource.data.workMobile, 0, 40));
     }
@@ -110,11 +112,19 @@ service cloud.firestore {
       return h is map && h.keys().hasOnly(['quick']) && h.get('quick', []) is list && h.get('quick', []).size() <= 30;
     }
 
+    function isToolbarLayout(t) {
+      return t is map && t.keys().hasOnly(['items', 'search', 'account'])
+        && t.get('items', []) is list && t.get('items', []).size() <= 40
+        && t.get('search', 'box') in ['box', 'icon'] && t.get('account', 'full') in ['full', 'icon'];
+    }
+
     function isOwnNotifications(n) {
       return n is map
-        && n.keys().hasOnly(['scheduleReminder', 'asksSummary', 'demoReminders', 'deliveries'])
+        && n.keys().hasOnly(['scheduleReminder', 'asksSummary', 'demoReminders', 'deliveries', 'simproJobs'])
         && n.get('scheduleReminder', true) is bool
         && n.get('asksSummary', true) is bool
+        // Simpro Jobs: the morning alert for jobs left a month in Pending or In progress (the proxy's simproJobAlertRun_).
+        && n.get('simproJobs', true) is bool
         // The demo tracker's due-soon and booking pushes (step 5D).
         && n.get('demoReminders', true) is bool
         // Deliveries: trucks asked for, booked, cancelled, and the morning reminder (notifyDelivery_).
@@ -675,6 +685,34 @@ service cloud.firestore {
     // signed-in person writes here. Only admins read it.
     match /jobRuns/{id} {
       allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Simpro Jobs dashboard (apps/simprojobs/src/store.js, internal.chsnz.co.nz/simprojobs/). Whoever may use Simpro in the hub (an admin,
+    // or someone an admin gave simproAccess: the same rule the Simpro relay applies) reads and writes these; nobody else sees them.
+    function hasSimproAccess() {
+      return isSignedIn() && (isAdmin() || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('simproAccess', false) == true);
+    }
+    // "Mark as read": one note per job for the whole team, { companyId, jobId, readAt, by, byName }, under the id <companyId>-<jobId>.
+    // It is a note in the hub, not a change in Simpro. The note is the signed-in person's own (`by`), with the server's time, so nobody
+    // can make it look as if someone else (or an earlier day) cleared a job. Anyone with access may take a mark off again.
+    match /simproJobReads/{key} {
+      allow read: if hasSimproAccess();
+      allow create, update: if hasSimproAccess()
+        && request.resource.data.keys().hasOnly(['companyId', 'jobId', 'readAt', 'by', 'byName'])
+        && request.resource.data.keys().hasAll(['companyId', 'jobId', 'readAt', 'by', 'byName'])
+        && request.resource.data.companyId is int && request.resource.data.companyId > 0
+        && request.resource.data.jobId is int && request.resource.data.jobId > 0
+        && key == string(request.resource.data.companyId) + '-' + string(request.resource.data.jobId)
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.readAt == request.time
+        && request.resource.data.byName is string && request.resource.data.byName.size() <= 80;
+      allow delete: if hasSimproAccess();
+    }
+    // What the morning timer has seen (the proxy's simproJobAlertRun_, as a back-office account the rules don't apply to): the day it
+    // first saw each open job in its stage, and when it sent the "over a month" alert. People read it; nobody signed in writes it.
+    match /simproJobWatch/{key} {
+      allow read: if hasSimproAccess();
       allow write: if false;
     }
 

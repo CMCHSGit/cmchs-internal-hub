@@ -44,6 +44,7 @@ and hero line go; Asks unreadable → panel goes).
 | `src/needs.js`, `NeedsYou.jsx` | "Needs you": pure `needsYou({ badges, asks })` over the header-tab counts (`shared/badges.js`) and the asks summary. A new section count shows automatically; add it to the list in `needs.js` to word it. |
 | `src/tools.js` + root `tools.json` | The tool list: category order and stripe colours, `SERVICE_TOOL_IDS` (in the Service menu, not the home grid), search, recent tools (`hub:recent`), `opensInTab`, `openPhoneApp`. Icons must be in `Icon.jsx`'s map (Lucide; unknown → link icon). |
 | `src/home-layout.js`, `HomeCustomise.jsx` | The quick-launch row: tool ids and `{ label, url }` links, max 30, `safeUrl` only (https or a path on this site). Saved to `users/{uid}.homeLayout = { quick: [...] }` and localStorage `hub:home-layout:<uid>`. |
+| `src/toolbar-layout.js`, `toolbar-ops.js`, `ToolbarEditor.jsx` | Each person's own **header toolbar** (the pencil beside Settings, wide screens only; phones keep the bottom tabs). `toolbar-layout.js` has the catalogue (the hub's tabs, then every other tool in `tools.json`; `NAV` lives here), the default, and `useToolbarLayout`: `users/{uid}.toolbarLayout = { items, search: 'box'\|'icon', account: 'full'\|'icon' }` plus localStorage `hub:toolbar:<uid>`, read from Firestore once per tab session. `toolbar-ops.js` is pure and tested (`tests/toolbar.test.mjs`): `items` are ids or `{ folder, items }`, folders hold two or more tools (never the Service menu, never a folder), `applyDrop` (before / after / into). `ToolbarEditor.jsx` is the panel under the header (drag, or the small buttons for the keyboard). `Header.jsx` draws it live from the draft; `TabMenu` is the shared drop-down (Service and folders). Only ever read back for the signed-in person. |
 | `src/Calendar.jsx` + root `events.json` | "Coming up": `events.json` plus NZ public holidays from the schedule's list (never type holidays in). |
 | `src/PushPrompt.jsx` | "Turn on notifications?" on phones only, until that phone is registered (`users/{uid}.fcmTokens`). |
 | `src/People.jsx` / `people.js` | The staff directory and HR profiles (`#/people`). **Read `PEOPLE.md` (this folder) before changing it**: its data, who may edit what, the email-keyed private records, placeholders and first sign-in. |
@@ -63,11 +64,11 @@ and hero line go; Asks unreadable → panel goes).
 ## Where data lives
 
 - **Firestore, the staff schedule's project:** `users`, `schedules`, `oncall` (read only, by `today.js`);
-  `users/{uid}.homeLayout` (own record, `isHomeLayout` in `rules/firestore.rules`); `announcements` (+ `/comments`)
+  `users/{uid}.homeLayout` and `users/{uid}.toolbarLayout` (own record, `isHomeLayout` / `isToolbarLayout` in `rules/firestore.rules`); `announcements` (+ `/comments`)
   and `announcementPhotos`; `settings/toolNews` (new tools not to announce); `newsInbox` (emailed team updates; written only by the Apps Script); `asks` (read, via Asks' rules); `hubRequests` (Manage); `webEnquiries` (the Enquiries tab; written only by the Apps Script).
 - **In the repo:** `tools.json`, `events.json`, the old `announcements.json` (until "Move into Manage"), photos in
   `apps/hub/public/news/`.
-- **Per browser (localStorage, prefixed `hub:`):** `hub:home-layout:<uid>`, `hub:recent`, `hub:start`;
+- **Per browser (localStorage, prefixed `hub:`):** `hub:home-layout:<uid>`, `hub:toolbar:<uid>`, `hub:recent`, `hub:start`;
   `asks:seen` is shared with Asks on purpose. Session: `hub:chunkReload`.
 
 ## Rules for changes
