@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { Boxes, CalendarDays, ChevronDown, ClipboardList, Ellipsis, FolderKanban, Home as HomeIcon, Inbox, Mail, Moon, Settings, Sun, Users, Wrench } from 'lucide-react'
+import { ChevronDown, Ellipsis, Folder, Moon, Pencil, Settings, Sun, Wrench } from 'lucide-react'
 import { initialsOf, signOutUser } from '../../../shared/session.js'
 import { currentTheme, setTheme } from '../../../shared/tool-chrome.js'
 import Icon from './Icon.jsx'
 import { serviceTools, groupStyle, serviceGroupOf } from './tools.js'
 import { openSearch } from './Palette.jsx'
 import { EVENT, KEY, badgeText, readAll } from '../../../shared/badges.js'
+import { NAV, byId, available, useToolbarLayout, clean } from './toolbar-layout.js'
+import { isFolder } from './toolbar-ops.js'
+import ToolbarEditor from './ToolbarEditor.jsx'
+import { Toast, useToast } from './ui.jsx'
 
 /** A section's count of things needing you (shared/badges.js), kept up to date across this browser's tabs. */
 function useBadge(id) {
@@ -40,7 +44,7 @@ function SearchButton() {
 }
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 
-function Account({ user }) {
+function Account({ user, compact = false }) {
   const [open, setOpen] = useState(false)
   const box = useRef(null)
 
@@ -54,14 +58,16 @@ function Account({ user }) {
     <div className="account" ref={box}>
       <button className="account-btn" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-haspopup="menu" aria-label={`Account: ${user.displayName || user.email} (sign out)`}>
         <span className="avatar">{initialsOf(user)}</span>
-        <span className="account-text wide-only">
-          <span className="account-name">{user.displayName || user.email}</span>
-          <span className="caption">{user.email}</span>
-        </span>
+        {!compact && (
+          <span className="account-text wide-only">
+            <span className="account-name">{user.displayName || user.email}</span>
+            <span className="caption">{user.email}</span>
+          </span>
+        )}
       </button>
       {open && (
         <div className="menu" role="menu">
-          <div className="menu-head narrow-only">
+          <div className={compact ? 'menu-head menu-head-always' : 'menu-head narrow-only'}>
             <span className="account-name">{user.displayName || user.email}</span>
             <span className="caption">{user.email}</span>
           </div>
@@ -94,8 +100,8 @@ function ThemeButton() {
   )
 }
 
-/** The Service tab: hover or click for the service tools (Service orders, Ansur reports, PDF Editor, Simpro sync, PM Schedule). */
-function ServiceMenu({ on }) {
+/** A tab that opens a drop-down on hover or click: the Service menu, and each folder on someone's toolbar. */
+function TabMenu({ on, label, glyph, children }) {
   const [open, setOpen] = useState(false)
   const box = useRef(null)
   const timer = useRef(0), pointer = useRef('mouse')
@@ -114,22 +120,61 @@ function ServiceMenu({ on }) {
       <button type="button" className={`nav-tab nav-tab-btn ${on ? 'on' : ''}`} aria-expanded={open} aria-haspopup="menu"
         onPointerDown={e => { pointer.current = e.pointerType }}
         onClick={() => setOpen(o => (pointer.current === 'mouse' ? true : !o))}>
-        Service <ChevronDown size={14} aria-hidden="true" className="nav-caret" />
+        {glyph}{label} <ChevronDown size={14} aria-hidden="true" className="nav-caret" />
       </button>
-      {open && (
-        <div className="menu nav-dropdown" role="menu">
-          <a className="menu-item" role="menuitem" href="/service/" onClick={() => setOpen(false)}>
+      {open && <div className="menu nav-dropdown" role="menu">{children(() => setOpen(false))}</div>}
+    </div>
+  )
+}
+
+/** The Service tab: the service tools (Service orders, Ansur reports, PDF Editor, Simpro sync, PM Schedule). */
+function ServiceMenu({ on }) {
+  return (
+    <TabMenu on={on} label="Service">
+      {close => (
+        <>
+          <a className="menu-item" role="menuitem" href="/service/" onClick={close}>
             <Icon name="wrench" size={16} /> All service tools
           </a>
           {serviceTools.map((t, i) => (
             // In colour groups (tools.js): the first tool of each group has a little space above it.
-            <a key={t.id} className={`menu-item svc-item${i && serviceGroupOf(t.id) !== serviceGroupOf(serviceTools[i - 1].id) ? ' svc-start' : ''}`} role="menuitem" href={t.link} style={groupStyle(t.id)} title={serviceGroupOf(t.id).name} onClick={() => setOpen(false)}>
+            <a key={t.id} className={`menu-item svc-item${i && serviceGroupOf(t.id) !== serviceGroupOf(serviceTools[i - 1].id) ? ' svc-start' : ''}`} role="menuitem" href={t.link} style={groupStyle(t.id)} title={serviceGroupOf(t.id).name} onClick={close}>
               <Icon name={t.icon} size={16} /> {t.short || t.name}
             </a>
           ))}
-        </div>
+        </>
       )}
-    </div>
+    </TabMenu>
+  )
+}
+
+const EntryGlyph = ({ e, size }) => (e.Glyph ? <e.Glyph size={size} aria-hidden="true" /> : <Icon name={e.icon || 'link'} size={size} />)
+const linkProps = e => (e.tab ? { target: '_blank', rel: 'noopener' } : {})
+
+/** One person's own tabs (toolbar-layout.js): the hub's tabs, any tool they put there, and their folders. */
+function NavTabs({ items, page, enquiries }) {
+  return (
+    <nav className="nav-tabs wide-only" aria-label="Hub">
+      {items.map((it, i) => {
+        if (isFolder(it)) {
+          const kids = it.items.filter(id => available(id, { enquiries })).map(id => byId.get(id))
+          if (!kids.length) return null
+          return (
+            <TabMenu key={'f' + i} on={kids.some(k => k.id === page)} label={it.folder} glyph={<Folder size={15} aria-hidden="true" className="nav-folder" />}>
+              {close => kids.map(k => (
+                <a key={k.id} className="menu-item" role="menuitem" href={k.href} {...linkProps(k)} onClick={close}>
+                  <EntryGlyph e={k} size={16} /> {k.label}
+                </a>
+              ))}
+            </TabMenu>
+          )
+        }
+        if (!available(it, { enquiries })) return null
+        if (it === 'service') return <ServiceMenu key={it} on={page === 'service'} />
+        const e = byId.get(it)
+        return <a key={it} href={e.href} {...linkProps(e)} className={`nav-tab ${page === it ? 'on' : ''}`} aria-current={page === it ? 'page' : undefined}>{e.label}<TabBadge id={it} /></a>
+      })}
+    </nav>
   )
 }
 
@@ -137,7 +182,6 @@ function ServiceMenu({ on }) {
 // Ctrl+K still opens the one search).
 // All '/#/…', so switching between them stays on the page. A plain '/' from
 // '/#/people' is a new page load: a white screen and signing-in check again.
-const NAV = [['home', 'Home', '/#/', HomeIcon], ['schedule', 'Schedule', '/schedule/', CalendarDays], ['people', 'People', '/#/people', Users], ['asks', 'Asks', '/asks/', Inbox], ['projects', 'Projects', '/projects/', FolderKanban], ['service', 'Service', '', Wrench], ['equipment', 'Demo', '/equipment/', Boxes], ['manage', 'Manage', '/#/manage', ClipboardList], ['enquiries', 'Enquiries', '/#/enquiries', Mail]]
 // Phones: the sections used most on a phone as bottom tabs; the rest, and
 // Settings, under More. Projects is mostly used at a desk.
 const BAR = ['home', 'schedule', 'asks', 'equipment']
@@ -185,6 +229,27 @@ function BottomNav({ page, enquiries }) {
 
 // enquiries: show the Enquiries tab (the enquiry team only, useEnquiriesBadge.js)
 export default function Header({ user, search = true, page = 'home', enquiries = false }) {
+  const [layout, saveLayout, resetLayout] = useToolbarLayout(user?.uid)
+  const [draft, setDraft] = useState(null)   // the toolbar being edited, shown live; null when not editing
+  const [busy, setBusy] = useState(false)
+  const [toast, say] = useToast()
+  const shown = draft || layout
+  const editing = draft !== null
+
+  useEffect(() => {
+    if (!editing) return undefined
+    const esc = e => { if (e.key === 'Escape' && !e.defaultPrevented) setDraft(null) }
+    document.addEventListener('keydown', esc)
+    return () => document.removeEventListener('keydown', esc)
+  }, [editing])
+
+  async function finish(fn, arg, ok) {
+    setBusy(true)
+    const msg = await fn(arg)
+    setBusy(false); setDraft(null)
+    say(msg || ok)
+  }
+
   return (
     <>
     <header className="header">
@@ -196,15 +261,11 @@ export default function Header({ user, search = true, page = 'home', enquiries =
           <img className="narrow-only" src="/brand/logo-mark.png" alt="" width="32" height="32" />
           <span className="brand-name">Internal Hub</span>
         </a>
-        <nav className="nav-tabs wide-only" aria-label="Hub">
-          {NAV.filter(([id]) => id !== 'enquiries' || enquiries).map(([id, label, href]) => id === 'service' ? <ServiceMenu key={id} on={page === 'service'} /> : (
-            <a key={id} href={href} className={`nav-tab ${page === id ? 'on' : ''}`} aria-current={page === id ? 'page' : undefined}>{label}<TabBadge id={id} /></a>
-          ))}
-        </nav>
+        <NavTabs items={shown.items} page={page} enquiries={enquiries} />
         <div className="spacer" />
-        {search && <div className="wide-only header-search"><SearchButton /></div>}
+        {search && shown.search !== 'icon' && <div className="wide-only header-search"><SearchButton /></div>}
         {search && (
-          <button type="button" className="icon-btn narrow-only header-search-icon" onClick={() => openSearch()} aria-label="Search" title="Search">
+          <button type="button" className={`icon-btn header-search-icon ${shown.search === 'icon' ? '' : 'narrow-only'}`} onClick={() => openSearch()} aria-label="Search (Ctrl K)" title="Search (Ctrl K)">
             <Icon name="search" size={20} />
           </button>
         )}
@@ -216,12 +277,25 @@ export default function Header({ user, search = true, page = 'home', enquiries =
           aria-current={page === 'settings' ? 'page' : undefined}>
           <Icon name="settings" size={20} />
         </a>
-        <Account user={user} />
+        {/* Edit your own toolbar (ToolbarEditor.jsx): what changes is only ever shown to you. */}
+        <button type="button" className={`icon-btn header-admin wide-only ${editing ? 'on' : ''}`} aria-label="Edit toolbar" title="Edit toolbar" aria-pressed={editing}
+          onClick={() => setDraft(editing ? null : clean(layout))}>
+          <Pencil size={20} aria-hidden="true" />
+        </button>
+        <Account user={user} compact={shown.account === 'icon'} />
       </div>
       <div className="stripe-rule" aria-hidden="true"><span /><span /><span /></div>
+      {editing && (
+        <div className="wide-only">
+          <ToolbarEditor draft={draft} onChange={setDraft} enquiries={enquiries} busy={busy}
+            onDone={() => finish(saveLayout, draft, 'Toolbar saved.')} onCancel={() => setDraft(null)}
+            onReset={() => finish(resetLayout, undefined, 'Toolbar put back to the standard one.')} />
+        </div>
+      )}
     </header>
     {/* Phones: the sections as bottom tabs, like the staff schedule's, instead of crowding the header. */}
     <BottomNav page={page} enquiries={enquiries} />
+    <Toast text={toast} />
     </>
   )
 }

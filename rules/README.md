@@ -78,7 +78,7 @@ existing folder).
 The tests read `../firestore.rules` relative to themselves, so the copy here is
 always the one tested.
 
-`firestore.rules` with the home page layout (`users/{uid}.homeLayout`, the Customise button on the home page) was published on 23 Oct 2026.
+`firestore.rules` with the home page layout (`users/{uid}.homeLayout`, the Customise button on the home page) was published on 23 Oct 2026. The header toolbar (`users/{uid}.toolbarLayout`, the pencil in the header, `isToolbarLayout`) was published on 14 Dec 2026 (with the Simpro Jobs rules from #216).
 `firestore.rules` as of commit `f4a48f3` (the tracker's collections, `settings/equipmentCutover`, `tileLocations`, Checklists) was published on 29 Oct 2026, reported by Jonathan in chat.
 `firestore.rules` with the tightened `activity` rule (the hub-wide activity log: the time must be the server's, only these fields, a line of at most 500 characters) was published on 9 Nov 2026 (see below). The log works without it (the old rule accepts every line the apps now write); publish it to stop a person backdating or padding a line.
 `firestore.rules` with files on asks (`asks/{id}/files/{fid}` and its `parts`, `fileCount` on an ask, `fileIds` on a comment) was published on 9 Nov 2026 (see below). Until it is, Asks refuses an ask or comment with a file attached ("Missing or insufficient permissions"); everything without a file works as before.

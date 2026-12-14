@@ -99,6 +99,16 @@ await check('user can\'t save a home layout of 31 entries', false, () =>
   updateDoc(doc(as('bob'), 'users/bob'), { homeLayout: { quick: Array.from({ length: 31 }, () => 'asks') } }))
 await check('user can\'t change someone else\'s home layout', false, () =>
   updateDoc(doc(as('bob'), 'users/zed'), { homeLayout: { quick: [] } }))
+await check('user saves their own toolbar, folders included', true, () =>
+  updateDoc(doc(as('bob'), 'users/bob'), { toolbarLayout: { items: ['home', { folder: 'Tools', items: ['qr', 'ansur'] }], search: 'icon', account: 'icon' } }))
+await check('user can\'t put anything else in their toolbar', false, () =>
+  updateDoc(doc(as('bob'), 'users/bob'), { toolbarLayout: { items: [], role: 'admin' } }))
+await check('user can\'t save a toolbar with a bad search setting', false, () =>
+  updateDoc(doc(as('bob'), 'users/bob'), { toolbarLayout: { items: [], search: 'huge' } }))
+await check('user can\'t save a toolbar of 41 entries', false, () =>
+  updateDoc(doc(as('bob'), 'users/bob'), { toolbarLayout: { items: Array.from({ length: 41 }, () => 'asks') } }))
+await check('user can\'t change someone else\'s toolbar', false, () =>
+  updateDoc(doc(as('bob'), 'users/zed'), { toolbarLayout: { items: [] } }))
 await check('user can\'t change someone else\'s notifications', false, () =>
   updateDoc(doc(as('bob'), 'users/zed'), { 'notifications.scheduleReminder': false }))
 await check('first-time sign-in deletes the placeholder it claims', true, () =>

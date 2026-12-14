@@ -95,11 +95,13 @@ service cloud.firestore {
     function isOwnSafeUpdate() {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
       // Not the team: only an admin or HR sets that (Settings → People and access, People).
-      return changed.hasOnly(['fcmTokens', 'displayName', 'workMobile', 'notifications', 'homeLayout'])
+      return changed.hasOnly(['fcmTokens', 'displayName', 'workMobile', 'notifications', 'homeLayout', 'toolbarLayout'])
         // Settings → Your notifications: your own reminders on or off, nothing else in there.
         && (!changed.hasAny(['notifications']) || isOwnNotifications(request.resource.data.notifications))
         // The home page's icon row: { quick: [tool ids and { label, url } links] }, at most 30.
         && (!changed.hasAny(['homeLayout']) || isHomeLayout(request.resource.data.homeLayout))
+        // The header toolbar: { items: [tab ids and folders], search, account }, at most 40 entries (the hub's toolbar-ops.js).
+        && (!changed.hasAny(['toolbarLayout']) || isToolbarLayout(request.resource.data.toolbarLayout))
         && (!changed.hasAny(['displayName']) || isShortText(request.resource.data.displayName, 1, 80))
         && (!changed.hasAny(['workMobile']) || isShortText(request.resource.data.workMobile, 0, 40));
     }
@@ -108,6 +110,12 @@ service cloud.firestore {
 
     function isHomeLayout(h) {
       return h is map && h.keys().hasOnly(['quick']) && h.get('quick', []) is list && h.get('quick', []).size() <= 30;
+    }
+
+    function isToolbarLayout(t) {
+      return t is map && t.keys().hasOnly(['items', 'search', 'account'])
+        && t.get('items', []) is list && t.get('items', []).size() <= 40
+        && t.get('search', 'box') in ['box', 'icon'] && t.get('account', 'full') in ['full', 'icon'];
     }
 
     function isOwnNotifications(n) {
