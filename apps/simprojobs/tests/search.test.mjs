@@ -1,8 +1,8 @@
-// Run: npm test -w apps/simprosearch
+// Run: npm test --prefix apps/simprojobs
 // A pretend Simpro with invented jobs and assets: nothing here is real, and nothing leaves the process.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ASSET_FILTERS, MAX_PAGES, PAGE_SIZE, assetFacts, checkSearch, jobsPath, likeTerm, loadJob, parseTerms, searchAssets, searchJobs, whereFound } from '../src/search.js'
+import { ASSET_FILTERS, MAX_PAGES, PAGE_SIZE, assetFacts, checkSearch, jobsPath, likeTerm, loadJob, parseTerms, searchAssets, searchJobs, whereFound } from '../src/search/search.js'
 import { makeCall } from '../../testbench/src/simpro-api.js'
 
 const JOBS = [

@@ -41,7 +41,6 @@ const ServiceSection = lazy(() => loadSection('service'))
 const ChecklistsSection = lazy(() => loadSection('checklists'))
 const KnowledgeSection = lazy(() => loadSection('knowledge'))
 const SimproSyncSection = lazy(() => loadSection('simprosync'))
-const SimproSearchSection = lazy(() => loadSection('simprosearch'))
 const SimproJobsSection = lazy(() => loadSection('simprojobs'))
 const AnsurSection = lazy(() => loadSection('ansurtopdf'))
 const TestBenchSection = lazy(() => loadSection('testbench'))
@@ -119,7 +118,7 @@ function hubRouteOf() {
   return { page: 'home' }
 }
 
-const SERVICE_TOOLS = ['service', 'service-orders', 'maintenance', 'oncall', 'checklists', 'knowledge', 'simprosync', 'simprosearch', 'simprojobs', 'ansurtopdf', 'testbench', 'new-equipment', 'pdf-editor', 'logreader', 'qr', 'deliveries']
+const SERVICE_TOOLS = ['service', 'service-orders', 'maintenance', 'oncall', 'checklists', 'knowledge', 'simprosync', 'simprojobs', 'ansurtopdf', 'testbench', 'new-equipment', 'pdf-editor', 'logreader', 'qr', 'deliveries']
 
 export default function App() {
   // undefined = still checking the saved session, null = signed out
@@ -222,7 +221,6 @@ export default function App() {
               {section === 'checklists' && <ChecklistsSection />}
               {section === 'knowledge' && <KnowledgeSection />}
               {section === 'simprosync' && <SimproSyncSection />}
-              {section === 'simprosearch' && <SimproSearchSection />}
               {section === 'simprojobs' && <SimproJobsSection />}
               {section === 'ansurtopdf' && <AnsurSection />}
               {section === 'testbench' && <TestBenchSection />}

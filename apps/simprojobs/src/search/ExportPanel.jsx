@@ -1,8 +1,8 @@
 /* "Export to a file": the chosen jobs' number, title, description and notes as one file (or a zip of several for a long list),
    for reading through or handing to Cowork. Read only: it reads from Simpro and saves a file on this computer. */
 import { useRef, useState } from 'react'
-import { Alert, Button } from '../../../shared/ui/index.jsx'
-import { logActivity } from '../../../shared/activity.js'
+import { Alert, Button } from '../../../../shared/ui/index.jsx'
+import { logActivity } from '../../../../shared/activity.js'
 import { saveFiles } from './download.js'
 import { FORMATS, buildFiles, recordOf } from './export.js'
 import { completeJobs } from './search.js'
@@ -30,7 +30,7 @@ export default function ExportPanel({ call, companyId, jobs, searched = '', one 
       const kind = FORMATS.find((f) => f.id === format)?.label.split(' ')[0] || format
       saveFiles(files, stamp)
       // One line in the activity log: how many, never what was in them.
-      logActivity(null, `Exported ${full.length} Simpro ${full.length === 1 ? 'job' : 'jobs'} to a ${kind} file${people ? ' with customer and site names' : ''}`, { app: 'simprosearch' })
+      logActivity(null, `Exported ${full.length} Simpro ${full.length === 1 ? 'job' : 'jobs'} to a ${kind} file${people ? ' with customer and site names' : ''}`, { app: 'simprojobs' })
       setMessage({
         tone: failed ? 'warning' : 'success',
         text: `Saved ${full.length - failed} ${full.length - failed === 1 ? 'job' : 'jobs'}${files.length > 1 ? ` in ${files.length} files in a zip` : ''}.${failed ? ` ${failed} could not be read from Simpro and have only what the search showed.` : ''}`,
@@ -46,7 +46,7 @@ export default function ExportPanel({ call, companyId, jobs, searched = '', one 
     <div className="ds-card ds-export">
       <div className="ds-export-head">
         <h2 className="ds-h2">Export to a file</h2>
-        <span className="ds-muted">{one ? 'This job' : `${jobs.length} ${jobs.length === 1 ? 'job' : 'jobs'} ticked`}: number, title, description and notes.</span>
+        <span className="ds-muted">{one ? 'This job' : `${jobs.length} ${jobs.length === 1 ? 'job' : 'jobs'} found`}: number, title, description and notes.</span>
       </div>
       <div className="ds-row">
         <label className="field">

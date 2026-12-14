@@ -1,7 +1,7 @@
-// Run: npm test --prefix apps/simprosearch   (a pretend Simpro with invented assets: nothing real)
+// Run: npm test --prefix apps/simprojobs   (a pretend Simpro with invented assets: nothing real)
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { MAX_PAGES, PAGE, assetTable, assetsPagePath, bySite, csvCell, exportAssets, toCsv } from '../src/assets.js'
+import { MAX_PAGES, PAGE, assetTable, assetsPagePath, bySite, csvCell, exportAssets, toCsv } from '../src/search/assets.js'
 
 const cf = (pairs) => Object.entries(pairs).map(([Name, Value], i) => ({ CustomField: { ID: i + 1, Name }, Value }))
 const asset = (id, site, type = 9, extra = {}) => ({

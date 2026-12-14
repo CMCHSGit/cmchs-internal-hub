@@ -10,6 +10,14 @@ test('the activity log has its own Settings page; old links to it forward there'
   assert.equal(movedTo('/schedule/settings/', '#activity'), '/settings/activity')
 })
 
+test('Simpro Deep Search is part of Simpro Jobs; its old addresses forward, a job page keeping its number', () => {
+  assert.equal(movedTo('/simprosearch/', '#/job/206775'), '/simprojobs/#/job/206775')
+  assert.equal(movedTo('/simprosearch', '#/job/206775'), '/simprojobs/#/job/206775')
+  assert.equal(movedTo('/simprosearch/', ''), '/simprojobs/#/find')
+  assert.equal(movedTo('/simprosearch/', '#/something-else'), '/simprojobs/#/find')
+  assert.equal(movedTo('/simprojobs/', '#/find'), null) // the new home is not forwarded again
+})
+
 test('the schedule settings tabs that stayed still forward to the schedule settings', () => {
   assert.equal(movedTo('/admin/', '#excel'), '/settings/schedule#excel')
   assert.equal(movedTo('/admin/', '#locations'), '/settings/schedule')

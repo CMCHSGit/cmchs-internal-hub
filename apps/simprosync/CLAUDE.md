@@ -37,7 +37,7 @@ as components** unless asked and it can be checked against Simpro; small, carefu
 **Used from outside this folder** (rename or change an export → search the repo): `reader.js` by checklists, maintenance,
 service-orders and the Test Bench's new-equipment page; `core.js` (`toRecords`, `asText`, `isErr`) by
 `apps/testbench/src/newequip/assetlist.js`; the localStorage key `simproSync.company` (last company) is shared with Ansur, Service
-Orders and the Test Bench. **Other tools call the same proxy action** (`simproSync`): Ansur, Service Orders, Simpro Deep Search, the
+Orders and the Test Bench. **Other tools call the same proxy action** (`simproSync`): Ansur, Service Orders, Simpro Jobs (search and export included), the
 Test Bench. A proxy change for this tool changes theirs too.
 
 **Into this tool:** `/simprosync/?from=new-equipment` takes an asset list left in IndexedDB by the new-equipment page

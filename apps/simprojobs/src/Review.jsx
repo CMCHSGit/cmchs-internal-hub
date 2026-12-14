@@ -58,14 +58,14 @@ export function ReviewSheet({ plan, run, running, onCreate, onDiscard, onNew, on
         {outcome?.state === 'done' && (
           <>
             {back && <a className="btn btn-primary btn-lg btn-block" href={returnHref(back, run.jobId)} onClick={() => clearReturn()}>Attach the test reports to job {run.jobId}</a>}
-            <a className="btn btn-secondary btn-lg btn-block" href={`/simprosearch/#/job/${run.jobId}`}>Open job {run.jobId}</a>
+            <a className="btn btn-secondary btn-lg btn-block" href={`#/job/${run.jobId}`}>Open job {run.jobId}</a>
             <Button variant={back ? 'secondary' : 'primary'} size="lg" block onClick={onNew}>Start a new job</Button>
           </>
         )}
         {outcome?.state === 'partial' && (
           <>
             <Button variant="primary" size="lg" block onClick={onCreate}>{run.failed?.unknown ? 'Try the rest anyway' : 'Try the remaining steps'}</Button>
-            <a className="btn btn-secondary btn-block" href={`/simprosearch/#/job/${run.jobId}`}>Open job {run.jobId}</a>
+            <a className="btn btn-secondary btn-block" href={`#/job/${run.jobId}`}>Open job {run.jobId}</a>
             <Button variant="ghost" block onClick={onNew}>Leave it and start a new job</Button>
           </>
         )}
@@ -77,7 +77,7 @@ export function ReviewSheet({ plan, run, running, onCreate, onDiscard, onNew, on
         )}
         {outcome?.state === 'unsure' && (
           <>
-            <a className="btn btn-secondary btn-lg btn-block" href="/simprosearch/">Look for it in Simpro Deep Search</a>
+            <a className="btn btn-secondary btn-lg btn-block" href="#/find">Look for it in Find a job</a>
             <Button variant="ghost" block onClick={onDiscard}>I checked: it wasn’t created. Back to edit</Button>
             <Button variant="ghost" block onClick={onCreate}>Try again anyway</Button>
           </>

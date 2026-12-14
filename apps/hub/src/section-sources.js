@@ -19,7 +19,6 @@ export const SECTION_SOURCES = {
   checklists: 'apps/checklists/src/section.jsx',
   knowledge: 'apps/knowledge/src/section.jsx',
   simprosync: 'apps/simprosync/src/section.jsx',
-  simprosearch: 'apps/simprosearch/src/section.jsx',
   simprojobs: 'apps/simprojobs/src/section.jsx',
   ansurtopdf: 'apps/ansurtopdf/src/section.jsx',
   testbench: 'apps/testbench/src/section.jsx',

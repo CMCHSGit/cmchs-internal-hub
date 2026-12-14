@@ -1,7 +1,7 @@
-// Run: npm test -w apps/simprosearch   (a pretend Simpro with invented jobs)
+// Run: npm test --prefix apps/simprojobs   (invented data only)
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { BATCH, exportAllJobs, listPath, makeBatchGet } from '../src/bulk.js'
+import { BATCH, exportAllJobs, listPath, makeBatchGet } from '../src/search/bulk.js'
 import { makeCall } from '../../testbench/src/simpro-api.js'
 
 const mk = (id, extra = {}) => ({ ID: id, Name: 'Job ' + id, Description: `<p>desc ${id}</p>`, Notes: `notes ${id}`, Stage: id % 2 ? 'Complete' : 'Progress', DateIssued: `2026-0${(id % 9) + 1}-01`, ...extra })

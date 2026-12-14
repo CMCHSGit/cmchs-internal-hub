@@ -1,7 +1,7 @@
 /* Simpro Deep Search: what to ask Simpro, and what to make of the answers. Read only: every call here is a GET through the
    hub's Simpro relay (apps/simprosync's allowlist), so nothing can be written to Simpro from this file.
    No React and no Firebase, so the tests run it as it is. `call(method, path)` is makeCall()'s result (testbench/simpro-api.js). */
-import { ok, simproErr, SendError } from '../../testbench/src/simpro-api.js'
+import { ok, simproErr, SendError } from '../../../testbench/src/simpro-api.js'
 import { htmlToText, snippetAround } from './html.js'
 
 export const STAGES = ['Pending', 'Progress', 'Complete', 'Archived']
@@ -302,6 +302,14 @@ export async function loadJob(call, companyId, id) {
   if (r.status === 404) throw new SendError(`Job ${id} was not found in this Simpro company.`, false)
   if (!ok(r) || !r.data || typeof r.data !== 'object') throw new SendError(`Job ${id}: ${simproErr(r)}`, r.status >= 500)
   const job = r.data
+  return { job, ...(await loadJobAssets(call, companyId, id, job.Site?.ID)) }
+}
+
+/**
+ * The cost centres of a job and the customer assets attached to it (serial, asset numbers and model where known): what the job's Customer
+ * Assets tab shows in Simpro. Read only; a piece Simpro won't give is left out rather than failing. `siteId`: the job's site, where the assets' details are read.
+ */
+export async function loadJobAssets(call, companyId, id, siteId) {
   const centres = []
   const secs = await settle(call, 'GET', `/companies/${companyId}/jobs/${id}/sections/?pageSize=250`)
   const sections = ok(secs) && Array.isArray(secs.data) ? secs.data.slice(0, 10) : []
@@ -316,7 +324,6 @@ export async function loadJob(call, companyId, id) {
   }))
   centres.sort((a, b) => String(a.section).localeCompare(String(b.section)) || String(a.name).localeCompare(String(b.name)))
   // Serial and model for each attached asset: from its site's asset record.
-  const siteId = job.Site?.ID
   const attached = []
   for (const c of centres) for (const a of c.assets) attached.push(a)
   const facts = new Map()
@@ -329,7 +336,7 @@ export async function loadJob(call, companyId, id) {
     }))
   }
   const assets = [...new Map(attached.map((a) => { const aid = a.Asset?.ID ?? a.ID; return [aid, { id: aid, name: a.Asset?.Name || a.Name || '', ...(facts.get(aid) || {}) }] })).values()]
-  return { job, centres, assets }
+  return { centres, assets }
 }
 
 /**

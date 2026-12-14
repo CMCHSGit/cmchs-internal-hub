@@ -2,11 +2,11 @@
    computer as an Excel workbook or a CSV. For building the master asset list and checking customers' own equipment lists against it.
    Read only (assets.js): nothing is written to Simpro. Stop saves what has been read so far. */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Button } from '../../../shared/ui/index.jsx'
-import { logActivity } from '../../../shared/activity.js'
-import { PROXY_URL } from '../../../shared/proxy.js'
-import { auth } from '../../schedule/src/firebase.js'
-import { SendError, ok } from '../../testbench/src/simpro-api.js'
+import { Alert, Button } from '../../../../shared/ui/index.jsx'
+import { logActivity } from '../../../../shared/activity.js'
+import { PROXY_URL } from '../../../../shared/proxy.js'
+import { auth } from '../../../schedule/src/firebase.js'
+import { SendError, ok } from '../../../testbench/src/simpro-api.js'
 import { makeBatchGet } from './bulk.js'
 import { assetTable, bySite, exportAssets, toCsv } from './assets.js'
 
@@ -102,7 +102,7 @@ export default function AssetExport({ call, companyId }) {
       const note = partial ? 'Not every asset is in this file: the export stopped before the end of the list.' : ''
       if (format === 'csv') save(base + '.csv', toCsv(table), 'text/csv;charset=utf-8')
       else save(base + '.xlsx', await workbook(table, bySite(out.assets), { customers: out.customers, note }), XLSX_TYPE)
-      logActivity(null, `Exported ${n(out.assets.length)} Simpro customer assets (${typeName ? 'one asset type' : 'all types'}${archived ? ', archived included' : ''}) to a ${format === 'csv' ? 'CSV' : 'Excel'} file`, { app: 'simprosearch' })
+      logActivity(null, `Exported ${n(out.assets.length)} Simpro customer assets (${typeName ? 'one asset type' : 'all types'}${archived ? ', archived included' : ''}) to a ${format === 'csv' ? 'CSV' : 'Excel'} file`, { app: 'simprojobs' })
       setMessage({
         tone: partial ? 'warning' : 'success',
         text: `Saved ${n(out.assets.length)} assets on ${n(new Set(out.assets.map((a) => a?.Site?.ID)).size)} sites, with ${n(table.headers.length)} columns.` +
