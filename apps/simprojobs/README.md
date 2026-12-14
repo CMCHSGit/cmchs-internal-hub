@@ -129,3 +129,35 @@ chips still apply. Nothing is written, and there is no relay change: the job lis
   be filtered. With a search, the technician's newest 1,000 jobs are checked against the results (and a note says if that cut anything off).
 - **Check Simpro** has a "Jobs by technician" line saying which of those it is on this Simpro (counts only, tried on you or the first employee). Unproven until a real run:
   the docs don't say whether the job list takes this filter.
+
+## Dashboard (the landing tab, `#/dashboard`)
+
+A working list of every open job, for the engineers: **Dashboard | Find a job | New job**. `src/dashboard.js` (pure, tested) holds the rules, `src/Dashboard.jsx` the page,
+`src/store.js` the two Firestore collections. Search, filter by stage (Open jobs / Pending / In progress / Complete, Complete loaded on demand and capped at the newest 250),
+technician ("Anyone", "No one assigned", "Me", or a person), sort by age, customer, site, due date or technician, and bulk-select. Phones get the same rows as cards.
+
+- **Needs a look.** A **Pending** job made 7 or more days ago that nobody has marked as read is pinned to the top in its own band, longest waiting first. "Opened" here means
+  *marked as read in the hub*: Simpro doesn't say who has opened a job. **Mark as read** (per job, per selection, or "Mark all N") is **shared by the whole team** and is the hub's
+  own note (`simproJobReads/{company}-{job}`, `by` and `byName` are the person who marked it); it never writes to Simpro. **Mark unread** takes it off. If the marks can't be
+  read the pin is turned off and the page says so, rather than pinning everything.
+- **Over a month.** Pending or In progress for 30 or more days. Simpro doesn't expose when a job entered its stage, so the morning timer (below) writes down the day it first saw each
+  job in its stage (`simproJobWatch`); a job not seen yet is judged from `DateIssued` (Pending) or `DateModified` (In progress), which can only be late, never early.
+- **Assign a technician** adds a person to a job (one at a time, never takes anyone off). It is previewed and sent only on the confirm button, like every write here
+  (`buildAssignPlan` in `src/manage.js`: re-reads the job, checks the stage, sends `PATCH {Technicians:[...current, new]}`). **Unproven against live Simpro**: try it on a
+  non-critical job first. The relay (`simproJobsScopeError_`) only lets a `Technicians` list through that keeps everyone already on the job and adds someone.
+- **Links in:** `#/dashboard?show=stale|look|unassigned` sets the filter (the alert opens `?show=stale`). A job opened from the Dashboard goes **back** to it.
+
+### The month alert (needs the relay deployed and a trigger installed)
+
+`sendSimproJobAlerts` (`backend/apps-script/proxy/Code.js`, `simproJobAlertRun_`, in `shared/jobs.js` as `simpro-job-alerts`) runs each morning at 8am NZ: it reads the Pending and
+In progress jobs, updates `simproJobWatch`, and sends **one push** to admins and people with Simpro access who haven't switched it off (Settings → Your notifications, `notifications.simproJobs`):
+counts only ("3 Pending jobs and 2 In progress jobs have been there for over a month"), never a customer, site or job text. Each job is told **once per stage**
+(`alertedAt`; a job that changes stage starts again). Weekends are skipped, not lost. A job is only marked told if a phone was reached. **The first run sends one message about the
+whole backlog.** `tests/relay-alerts.test.mjs`.
+
+### To go live
+
+1. Merge, then **paste `rules/firestore.rules` into the Firebase console** (the Dashboard's marks and the switch need `simproJobReads`, `simproJobWatch` and `notifications.simproJobs`; until then the Dashboard still works but says it can't read or save marks).
+2. `git pull`; from `backend/apps-script/proxy`: `clasp push --force`, then `clasp deploy -i <deployment id>` (`backend/README.md`), and check the live `/exec` address.
+3. In the Apps Script editor run `installSimproJobAlertTrigger()` once (approve permissions if asked).
+4. Try **Assign** on a job nobody minds.

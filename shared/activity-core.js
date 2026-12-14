@@ -19,6 +19,7 @@ export const APP_LABELS = {
   'pdf-editor': 'PDF editor',
   simprosync: 'SimproSync',
   simprosearch: 'Simpro Deep Search',
+  simprojobs: 'Simpro Jobs',
   ansurtopdf: 'Ansur',
   testbench: 'Test Bench',
   'new-equipment': 'New equipment testing',

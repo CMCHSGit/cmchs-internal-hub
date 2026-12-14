@@ -490,7 +490,7 @@ Their files stay on this laptop and in Simpro, and orders still count them. If y
               <span>Attach the PDFs to Simpro job:</span>
               <JobPicker call={sim.call} online={online} user={user} companies={sim.companies} companyId={sim.companyId} onCompany={sim.setCompanyId} job={job} onJob={setJob} disabled={!!sim.access} />
               {canSimpro && picked > 0 && !job && (
-                <a className="btn btn-secondary tb-nojob" href="/simprojobs/" onClick={() => startJobFor(visible.filter((g) => chosen.has(g.base)))} title="Opens the new-job form in Simpro Jobs with the title and description filled in. You pick the customer and site, review it and press Create: nothing is created before that.">No job yet? Create one…</a>
+                <a className="btn btn-secondary tb-nojob" href="/simprojobs/#/new" onClick={() => startJobFor(visible.filter((g) => chosen.has(g.base)))} title="Opens the new-job form in Simpro Jobs with the title and description filled in. You pick the customer and site, review it and press Create: nothing is created before that.">No job yet? Create one…</a>
               )}
               <Button disabled={busy || !job || !(attachCount || hasUpdate)} onClick={attach} title="Only the PDF reports go to the job; the notes, stage and status below are added to it as well">{attachCount ? `${canSimpro ? 'Attach' : 'Queue'} ${attachCount} PDF${attachCount === 1 ? '' : 's'} ${canSimpro ? 'to' : 'for'} ${job ? job.label.split(' ')[0] : 'job'}${hasUpdate ? ' and update it' : ''}` : hasUpdate ? `Update ${job ? job.label.split(' ')[0] : 'job'}` : `${canSimpro ? 'Attach PDFs to' : 'Queue PDFs for'} ${job ? job.label.split(' ')[0] : 'job'}`}</Button>
             </div>
