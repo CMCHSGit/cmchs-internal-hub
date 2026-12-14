@@ -1,0 +1,50 @@
+/* The parts of Simpro Jobs that came from Simpro Deep Search: the export panels, the rich-text drawing and the "what can Simpro search" check.
+   (The page frame, tabs, results and job page are the tool's own: simprojobs.css.) */
+.ds-muted { color: var(--text-muted); font: var(--type-body-sm); }
+.ds-note { margin: 0; font: var(--type-body-sm); color: var(--text-body); }
+.ds-empty { margin: 0; color: var(--text-muted); font: var(--type-body-sm); }
+.ds-card { background: var(--surface-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); box-shadow: var(--shadow-card); padding: 16px 18px; }
+.ds-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.ds-h2 { margin: 0 0 6px; font: var(--weight-semibold) 18px/1.3 var(--font-display); color: var(--text-strong); }
+.ds-h3 { margin: 0 0 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font: var(--weight-semibold) 17px/1.3 var(--font-display); color: var(--text-strong); }
+
+/* What can Simpro search? */
+.ds-check summary { cursor: pointer; font: var(--weight-semibold) var(--size-body)/1.4 var(--font-body); color: var(--text-strong); }
+.ds-check[open] summary { margin-bottom: 8px; }
+.ds-check-out { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.ds-verdicts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font: var(--type-body-sm); }
+.ds-verdict strong { margin-right: 6px; }
+.ds-works strong { color: #3b5600; }
+.ds-ignored strong, .ds-refused strong, .ds-unreachable strong { color: #a85800; }
+
+/* Simpro's rich text, drawn as plain formatted text. */
+.ds-rich { font: var(--type-body); line-height: 1.55; color: var(--text-body); overflow-wrap: anywhere; }
+.ds-rich p, .ds-rich div, .ds-rich ul, .ds-rich ol, .ds-rich blockquote, .ds-rich pre { margin: 0 0 8px; }
+.ds-rich ul, .ds-rich ol { padding-left: 22px; }
+.ds-rich h1, .ds-rich h2, .ds-rich h3, .ds-rich h4, .ds-rich h5, .ds-rich h6 { margin: 10px 0 6px; font: var(--weight-semibold) 16px/1.3 var(--font-body); color: var(--text-strong); }
+.ds-rich pre, .ds-rich code { font-family: var(--font-mono); font-size: 14px; white-space: pre-wrap; }
+.ds-rich a { color: var(--text-link); }
+.ds-table-scroll { overflow-x: auto; margin-bottom: 8px; }
+.ds-rich table { border-collapse: collapse; }
+.ds-rich td, .ds-rich th { border: 1px solid var(--border-subtle); padding: 4px 8px; text-align: left; vertical-align: top; }
+.sj-page mark { background: #fddab4; color: #1d1d1d; border-radius: 2px; padding: 0 1px; }
+
+/* Export to a file */
+.ds-export { display: flex; flex-direction: column; gap: 10px; }
+.ds-export-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.ds-export-head .ds-h2 { margin: 0; }
+.ds-check-line { display: flex; align-items: center; gap: 8px; min-height: 42px; font: var(--type-body-sm); color: var(--text-strong); cursor: pointer; }
+.ds-check-line input { width: 18px; height: 18px; accent-color: var(--chs-purple); flex: 0 0 auto; }
+.ds-export > summary { cursor: pointer; font: var(--weight-semibold) var(--size-body)/1.4 var(--font-body); color: var(--text-strong); }
+.ds-export[open] > summary { margin-bottom: 4px; }
+/* The export panel inside a search result or a job page: one card, not a card in a card. */
+.sj-export > summary { cursor: pointer; font: var(--weight-semibold) var(--size-body)/1.4 var(--font-body); color: var(--text-strong); }
+.sj-export[open] > summary { margin-bottom: 8px; }
+.sj-export .ds-card { border: 0; box-shadow: none; padding: 4px 0 0; }
+.sj-export-tab { display: flex; flex-direction: column; gap: 14px; }
+
+/* Customer assets: in a search and on a job */
+.sj-assets { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.sj-asset { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--border-subtle); font: var(--type-body-sm); }
+.sj-asset:first-child { border-top: 0; }
+.sj-asset-serial { font-family: var(--font-mono); color: var(--text-strong); }

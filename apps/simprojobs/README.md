@@ -3,6 +3,12 @@
 Create, find, change and close Simpro jobs from a phone. Owner: Jonathan Nasrun. Visible to admins and anyone with Simpro access, the same
 rule the Simpro relay applies. Mobile first: one column, 56px rows, a full-screen picker with the phone's Back button to leave it.
 
+**This is also what Simpro Deep Search became (14-Dec-2026).** There was a separate read-only search tool at `/simprosearch/`; it is part of this one now,
+so a search result opens straight into the job and its Add to it / Close buttons, with no copying of job numbers between tools. Four tabs:
+**Dashboard**, **Find a job** (search by what is written in a job, or by a customer asset's serial or asset number; read; export; change; close),
+**New job**, **Export** (every job, every customer asset, and what Simpro will search). See "Search, assets and export" below. Old
+`/simprosearch/` links forward here (`movedTo` in `apps/hub/src/router.js`, `MOVED` in `apps/hub/public/404.html`); a job page keeps its number.
+
 ## Step 1: the new-job form's pickers (read only)
 
 Customer (browse A to Z, or search, Show more), then one of its **Site**s, then **Cost centre** (starts on Service), **Job type**
@@ -52,7 +58,7 @@ Jonathan chose description and notes only; asset or serial, contact and due date
   insists on a due date, the first step is refused (422) and nothing is created.
 - **Never a second job.** Once tapped, the plan is frozen into the run (kept with the form for the session), a double tap can't start two runs,
   and a step that is done is never sent again. A step Simpro refuses stops the run; **Try the remaining steps** resumes from there. A step
-  whose answer never came (a dropped connection, a 5xx, the page closed mid-step) is "not sure": the page says to look in Simpro (Deep Search)
+  whose answer never came (a dropped connection, a 5xx, the page closed mid-step) is "not sure": the page says to look in Simpro (Find a job)
   before trying again.
 - **Relay** (`simproSyncJobWriteError_` in `Code.js`, loaded by `tests/relay-write.test.mjs`): only these four writes, each alone in its call
   and with no query; a job must be a Service job with a customer, a site and a description (and optionally notes), starting as Pending, and no
@@ -71,12 +77,12 @@ Jonathan chose description and notes only; asset or serial, contact and due date
 
 The page is "Simpro Jobs" with two tabs: **New job** (above) and **Find a job** (`#/find`, a job is `#/job/123`, its screens `#/job/123/edit` and
 `/close`, so the phone's Back button works).
-- **Search** is Simpro Deep Search's own (`apps/simprosearch/src/search.js`, reused unchanged): every word typed must be in the job, each in any of
-  its number, title, customer, site, description or notes. Results are in **three sections** (`manage.js groupResults`): **job number and title**
-  first (customer and site names go with it), then jobs found **only by their description**, then **only by their notes**, newest first, with the
+- **Search** is `src/search/search.js` (the old Deep Search's engine): every word typed must be in the job, each in any of
+  its number, title, customer, site, description or notes (or an attached customer asset's serial or asset number: see below). Results are in **four sections** (`manage.js groupResults`): **job number and title**
+  first (customer and site names go with it), then jobs found **only by their description**, then **only by their notes**, then **only by an attached asset**, newest first, with the
   matching words highlighted in a snippet. A stage chip narrows it. With nothing typed it lists the newest jobs.
-- **A job** shows its stage and status, Job type / Charge category / Priority, and its description and notes drawn with Deep Search's safe rich-text
-  drawing. **Add to it or change it** and **Close job** are disabled with a reason when the job's stage doesn't allow them.
+- **A job** shows its stage and status, Job type / Charge category / Priority, and its description and notes drawn with the safe rich-text
+  drawing (`src/search/SafeHtml.jsx`; the searched words are marked), and the customer assets attached to it. **Add to it or change it** and **Close job** are disabled with a reason when the job's stage doesn't allow them.
 - **Add to it or change it**: the title can be changed (replaced, shown from → to; a job with no title can be given one); text is only ever **added to the end** of the description or notes (never replaced: a description can be rich text and tables,
   which a phone's plain text box would flatten), read fresh just before it is written so a note someone added in Simpro meanwhile is kept; and Job type,
   Charge category and Priority can be changed (each its own step, only if it differs). **Close job** is a small form: it starts on what SimproSync does, Stage Complete then Status
@@ -97,6 +103,29 @@ The Test Bench's bar (ticked tests) has a **No job yet? Create one…** button b
 **description** (the devices, serial and model, up to 40 lines) wherever the form has none yet; the customer, site and the rest are still chosen here, and the job is made only by the
 Review screen's **Create job in Simpro**, exactly as above. It also leaves a note of which tests were ticked (`simprojobs.return`, kept six hours); once the job exists the done screen has
 **Attach the test reports to job N**, which opens the Test Bench with those tests ticked and the job chosen. A job already made this session starts a fresh form; a run that has not finished is never touched.
+
+## Search, assets and export (was Simpro Deep Search)
+
+All of it is **read only**: every call is a `GET` through the existing `simproSync` relay (`SIMPRO_SYNC_ALLOWLIST`); no relay change was needed to merge. The code is in
+`src/search/` (no React in the `.js` files, so the tests run them as they are; `tests/` holds invented jobs and assets only).
+
+- `search.js`: what to ask Simpro and how to read the answer. Each field (Description, Notes, Name, Site, Customer) is its own request, so one Simpro refuses doesn't take the others down;
+  the page says which were not searched. **Several words**: every word must be found, each in any place; a quoted phrase is one word. Up to 100 rows a page and 3 pages for each word and place.
+- `html.js`, `SafeHtml.jsx`: Simpro's rich text to a small safe tree (a tag allowlist, no attributes but a link's `http(s)/mailto/tel` address, no script, style or frames), drawn as React
+  elements. Raw HTML is never put on the page.
+- **Serial and asset numbers** (`assetLookup.js`, `attached.js`): customer assets are searched by serial, CHS asset number or customer asset number (each filter in `ASSET_FILTERS` is tried, and a
+  row is kept only if its own numbers contain the word, so a filter Simpro ignores can't flood the page). Simpro can't be asked which jobs an asset is attached to, so the jobs at the asset's site
+  (the newest 400) are looked through: each job's sections, cost centres and attached assets, 25 requests to a trip. A job found that way joins the results as "On an attached asset", or
+  carries an "Attached asset" line in its own section. It starts by itself when a typed word looks like a serial or asset number (a digit and at least four characters), after the text results
+  are already showing; otherwise the Find tab offers "Also look at customer assets". If Simpro won't search assets at all, "Look through every customer asset for it" reads them all (up to 20,000, 250 a page) and
+  looks here. Ten matching assets at most are looked up at once, and the page says when that or the 400-job limit cut anything off.
+- **Export** (`export.js`, `ExportPanel.jsx`): from Find (the results shown) or from one job: number, title, stage, status, issue date, description and notes as plain text, in Markdown (best for
+  Cowork), JSON or CSV; customer and site names only if ticked; a zip of 100 jobs a file above 150. One activity line with a count (tool key `simprojobs`).
+- **The Export tab**: `BulkExport.jsx` / `bulk.js` export every job (or a stage, or issued since a date), listed 250 a page and read in full 25 to a trip when Simpro doesn't put notes in a list row;
+  Stop saves what has been read. `AssetExport.jsx` / `assets.js` export every customer asset (or one asset type; archived only if ticked) with the fixed columns (asset ID, site, customer, type, archived,
+  serial) then every custom field by name, as Excel (every cell text, plus a count by site) or CSV. "What can Simpro search?" asks Simpro about each field with a common and a made-up word and says which
+  really filter, which ignore the filter and which refuse (counts only).
+- Not shown yet: attachments and the job log (the relay doesn't allow reading them).
 
 ## Later
 

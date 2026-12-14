@@ -110,21 +110,10 @@
     "visible": true
   },
   {
-    "id": "simpro-search",
-    "name": "Simpro Deep Search",
-    "short": "Simpro Search",
-    "description": "Find Simpro jobs by what is written in their descriptions and notes, or by asset and serial number, and read them",
-    "link": "/simprosearch/",
-    "category": "Service",
-    "icon": "search",
-    "opens": "here",
-    "visible": true
-  },
-  {
     "id": "simpro-jobs",
     "name": "Simpro Jobs",
     "short": "Simpro Jobs",
-    "description": "Create, find, change and close Simpro jobs from your phone, with a preview before anything is sent to Simpro",
+    "description": "Find Simpro jobs by what is written in them or by an asset's serial number, read, export, create, change and close them, with a preview before anything is sent to Simpro",
     "link": "/simprojobs/",
     "category": "Service",
     "icon": "clipboard-list",

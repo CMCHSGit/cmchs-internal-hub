@@ -7,7 +7,7 @@
      alert timer writes down the day it first saw each job in each stage (`simproJobWatch`, `since`); a job it hasn't seen yet is judged by
      what Simpro does give: a Pending job by the day it was made, a Progress job by the day it was last changed (never later than it entered
      Progress, so this can only under-count, never raise a false alarm). */
-import { customerName, statusName } from '../../simprosearch/src/search.js'
+import { customerName, statusName } from './search/search.js'
 import { jobTitle, technicianIds } from './manage.js'
 import { SendError, ok, simproErr } from '../../testbench/src/simpro-api.js'
 

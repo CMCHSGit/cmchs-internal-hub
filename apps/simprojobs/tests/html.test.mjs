@@ -1,7 +1,7 @@
-// Run: npm test -w apps/simprosearch
+// Run: npm test --prefix apps/simprojobs   (invented data only)
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { decodeEntities, htmlToText, htmlToTree, safeHref, snippetAround, splitByTerm, splitByTerms } from '../src/html.js'
+import { decodeEntities, htmlToText, htmlToTree, safeHref, snippetAround, splitByTerm, splitByTerms } from '../src/search/html.js'
 
 const tags = (tree) => JSON.stringify(tree)
 

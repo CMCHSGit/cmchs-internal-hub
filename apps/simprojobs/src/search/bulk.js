@@ -1,7 +1,7 @@
 /* Reading every job in Simpro, for building the knowledge base. Read only: every call is a GET through the hub's Simpro relay.
    The jobs are listed page by page (250 at a time). If Simpro doesn't put the notes in a list row, each job is then read in full,
    25 to a trip (the relay's batch size), so a few thousand jobs take minutes, not hours. No React and no DOM, so the tests run it. */
-import { SendError, ok } from '../../testbench/src/simpro-api.js'
+import { SendError, ok } from '../../../testbench/src/simpro-api.js'
 import { JOB_COLUMNS, SAFE_COLUMNS, STAGES } from './search.js'
 
 export const LIST_PAGE = 250   // Simpro's largest page

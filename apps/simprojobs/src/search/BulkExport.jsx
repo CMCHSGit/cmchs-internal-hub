@@ -1,11 +1,11 @@
 /* "Export every job": all the jobs in Simpro (or a stage, or those issued since a date) as files for building the knowledge base.
    Read only: it reads from Simpro and saves on this computer. Stop saves what has been read so far. */
 import { useMemo, useRef, useState } from 'react'
-import { Alert, Button } from '../../../shared/ui/index.jsx'
-import { logActivity } from '../../../shared/activity.js'
-import { PROXY_URL } from '../../../shared/proxy.js'
-import { auth } from '../../schedule/src/firebase.js'
-import { SendError } from '../../testbench/src/simpro-api.js'
+import { Alert, Button } from '../../../../shared/ui/index.jsx'
+import { logActivity } from '../../../../shared/activity.js'
+import { PROXY_URL } from '../../../../shared/proxy.js'
+import { auth } from '../../../schedule/src/firebase.js'
+import { SendError } from '../../../testbench/src/simpro-api.js'
 import { FORMATS, buildFiles, recordOf } from './export.js'
 import { exportAllJobs, makeBatchGet } from './bulk.js'
 import { saveFiles } from './download.js'
@@ -47,7 +47,7 @@ export default function BulkExport({ call, companyId }) {
       const files = buildFiles(jobs.map((j) => recordOf(j, { people })), { format, stamp, searched })
       const made = saveFiles(files, stamp)
       const kind = FORMATS.find((f) => f.id === format)?.label.split(' ')[0] || format
-      logActivity(null, `Exported ${n(jobs.length)} Simpro jobs (${stage ? 'stage ' + stage : 'all stages'}${issuedFrom ? ', issued from ' + issuedFrom : ''}) to a ${kind} file${people ? ' with customer and site names' : ''}`, { app: 'simprosearch' })
+      logActivity(null, `Exported ${n(jobs.length)} Simpro jobs (${stage ? 'stage ' + stage : 'all stages'}${issuedFrom ? ', issued from ' + issuedFrom : ''}) to a ${kind} file${people ? ' with customer and site names' : ''}`, { app: 'simprojobs' })
       setMessage({
         tone: failed || cancelled ? 'warning' : 'success',
         text: `Saved ${n(jobs.length)} jobs${made > 1 ? ` in ${n(made)} files in a zip` : ''}. Simpro listed ${n(listed)}${!cancelled && skipEmpty && listed - failed - jobs.length > 0 ? `; ${n(listed - failed - jobs.length)} had nothing written and were left out` : ''}.` +

@@ -8,7 +8,7 @@
   main.section:is(
     [data-section="service"], [data-section="service-orders"], [data-section="maintenance"],
     [data-section="oncall"], [data-section="checklists"], [data-section="simprosync"],
-    [data-section="simprosearch"], [data-section="simprojobs"], [data-section="ansurtopdf"], [data-section="testbench"],
+    [data-section="simprojobs"], [data-section="ansurtopdf"], [data-section="testbench"],
     [data-section="new-equipment"], [data-section="pdf-editor"]
   ) {
     /* Smaller type scale, re-declared with its composites (a composite is worked out where it is declared). */

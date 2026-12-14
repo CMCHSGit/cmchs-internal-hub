@@ -8,6 +8,7 @@ import { auth } from '../../schedule/src/firebase.js'
 import { Alert, Badge, Button, Loading, useConfirm } from '../../../shared/ui/index.jsx'
 import { PROXY_URL } from '../../../shared/proxy.js'
 import { COMPANY_KEY, DEFAULT_COMPANY, SendError, listCompanies, makeCall } from '../../testbench/src/simpro-api.js'
+import { makeBatchGet } from './search/bulk.js'
 import { DEFAULTS, friendly, loadSetup, loadStaff, matchStaff, pickDefault, runChecks } from './lookups.js'
 import { MAX_TEXT, MAX_TITLE, cleanTitle, hasWork, missing, preview, titleProblem } from './draft.js'
 import { buildPlan, describeRun, runPlan, settleRun } from './plan.js'
@@ -16,6 +17,7 @@ import { CustomerSheet, OptionSheet, SiteSheet, StaffSheet } from './Sheets.jsx'
 import { readSetup, readStaff, writeSetup, writeStaff } from './setupCache.js'
 import FindJobs from './Jobs.jsx'
 import Dashboard from './Dashboard.jsx'
+import ExportTab from './ExportTab.jsx'
 import * as store from './store.js'
 
 const savedCompany = () => { try { return +(localStorage.getItem(COMPANY_KEY) || DEFAULT_COMPANY) } catch { return DEFAULT_COMPANY } }
@@ -291,13 +293,21 @@ function NewJob({ call, companyId, who }) {
   )
 }
 
-// Which tab is showing lives in the address: #/find and #/job/123 are the Find tab, #/new and #/pick/… the New job form, and anything else
+// Which tab is showing lives in the address: #/find and #/job/123 are the Find tab, #/new and #/pick/… the New job form, #/export the Export tab, and anything else
 // (no address at all, or #/dashboard) the Dashboard, which is where people land.
-const viewFromHash = () => (/^#\/(find|job\/\d+)/.test(location.hash) ? 'find' : /^#\/(new|pick\/)/.test(location.hash) ? 'new' : 'dashboard')
+const viewFromHash = () => (/^#\/(find|job\/\d+)/.test(location.hash) ? 'find' : /^#\/(new|pick\/)/.test(location.hash) ? 'new' : /^#\/export/.test(location.hash) ? 'export' : 'dashboard')
 
-/** The tool's frame: the title, the Simpro company, the two tabs, and the connection to Simpro both tabs use. */
+/** The tool's frame: the title, the Simpro company, the tabs, and the connection to Simpro they all use. */
 export default function SimproJobs() {
   const call = useMemo(() => makeCall({
+    proxyUrl: PROXY_URL,
+    getToken: async () => {
+      if (!auth?.currentUser) throw new SendError('Sign in to the hub to use Simpro.', false)
+      return auth.currentUser.getIdToken()
+    },
+  }), [])
+  // The same connection, many calls to a trip (reading lots of jobs or assets at once).
+  const batchGet = useMemo(() => makeBatchGet({
     proxyUrl: PROXY_URL,
     getToken: async () => {
       if (!auth?.currentUser) throw new SendError('Sign in to the hub to use Simpro.', false)
@@ -341,6 +351,7 @@ export default function SimproJobs() {
             <a href="#/dashboard" className={`sj-tab${view === 'dashboard' ? ' sj-tab-on' : ''}`} aria-current={view === 'dashboard' ? 'page' : undefined}>Dashboard</a>
             <a href="#/find" className={`sj-tab${view === 'find' ? ' sj-tab-on' : ''}`} aria-current={view === 'find' ? 'page' : undefined}>Find a job</a>
             <a href="#/new" className={`sj-tab${view === 'new' ? ' sj-tab-on' : ''}`} aria-current={view === 'new' ? 'page' : undefined} title={view !== 'new' && hasWork(readDraft().form || {}) ? 'A job you started is waiting here' : undefined}>New job{view !== 'new' && hasWork(readDraft().form || {}) ? ' •' : ''}</a>
+            <a href="#/export" className={`sj-tab${view === 'export' ? ' sj-tab-on' : ''}`} aria-current={view === 'export' ? 'page' : undefined}>Export</a>
           </nav>
         </div>
         {companies.length > 1 && (
@@ -354,7 +365,8 @@ export default function SimproJobs() {
       </div>
       {/* The company is the key: choosing another remounts the tab, so nothing from one company's lists is used for another's. */}
       {view === 'dashboard' ? <Dashboard key={companyId} call={call} companyId={companyId} who={who} store={store} />
-        : view === 'find' ? <FindJobs key={companyId} call={call} companyId={companyId} who={who} />
+        : view === 'find' ? <FindJobs key={companyId} call={call} batchGet={batchGet} companyId={companyId} who={who} />
+        : view === 'export' ? <ExportTab key={companyId} call={call} companyId={companyId} />
         : <NewJob key={companyId} call={call} companyId={companyId} who={who} />}
     </div>
   )

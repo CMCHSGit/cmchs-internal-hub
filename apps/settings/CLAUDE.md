@@ -45,7 +45,7 @@ asks for the admin password, compared as a SHA-256 in the browser and remembered
 |---|---|---|---|
 | `role` (`user`/`admin`) | People and access | rules `isAdmin()`, every admin check, the proxy (`verifyStaff_`) | admin |
 | `team` (Admin, Management, Engineers, Sales, Application: `apps/schedule/src/utils/teams.js`) | People and access; HR on `#/people/<uid>` | edit rights in most sections (`EDIT_TEAMS` lists, `canEditProjects`, `canBench`, `isEngineering`…) | admin, HR |
-| `simproAccess` | People and access | SimproSync, Simpro Jobs, Deep Search, Test Bench customers; proxy `simproSyncVerifyAdmin_` | admin |
+| `simproAccess` | People and access | SimproSync, Simpro Jobs (which includes the old Deep Search), Test Bench customers; proxy `simproSyncVerifyAdmin_` | admin |
 | `kbEditor` | People and access | Knowledge (`canEditKb`), Manuals | admin |
 | `trackerRole` (`am`/`service`) | People and access **and** the tracker's Manage → Team, both via `apps/admin/src/tracker.js` | tracker `teamFrom` (`apps/equipment/src/model.js`), proxy `trackerTeam_` | admin |
 | `trackerTester` | **no screen** (console) | `shared/can.js` `equipment.testMode` | admin |

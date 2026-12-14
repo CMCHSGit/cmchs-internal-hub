@@ -1,8 +1,8 @@
-// Run: npm test -w apps/simprosearch   (invented jobs only)
+// Run: npm test --prefix apps/simprojobs   (invented data only)
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { PER_FILE, ZIP_ABOVE, buildFiles, recordOf, toCsv, toMarkdown } from '../src/export.js'
-import { completeJobs } from '../src/search.js'
+import { PER_FILE, ZIP_ABOVE, buildFiles, recordOf, toCsv, toMarkdown } from '../src/search/export.js'
+import { completeJobs } from '../src/search/search.js'
 import { makeCall } from '../../testbench/src/simpro-api.js'
 
 const JOB = {
