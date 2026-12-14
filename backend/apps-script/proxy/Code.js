@@ -988,7 +988,7 @@ function loadHubUsers_() {
   const token = hubAccessToken_();
   if (!token) throw new Error('no service account token');
   const base = 'https://firestore.googleapis.com/v1/projects/' + scheduleFirebaseProjectId_() + '/databases/(default)/documents/users' +
-    '?pageSize=300&mask.fieldPaths=email&mask.fieldPaths=displayName&mask.fieldPaths=fcmTokens&mask.fieldPaths=pending&mask.fieldPaths=notifications';
+    '?pageSize=300&mask.fieldPaths=email&mask.fieldPaths=displayName&mask.fieldPaths=fcmTokens&mask.fieldPaths=pending&mask.fieldPaths=notifications&mask.fieldPaths=role&mask.fieldPaths=simproAccess';
   const users = [];
   let pageToken = '';
   do {
@@ -1009,7 +1009,12 @@ function loadHubUsers_() {
         tokens: tokens,
         // Settings → Your notifications: their own demo reminders switch (step 5D). Missing means on.
         demoOff: !!(f.notifications && f.notifications.mapValue && f.notifications.mapValue.fields && f.notifications.mapValue.fields.demoReminders &&
-          f.notifications.mapValue.fields.demoReminders.booleanValue === false)
+          f.notifications.mapValue.fields.demoReminders.booleanValue === false),
+        // Simpro Jobs' morning alert goes to people who may use Simpro in the hub (admins and simproAccess, the relay's own rule) and
+        // haven't switched it off (Settings → Your notifications). Missing means on.
+        simpro: !!((f.role && f.role.stringValue === 'admin') || (f.simproAccess && f.simproAccess.booleanValue === true)),
+        simproJobsOff: !!(f.notifications && f.notifications.mapValue && f.notifications.mapValue.fields && f.notifications.mapValue.fields.simproJobs &&
+          f.notifications.mapValue.fields.simproJobs.booleanValue === false)
       });
     });
     pageToken = json.nextPageToken || '';
@@ -2243,7 +2248,8 @@ const SIMPRO_SYNC_ALLOWLIST = [
 // Methods only a role:'admin' user may relay. A simproAccess grant (below)
 // covers reading and syncing, never deleting.
 const SIMPRO_SYNC_ADMIN_ONLY = ['delete'];
-const SIMPRO_SYNC_JOB_PATCH_FIELDS = ['Stage', 'Status', 'Notes', 'Description', 'Name'];   // Description: only ever added to; Name: a plain title (simproJobsScopeError_)
+const SIMPRO_SYNC_JOB_PATCH_FIELDS = ['Stage', 'Status', 'Notes', 'Description', 'Name', 'Technicians'];   // Description: only ever added to; Name: a plain title; Technicians: only ever added to, alone (simproJobsScopeError_)
+const SIMPRO_JOBS_MAX_TECHNICIANS = 30;   // a job's technicians in one list: far above a real job
 // Simpro's four job stages (the Ansur and SimproSync pickers offer exactly these).
 const SIMPRO_SYNC_STAGES = ['Pending', 'Progress', 'Complete', 'Archived'];
 // A job's notes are replaced whole by a PATCH (Ansur appends to a fresh copy first), so
@@ -2328,6 +2334,17 @@ const SIMPRO_JOBS_CREATES_PER_HOUR = 20;       // per person: far above real use
 function simproJobsCacheGet_(key) { try { return CacheService.getScriptCache().get(key); } catch (e) { return null; } }
 function simproJobsCachePut_(key, value, seconds) { try { CacheService.getScriptCache().put(key, value, seconds); } catch (e) { /* no cache: the check is made every time */ } }
 
+// The staff ids a Simpro job lists as its technicians (objects with an ID, or bare numbers).
+function simproJobsTechnicianIds_(list) {
+  const arr = Array.isArray(list) ? list : list ? [list] : [];
+  const out = [];
+  arr.forEach(function (x) {
+    const id = Number(x && typeof x === 'object' ? x.ID : x);
+    if (isFinite(id) && id > 0 && Math.floor(id) === id && out.indexOf(id) === -1) out.push(id);
+  });
+  return out;
+}
+
 // '' when this write may go ahead, else why not. Reads Simpro (with the shared key) to decide, and remembers a good answer briefly.
 function simproJobsScopeError_(method, path, who, body) {
   var m;
@@ -2338,6 +2355,21 @@ function simproJobsScopeError_(method, path, who, body) {
     const made = parseInt(simproJobsCacheGet_(key) || '0', 10) || 0;
     if (made >= SIMPRO_JOBS_CREATES_PER_HOUR) return 'has already made ' + SIMPRO_JOBS_CREATES_PER_HOUR + ' jobs this hour, which is the most this tool allows';
     simproJobsCachePut_(key, String(made + 1), 3600);
+    return '';
+  }
+  // Assigning technicians (the Dashboard): only ever ADDING people. The relay reads the job itself and refuses a list that leaves out
+  // anyone already on it, or adds no one, so a call made from a browser console can't take a person off a job. A job whose technicians
+  // Simpro doesn't show is refused too: with no way to know who is on it, nobody is sure to be kept.
+  if (method === 'patch' && (m = path.match(/^\/companies\/(\d+)\/jobs\/(\d+)$/)) && body && typeof body === 'object' && 'Technicians' in body) {
+    const tj = simproFetch('/companies/' + m[1] + '/jobs/' + m[2], 'get');
+    if (!tj.ok || !tj.json) return 'is for a job Simpro could not show (' + tj.code + ')';
+    if (SIMPRO_JOBS_EDITABLE_STAGES.indexOf(tj.json.Stage) === -1) return 'is for a job that is ' + String(tj.json.Stage) + ', so its technicians can no longer be changed here';
+    if (!Object.prototype.hasOwnProperty.call(tj.json, 'Technicians')) return 'is for a job whose technicians Simpro does not show, so it cannot be checked that nobody is taken off';
+    const have = simproJobsTechnicianIds_(tj.json.Technicians);
+    const wanted = body.Technicians;
+    const missing = have.filter(function (id) { return wanted.indexOf(id) === -1; });
+    if (missing.length) return 'would take ' + (missing.length === 1 ? 'a technician' : missing.length + ' technicians') + ' off the job: technicians can only be added here';
+    if (wanted.length <= have.length) return 'adds no one to the job';
     return '';
   }
   // Changing a job's description or title (the Name): on a job that is not yet invoiced or archived, and a description only ever by adding
@@ -2408,6 +2440,18 @@ function simproSyncJobPatchError_(body) {
   if ('Notes' in body && (typeof body.Notes !== 'string' || body.Notes.length > SIMPRO_SYNC_MAX_NOTES)) return 'sets notes that are not text or are too long';
   if ('Description' in body && (typeof body.Description !== 'string' || !body.Description.trim() || body.Description.length > SIMPRO_JOBS_MAX_HTML)) return 'sets a description that is not text or is too long';
   if ('Name' in body && !simproJobsTitleOk_(body.Name)) return 'sets a title that is not one line of plain text up to ' + SIMPRO_JOBS_MAX_TITLE + ' characters';
+  if ('Technicians' in body) {
+    // The Dashboard's "assign a technician": the job's whole list of staff ids, alone in the call (simproJobsScopeError_ then checks it
+    // keeps everyone already on the job). A single number is refused: it could be read as "replace the list with this one person".
+    if (keys.length !== 1) return 'sets technicians together with other fields: assigning is its own change';
+    const t = body.Technicians;
+    if (!Array.isArray(t) || !t.length || t.length > SIMPRO_JOBS_MAX_TECHNICIANS) return 'sets technicians to something other than a list of staff ids';
+    const seen = {};
+    for (var i = 0; i < t.length; i++) {
+      if (!simproJobsPositiveInt_(t[i]) || seen[t[i]]) return 'sets technicians to a list that is not made of different staff ids';
+      seen[t[i]] = true;
+    }
+  }
   return '';
 }
 
@@ -2940,6 +2984,12 @@ function fsPatch_(path, values, mustExist) {
   if (resp.getResponseCode() >= 300) throw new Error('Firestore write refused (' + resp.getResponseCode() + ') for ' + path.split('/')[0]);
 }
 
+/** Removes one document (nothing happens if it is already gone). */
+function fsDelete_(path) {
+  const resp = UrlFetchApp.fetch(fsBase_() + fsPath_(path), { method: 'delete', headers: fsAuth_(), muteHttpExceptions: true });
+  if (resp.getResponseCode() >= 300 && resp.getResponseCode() !== 404) throw new Error('Firestore delete refused (' + resp.getResponseCode() + ') for ' + path.split('/')[0]);
+}
+
 // Which Firestore place an old database path is (pure: apps/equipment/tests checks it).
 //   { kind: 'equipment' | 'bookings' | 'form' | 'jobId' | 'simproConfig' | 'tiles' | 'marker' | 'old', key, mark }
 function trackerFsPlace_(path) {
@@ -3037,4 +3087,115 @@ function trackJob_(id, fn) {
     throw err;
   }
   reportJob_(id, true, 'Ran');
+}
+
+// ── Simpro jobs left a month: the morning alert ──────────────────────────────────────────────────────────────────────────────
+// Every morning (installSimproJobAlertTrigger, once, from the editor) this reads every Pending and In progress job and writes down, for the
+// Dashboard (apps/simprojobs) and for itself, the day it first saw each job in its stage (Firestore `simproJobWatch`, one document per job).
+// Simpro doesn't say when a job entered its stage, so a job not seen before is judged by what Simpro does give: a Pending job from the day it
+// was made, an In progress job from the day it was last changed (never later than it entered In progress, so that can only be late, never
+// early). A job seen in a different stage than last time has moved on, and counts from today.
+// A job that has been in its stage SIMPRO_ALERT_DAYS or more is told to people ONCE, as one push with counts only (no customer, site or
+// job text): a push per job would bury the first run, when every old job qualifies at once. The first run therefore sends one message
+// about the whole backlog, and after that only what newly crosses the line. People are the hub's users who may use Simpro (admins and
+// simproAccess) and haven't switched it off (Settings → Your notifications, `notifications.simproJobs`). Weekends are skipped, not lost:
+// the job stays unalerted and goes on Monday. Keep the number of days equal to STALE_DAYS in apps/simprojobs/src/dashboard.js.
+const SIMPRO_ALERT_DAYS = 30;
+const SIMPRO_ALERT_STAGES = ['Pending', 'Progress'];
+const SIMPRO_ALERT_PAGE = 250;
+const SIMPRO_ALERT_PAGES = 10;                    // 2,500 jobs a stage: far above the real number; more than that and nothing is removed
+const SIMPRO_ALERT_URL = 'https://internal.chsnz.co.nz/simprojobs/#/dashboard?show=stale';
+
+function installSimproJobAlertTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function(t) {
+    if (t.getHandlerFunction() === 'sendSimproJobAlerts') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('sendSimproJobAlerts').timeBased().everyDays(1).atHour(8).inTimezone('Pacific/Auckland').create();
+  Logger.log('Daily Simpro job alert trigger installed (8am NZ time).');
+}
+
+// Simpro's date or date-and-time text as milliseconds, or null.
+function simproJobWhen_(s) {
+  if (!s) return null;
+  const t = Date.parse(String(s));
+  return isFinite(t) ? t : null;
+}
+
+// What to write and what to tell people, from the open jobs [{ id, stage, issued, modified }] (milliseconds), what is already written
+// (watch: { '<company>-<id>': { stage, since, alertedAt } }) and the time. Pure, so it is tested outside Apps Script
+// (apps/simprojobs/tests/relay-alerts.test.mjs). Returns { writes: [{ key, id, stage, since }], dueKeys, due: { Pending, Progress },
+// deletes: [keys no longer open] }. `complete` false (the list was cut short) means nothing is deleted.
+function simproJobAlertPlan_(company, jobs, watch, nowMs, complete) {
+  const DAY = 86400000;
+  const writes = [], dueKeys = [], seen = {};
+  const due = { Pending: 0, Progress: 0 };
+  jobs.forEach(function(j) {
+    if (SIMPRO_ALERT_STAGES.indexOf(j.stage) === -1 || !j.id) return;
+    const key = company + '-' + j.id;
+    seen[key] = true;
+    const w = watch[key];
+    const same = !!w && w.stage === j.stage && isFinite(w.since);
+    let since;
+    if (same) since = w.since;
+    else if (w) since = nowMs;
+    else if (j.stage === 'Pending') since = j.issued != null ? j.issued : nowMs;
+    else since = j.modified != null ? j.modified : (j.issued != null ? j.issued : nowMs);
+    const days = Math.floor((nowMs - since) / DAY);
+    const isDue = days >= SIMPRO_ALERT_DAYS && !(same && w.alertedAt);
+    if (isDue) { dueKeys.push(key); due[j.stage]++; }
+    if (!same) writes.push({ key: key, id: j.id, stage: j.stage, since: since });
+  });
+  const deletes = complete ? Object.keys(watch).filter(function(k) { return !seen[k] && k.indexOf(company + '-') === 0; }) : [];
+  return { writes: writes, dueKeys: dueKeys, due: due, deletes: deletes };
+}
+
+// The push's words, counts only: "3 Pending jobs and 2 In progress jobs have been there over a month."
+function simproJobAlertMessage_(due) {
+  const part = function(n, label) { return n + ' ' + label + (n === 1 ? ' job' : ' jobs'); };
+  const bits = [];
+  if (due.Pending) bits.push(part(due.Pending, 'Pending'));
+  if (due.Progress) bits.push(part(due.Progress, 'In progress'));
+  if (!bits.length) return null;
+  const total = due.Pending + due.Progress;
+  return { title: 'Simpro jobs need chasing', body: bits.join(' and ') + (total === 1 ? ' has' : ' have') + ' been there for over a month.' };
+}
+
+function sendSimproJobAlerts() { trackJob_('simpro-job-alerts', simproJobAlertRun_); }
+
+function simproJobAlertRun_() {
+  const company = SIMPRO_COMPANY;
+  const nowMs = Date.now();
+  // 1. Every open job. A refused read throws (the run is reported as failed and Google's own failure email goes out).
+  const jobs = [];
+  let complete = true;
+  SIMPRO_ALERT_STAGES.forEach(function(stage) {
+    for (var page = 1; page <= SIMPRO_ALERT_PAGES; page++) {
+      const r = simproFetch('/companies/' + company + '/jobs/?columns=ID,Stage,DateIssued,DateModified&pageSize=' + SIMPRO_ALERT_PAGE + '&Stage=' + stage + (page > 1 ? '&page=' + page : ''), 'get');
+      if (!r.ok || !Array.isArray(r.json)) throw new Error('Simpro refused the ' + stage + ' job list (' + r.code + ')');
+      r.json.forEach(function(j) { if (j && j.ID) jobs.push({ id: j.ID, stage: j.Stage || stage, issued: simproJobWhen_(j.DateIssued), modified: simproJobWhen_(j.DateModified) }); });
+      if (r.json.length < SIMPRO_ALERT_PAGE) return;
+      if (page === SIMPRO_ALERT_PAGES) complete = false;
+    }
+  });
+  // 2. What was written last time, and what to change.
+  const watch = {};
+  fsList_('simproJobWatch').forEach(function(d) { watch[d.__id] = d; });
+  const plan = simproJobAlertPlan_(company, jobs, watch, nowMs, complete);
+  plan.writes.forEach(function(w) { fsPatch_('simproJobWatch/' + w.key, { companyId: company, jobId: w.id, stage: w.stage, since: w.since, alertedAt: null }); /* a new stage starts unalerted */ });
+  plan.deletes.forEach(function(k) { fsDelete_('simproJobWatch/' + k); });
+  // 3. Tell people once about what has newly been there a month: not at the weekend (it waits for Monday), and only marked as told once a
+  // phone really got it, so a day with nobody to tell is tried again tomorrow.
+  const message = simproJobAlertMessage_(plan.due);
+  const weekend = Number(Utilities.formatDate(new Date(), 'Pacific/Auckland', 'u')) >= 6;
+  let reached = 0, tried = 0;
+  if (message && !weekend) {
+    loadHubUsers_().forEach(function(u) {
+      if (!u.simpro || u.simproJobsOff) return;
+      tried++;
+      if (sendHubPush_(u.tokens, message.title, message.body, SIMPRO_ALERT_URL).some(function(x) { return x.ok; })) reached++;
+    });
+    if (reached) plan.dueKeys.forEach(function(k) { fsPatch_('simproJobWatch/' + k, { alertedAt: nowMs }); });
+  }
+  Logger.log('simproJobAlerts: ' + jobs.length + ' open job(s); ' + plan.writes.length + ' newly seen or moved; ' + plan.dueKeys.length + ' over ' + SIMPRO_ALERT_DAYS +
+    ' days and not yet told' + (weekend && message ? ' (weekend: waits for Monday)' : '') + '; ' + reached + ' of ' + tried + ' people reached' + (plan.deletes.length ? '; ' + plan.deletes.length + ' no longer open' : '') + '.');
 }

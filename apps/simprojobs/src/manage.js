@@ -312,6 +312,34 @@ export function buildClosePlan({ job, stage = 'Complete', statusCode = null, add
   return plan
 }
 
+/**
+ * The plan for putting one more technician on a job (the Dashboard's Assign). People are only ever ADDED: the step reads the job just
+ * before it writes and sends everyone then on it plus this person, and the relay refuses a list that leaves anyone out (Code.js). `job` is a
+ * dashboard row (id, stage, techs: [{ id, name }]); `person` is { id, name } from Simpro's staff list. Throws Error in words.
+ */
+export function buildAssignPlan({ job, person, companyId }) {
+  if (!canEdit(job)) throw new Error(`Job ${job?.id} is ${job?.stage || 'not open'}, so its technicians can’t be changed here.`)
+  const id = Number(person?.id)
+  if (!Number.isInteger(id) || id <= 0) throw new Error('Choose a technician.')
+  if ((job.techs || []).some((t) => t.id === id)) throw new Error(`${person.name} is already on job ${job.id}.`)
+  const path = `/companies/${companyId}/jobs/${job.id}`
+  const now = (job.techs || []).map((t) => t.name || `staff ${t.id}`)
+  return [{
+    id: 'technician', title: `Put ${person.name} on the job`,
+    facts: [['Technicians', `${now.length ? now.join(', ') : 'nobody'} → ${[...now, person.name].join(', ')}`]],
+    // Read the job as it is NOW (someone may have assigned a person in Simpro since the page loaded), so nobody is dropped.
+    prepare: async (call, ctx) => {
+      const r = await call('GET', path)
+      if (!ok(r) || !r.data) throw new SendError(`Could not read the job first, so nothing was changed: ${simproErr(r)}`, false)
+      if (!EDITABLE_STAGES.includes(r.data.Stage)) throw new Error(`The job is ${r.data.Stage} now, so its technicians can’t be changed here.`)
+      if (!Object.prototype.hasOwnProperty.call(r.data, 'Technicians')) throw new Error('Simpro doesn’t show who is on this job, so a technician can’t be added without risking taking someone off.')
+      if (technicianIds(r.data).includes(id)) throw new Error(`${person.name} is already on the job.`)
+      ctx.fresh = r.data
+    },
+    request: (_s, ctx) => ({ method: 'PATCH', path, body: { Technicians: [...technicianIds(ctx.fresh), id] } }),
+  }]
+}
+
 /** The plain-words state of a change run (see plan.js runPlan): done, refused (nothing changed), unsure (no answer), or partial. */
 export function describeChange(plan, run) {
   const left = plan.filter((s) => !run.done.includes(s.id))

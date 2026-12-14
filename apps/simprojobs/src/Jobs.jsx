@@ -18,7 +18,11 @@ const routeFromHash = () => {
   const m = /^#\/job\/(\d+)(?:\/(edit|close))?/.exec(location.hash)
   return m ? { job: m[1], sheet: m[2] || '' } : { job: '', sheet: '' }
 }
-const stageTone = (stage) => (stage === 'Complete' ? 'green' : stage === 'Progress' ? 'orange' : stage === 'Archived' || stage === 'Invoiced' ? 'neutral' : 'purple')
+/** A job opened from the Dashboard goes back to the Dashboard (it leaves this note; the Find list clears it). */
+const FROM_KEY = 'simprojobs.from'
+export const leaveFrom = (from) => { try { if (from) sessionStorage.setItem(FROM_KEY, from); else sessionStorage.removeItem(FROM_KEY) } catch { /* the back link just says All jobs */ } }
+const cameFromDashboard = () => { try { return sessionStorage.getItem(FROM_KEY) === 'dashboard' } catch { return false } }
+export const stageTone = (stage) => (stage === 'Complete' ? 'green' : stage === 'Progress' ? 'orange' : stage === 'Archived' || stage === 'Invoiced' ? 'neutral' : 'purple')
 
 // ── The list ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -54,6 +58,7 @@ const SECTIONS = [
 
 function FindList({ call, companyId, who }) {
   const kept = (key) => { try { return sessionStorage.getItem(key) || '' } catch { return '' } }
+  useEffect(() => { leaveFrom('') }, []) // jobs opened from this list go back to this list
   const [q, setQ] = useState(() => kept('simprojobs.find.q'))
   const [stage, setStage] = useState(() => kept('simprojobs.find.stage'))
   const [tech, setTech] = useState(() => kept('simprojobs.find.tech')) // a staff id, '' for anyone
@@ -171,7 +176,7 @@ const Mark = ({ state }) => {
  * The review screen for a change: each step with what it will do (a text addition word for word, a field from what it is to what it will be),
  * then, after the button, the steps as they happen. `confirmLabel` is the button's words; it is the only thing here that sends anything.
  */
-function ChangeSheet({ title, intro, plan, change, confirmLabel, onClose, onDone }) {
+export function ChangeSheet({ title, intro, plan, change, confirmLabel, onClose, onDone }) {
   const { run, running, start } = change
   const state = (id) => (run?.done?.includes(id) ? 'done' : running && run?.inflight === id ? 'running' : run?.failed?.step === id ? 'failed' : 'pending')
   const outcome = run && !running ? describeChange(plan, run) : null
@@ -204,7 +209,7 @@ function ChangeSheet({ title, intro, plan, change, confirmLabel, onClose, onDone
 }
 
 /** One change at a time, and never two at once: a double tap can't start it twice. */
-function useChange(call, plan) {
+export function useChange(call, plan) {
   const [run, setRun] = useState(null)
   const [running, setRunning] = useState(false)
   const busy = useRef(false)
@@ -375,7 +380,7 @@ function JobView({ call, companyId, jobId, sheet, openSheet, closeSheet }) {
   const done = () => { closeSheet(); load() }
   return (
     <div className="sj-detail">
-      <p className="sj-back-link"><a href="#/find">← All jobs</a></p>
+      <p className="sj-back-link">{cameFromDashboard() ? <a href="#/dashboard">← Dashboard</a> : <a href="#/find">← All jobs</a>}</p>
       {busy && !job && <Loading />}
       {error && <Alert tone="critical" title="Couldn’t load the job" action={<Button size="sm" variant="secondary" onClick={load}>Try again</Button>}>{error}</Alert>}
       {job && (

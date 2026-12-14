@@ -15,6 +15,8 @@ import { ReviewSheet } from './Review.jsx'
 import { CustomerSheet, OptionSheet, SiteSheet, StaffSheet } from './Sheets.jsx'
 import { readSetup, readStaff, writeSetup, writeStaff } from './setupCache.js'
 import FindJobs from './Jobs.jsx'
+import Dashboard from './Dashboard.jsx'
+import * as store from './store.js'
 
 const savedCompany = () => { try { return +(localStorage.getItem(COMPANY_KEY) || DEFAULT_COMPANY) } catch { return DEFAULT_COMPANY } }
 const sheetFromHash = () => (/^#\/pick\/([A-Za-z]+)/.exec(location.hash) || [])[1] || ''
@@ -289,8 +291,9 @@ function NewJob({ call, companyId, who }) {
   )
 }
 
-// Which tab is showing lives in the address: #/find and #/job/123 are the Find tab, anything else (#/pick/… included) is New job.
-const viewFromHash = () => (/^#\/(find|job\/\d+)/.test(location.hash) ? 'find' : 'new')
+// Which tab is showing lives in the address: #/find and #/job/123 are the Find tab, #/new and #/pick/… the New job form, and anything else
+// (no address at all, or #/dashboard) the Dashboard, which is where people land.
+const viewFromHash = () => (/^#\/(find|job\/\d+)/.test(location.hash) ? 'find' : /^#\/(new|pick\/)/.test(location.hash) ? 'new' : 'dashboard')
 
 /** The tool's frame: the title, the Simpro company, the two tabs, and the connection to Simpro both tabs use. */
 export default function SimproJobs() {
@@ -335,8 +338,9 @@ export default function SimproJobs() {
         <div>
           <h1 className="sj-title">Simpro Jobs</h1>
           <nav className="sj-tabs" aria-label="Simpro Jobs">
-            <a href="#/new" className={`sj-tab${view === 'new' ? ' sj-tab-on' : ''}`} aria-current={view === 'new' ? 'page' : undefined}>New job</a>
+            <a href="#/dashboard" className={`sj-tab${view === 'dashboard' ? ' sj-tab-on' : ''}`} aria-current={view === 'dashboard' ? 'page' : undefined}>Dashboard</a>
             <a href="#/find" className={`sj-tab${view === 'find' ? ' sj-tab-on' : ''}`} aria-current={view === 'find' ? 'page' : undefined}>Find a job</a>
+            <a href="#/new" className={`sj-tab${view === 'new' ? ' sj-tab-on' : ''}`} aria-current={view === 'new' ? 'page' : undefined} title={view !== 'new' && hasWork(readDraft().form || {}) ? 'A job you started is waiting here' : undefined}>New job{view !== 'new' && hasWork(readDraft().form || {}) ? ' •' : ''}</a>
           </nav>
         </div>
         {companies.length > 1 && (
@@ -349,7 +353,9 @@ export default function SimproJobs() {
         )}
       </div>
       {/* The company is the key: choosing another remounts the tab, so nothing from one company's lists is used for another's. */}
-      {view === 'find' ? <FindJobs key={companyId} call={call} companyId={companyId} who={who} /> : <NewJob key={companyId} call={call} companyId={companyId} who={who} />}
+      {view === 'dashboard' ? <Dashboard key={companyId} call={call} companyId={companyId} who={who} store={store} />
+        : view === 'find' ? <FindJobs key={companyId} call={call} companyId={companyId} who={who} />
+        : <NewJob key={companyId} call={call} companyId={companyId} who={who} />}
     </div>
   )
 }
