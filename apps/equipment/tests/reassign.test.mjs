@@ -11,7 +11,7 @@ const equipment = [
   dev('W1', { OnLoanTo: 'Waitakere', BatchID: 'w1', LoanStartDate: '2026-09-28', LoanEndDate: '2026-11-30' }),
   dev('P1'), dev('P2'),                                                    // held by Hutt (b1)
   dev('P3', { OnLoanTo: 'Nelson', BatchID: 'b2' }),                         // held by Nelson (b2)
-  dev('P4', { OnLoanTo: 'Taupo', BatchID: 'b3', LoanStartDate: '2026-12-15', LoanEndDate: '2026-12-20' }), // booked from after Waitakere ends: no hold-up
+  dev('P4', { OnLoanTo: 'Taupo', BatchID: 'b3', LoanStartDate: '2036-12-15', LoanEndDate: '2036-12-20' }), // booked from after Waitakere ends: no hold-up (a fixed far-future date, so the test does not depend on today)
   dev('P5', { Returned: 'Yes', OnLoanTo: '' }),                             // free
 ]
 const upcoming = [{ id: 'w1', loanTo: 'Waitakere', location: 'ICU', startDate: '2026-09-28', endDate: '2026-11-30',
