@@ -157,7 +157,7 @@
     "id": "checklists",
     "name": "Checklists",
     "short": "Checklists",
-    "description": "Equipment checks for a team: software upgrades, maintenance, test rounds. Several ticks a device, shared with who is doing it",
+    "description": "To-do lists you can share: type a task, tick it off, see who did what. Also for a team checking lots of equipment, with several ticks on each",
     "link": "/checklists/",
     "category": "Service",
     "icon": "clipboard-check",
