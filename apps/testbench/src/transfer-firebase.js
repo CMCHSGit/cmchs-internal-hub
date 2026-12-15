@@ -1,10 +1,13 @@
-/* The Firestore side of the Transfer tab (see transfer.js). Rules: rules/firestore.rules, `photoInbox/{uid}/shots`: the person's own, while on one
-   of the Bench's teams; an item is never changed once sent, only removed. A picture's parts are written first and its own document last, so a picture
-   that shows in the list is always complete; a note is one small document. */
+/* The Firestore side of Transfer (see transfer.js). Rules: rules/firestore.rules, `photoInbox/{uid}/shots`: the person's own, anyone signed in;
+   an item is never changed once sent, only removed. A picture's parts are written first and its own document last, so a picture that shows in the
+   list is always complete; a note is one small document. A file's bytes go to Cloud Storage first (rules/storage.rules, photoInbox/{uid}/{id}) and
+   its document after, so a file in the list has its bytes; if the document is refused, the bytes are removed again. */
 import { collection, doc, getDocs, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp, writeBatch } from 'firebase/firestore'
+import { deleteObject, getBlob, ref, uploadBytesResumable } from 'firebase/storage'
 import { auth } from '../../../shared/firebase.js'
 import { firestore } from '../../../shared/firestore.js'
-import { DEFAULT_KEEP, cleanText, deviceOf, expiredItems, keepUntil, kindOf, splitParts, textProblem, tooBig } from './transfer.js'
+import { fileStorage } from '../../../shared/storage.js'
+import { DEFAULT_KEEP, cleanName, cleanText, deviceOf, expiredItems, fileProblem, keepUntil, kindOf, overQuota, splitParts, textProblem, tooBig, waitingBytes } from './transfer.js'
 import { blobToBase64, partsToBlob } from './photoPrep.js'
 
 const shots = (uid) => collection(firestore(), 'photoInbox', String(uid), 'shots')
@@ -15,11 +18,17 @@ const thisDevice = () => deviceOf(typeof matchMedia === 'function' && matchMedia
 
 const shape = (d) => {
   const x = d.data({ serverTimestamps: 'estimate' })
+  const kind = x.kind === 'text' ? 'text' : x.kind === 'file' ? 'file' : 'image'
   return {
-    id: d.id, kind: x.kind === 'text' ? 'text' : 'image', text: x.text || '', from: x.from || '',
-    name: x.name || '', type: x.type || 'image/jpeg', w: x.w || 0, h: x.h || 0, bytes: x.bytes || 0, parts: x.parts || 0,
+    id: d.id, kind, text: x.text || '', from: x.from || '', storagePath: x.storagePath || '',
+    name: x.name || '', type: x.type || (kind === 'file' ? 'application/octet-stream' : 'image/jpeg'), w: x.w || 0, h: x.h || 0, bytes: x.bytes || 0, parts: x.parts || 0,
     thumb: x.thumb || '', size: x.size || '', createdAt: x.createdAt?.toMillis?.() || Date.now(), expiresAt: x.expiresAt?.toMillis?.() || 0,
   }
+}
+
+async function heldBytes(uid) {
+  const snap = await getDocs(shots(uid))
+  return waitingBytes(snap.docs.map(shape))
 }
 
 /** Calls `onList` with the person's items (newest first: a picture is { id, kind: 'image', name, type, w, h, bytes, parts, thumb, … }, a note { id, kind: 'text', text, … }; each has `from`, `createdAt`, `expiresAt`) now and whenever they change. Returns a function that stops it. */
@@ -29,9 +38,19 @@ export function watchItems(uid, onList, onError) {
 
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(Object.assign(new Error('timeout'), { code: 'timeout' })), ms))])
 const plain = (e, what = 'send to your other devices') => new Error(e?.code === 'permission-denied'
-  ? `This account can’t ${what} (it needs to be on one of the Test Bench’s teams), or the database rules for Transfer aren’t published yet.`
+  ? `This account can’t ${what}, or the database rules for Transfer aren’t published yet.`
   : e?.code === 'timeout' ? 'That’s taking too long: check the connection and send again.'
     : (e?.message || 'It couldn’t be sent.'))
+
+const storagePlain = (e) => {
+  const code = String(e?.code || '')
+  if (code === 'storage/unauthorized' || code === 'storage/unauthenticated' || code === 'storage/unknown') {
+    return new Error('Pictures and notes still send. A file needs Cloud Storage turned on, and its rules published, before it can be sent.')
+  }
+  if (code === 'storage/canceled') return new Error('The send was cancelled.')
+  if (code === 'storage/retry-limit-exceeded' || code === 'timeout') return new Error('That’s taking too long: check the connection and send again.')
+  return new Error(e?.message || 'The file couldn’t be sent.')
+}
 
 /**
  * Sends one prepared picture (from photoPrep.js preparePhoto) to the signed-in person's inbox, to be kept `keepDays` days. Needs a connection
@@ -44,6 +63,10 @@ export async function sendPhoto(p, { keepDays = DEFAULT_KEEP } = {}) {
   const why = tooBig(p.bytes, p.name || 'That photo')
   if (why) throw new Error(why)
   const uid = user.uid
+  let waiting = 0
+  try { waiting = await heldBytes(uid) } catch (e) { throw plain(e) }
+  const room = overQuota(waiting, p.bytes)
+  if (room) throw new Error(room)
   const expiresAt = Timestamp.fromMillis(keepUntil(keepDays))
   const id = doc(shots(uid)).id
   const parts = splitParts(await blobToBase64(p.blob))
@@ -90,6 +113,46 @@ export async function sendText(text, { keepDays = DEFAULT_KEEP } = {}) {
   return { id: ref.id }
 }
 
+/**
+ * Sends one file to Cloud Storage, then its inbox record, kept `keepDays` days. A file over the waiting total is refused before anything is
+ * uploaded. If the record is refused, the uploaded bytes are removed. Resolves { id }.
+ */
+export async function sendFile(file, { keepDays = DEFAULT_KEEP } = {}) {
+  const user = auth?.currentUser
+  if (!user) throw new Error('Sign in to the hub to send files to your other devices.')
+  if (navigator.onLine === false) throw new Error('There’s no connection. Connect, then send again.')
+  const name = (cleanName(file?.name) || 'file').slice(0, 200)
+  const why = fileProblem(file?.size, name)
+  if (why) throw new Error(why)
+  const uid = user.uid
+  let waiting = 0
+  try { waiting = await heldBytes(uid) } catch (e) { throw plain(e, 'send a file to your other devices') }
+  const room = overQuota(waiting, file.size)
+  if (room) throw new Error(room)
+  const id = doc(shots(uid)).id
+  const path = `photoInbox/${uid}/${id}`
+  const storageRef = ref(fileStorage(), path)
+  const expiresAtMs = keepUntil(keepDays)
+  try {
+    await new Promise((resolve, reject) => {
+      uploadBytesResumable(storageRef, file, {
+        contentType: (file.type || 'application/octet-stream').slice(0, 120),
+        customMetadata: { expiresAt: String(expiresAtMs) },
+      }).on('state_changed', () => {}, reject, resolve)
+    })
+  } catch (e) { throw storagePlain(e) }
+  try {
+    await withTimeout(setDoc(doc(shots(uid), id), {
+      kind: 'file', name, type: (file.type || 'application/octet-stream').slice(0, 120), bytes: file.size, storagePath: path, from: thisDevice(),
+      by: (user.email || '').toLowerCase(), createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(expiresAtMs),
+    }), 30000)
+  } catch (e) {
+    deleteObject(storageRef).catch(() => {})
+    throw plain(e, 'send a file to your other devices')
+  }
+  return { id }
+}
+
 /** A picture's contents, as a Blob (its parts, read and joined). */
 export async function loadPhoto(uid, item) {
   const snap = await getDocs(collection(firestore(), 'photoInbox', String(uid), 'shots', item.id, 'shotParts'))
@@ -98,8 +161,18 @@ export async function loadPhoto(uid, item) {
   return partsToBlob(parts, item.type)
 }
 
-/** An item removed: a picture with its parts, a note on its own. */
+/** A picture's or a file's contents, as a Blob. */
+export async function loadItem(uid, item) {
+  if (kindOf(item) !== 'file') return loadPhoto(uid, item)
+  if (!item.storagePath) throw new Error('This file has no stored copy.')
+  try { return await getBlob(ref(fileStorage(), item.storagePath)) } catch (e) { throw storagePlain(e) }
+}
+
+/** An item removed: a file's stored bytes, a picture with its parts, then the record. The record still goes if the bytes are already gone. */
 export async function deleteItem(uid, item) {
+  if (item.storagePath) {
+    try { await deleteObject(ref(fileStorage(), item.storagePath)) } catch (e) { if (e?.code !== 'storage/object-not-found') throw e }
+  }
   const b = writeBatch(firestore())
   if (kindOf(item) === 'image') for (let i = 0; i < Math.max(item.parts || 0, 1); i++) b.delete(partRef(uid, item.id, i))
   b.delete(doc(shots(uid), item.id))

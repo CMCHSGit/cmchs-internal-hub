@@ -3,16 +3,20 @@
    if the person wants. Like the MAC reader's inbox (macInbox.js) it is the signed-in person's own: whoever is signed in sees what was sent from
    any device where they are signed in, nobody else does.
 
-   Stored in Firestore like Asks' photos and files (apps/asks/src/photos.js, files.js): no Firebase Storage, by design.
+   A picture that fits (JPEG, PNG or WebP, MAX_BYTES) is stored in Firestore like Asks' photos. A file, or an Original picture over that, is
+   stored in Cloud Storage; the inbox record stays in Firestore and is what expires.
 
      photoInbox/{uid}/shots/{id}                     a picture (kind 'image': what it is, a small thumbnail, when it was sent and when it
-                                                     expires) or a note (kind 'text': the text itself, up to TEXT_MAX characters)
+                                                     expires), a note (kind 'text': the text itself, up to TEXT_MAX characters) or a file
+                                                     (kind 'file': its name, type, size and storagePath)
      photoInbox/{uid}/shots/{id}/shotParts/{0..15}   a picture's { data, expiresAt }: the picture as base64, PART_CHARS at most each
+     photoInbox/{uid}/{id}                           a file's bytes in Cloud Storage (the same id). The page deletes the object when the
+                                                     record expires; a 31-day lifecycle on that prefix is the backstop (rules/README.md)
 
    (The names are from when it held only photos; they stay, so the Firestore TTL policies and the published rules still apply.) The list reads only
-   the small first documents; a picture's parts are read when it is opened or downloaded. Every item has an `expiresAt`: the page hides what has
-   expired and deletes it, and a Firestore TTL policy on `expiresAt` (collection groups `shots` and `shotParts`, set up in the Google Cloud
-   console: rules/README.md) removes anything nobody opened again.
+   the small first documents; a picture's parts, or a file's object, are read when it is opened or downloaded. Every item has an `expiresAt`: the
+   page hides what has expired and deletes it (the stored file too), and a Firestore TTL policy on `expiresAt` (collection groups `shots` and
+   `shotParts`, set up in the Google Cloud console: rules/README.md) removes a record nobody opened again.
    Pure (no React, no Firebase, no DOM), so the tests run it; the browser work is photoPrep.js, the Firestore side transfer-firebase.js. */
 
 /** The sizes offered, as Outlook does: a long side in pixels, or the photo as the camera took it. */
@@ -34,7 +38,10 @@ export const KEEP = [
 export const DEFAULT_KEEP = 7
 export const MAX_KEEP_DAYS = 30
 
-export const MAX_BYTES = 8 * 1024 * 1024 // one photo, as sent (the rules hold the same limit)
+export const MAX_BYTES = 8 * 1024 * 1024 // one photo stored in Firestore, as sent (the rules hold the same limit)
+export const MAX_FILE_BYTES = 1024 * 1024 * 1024 // one file in Cloud Storage (the storage rules hold the same limit)
+export const MAX_INBOX_BYTES = 1024 * 1024 * 1024 // pictures and files waiting for one person, notes not counted
+export const MAX_SHRINK_BYTES = 40 * 1024 * 1024 // above this, shrinking a picture on the phone is likely to run out of memory: send the file
 export const MAX_PER_SEND = 20
 export const PART_CHARS = 700000 // base64 characters in one part: under the 1 MB a Firestore document holds
 export const MAX_PARTS = 16 // 8 MB is 11,184,812 base64 characters
@@ -74,8 +81,9 @@ export function keepsLabel(expiresAt, now = Date.now()) {
 /** "1 Dec, 2:32 pm": when it was sent. */
 export const sentLabel = (ms) => (ms ? nzDate(ms, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '')
 
-/** "1.2 MB", "340 KB". */
+/** "1.0 GB", "1.2 MB", "340 KB". */
 export function bytesLabel(bytes) {
+  if (bytes >= 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`
   if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`
   return `${Math.max(1, Math.round(bytes / 1024))} KB`
 }
@@ -90,11 +98,39 @@ export function splitParts(b64) {
 /** How many parts a photo of this many bytes needs (base64 is 4 characters for every 3 bytes). */
 export const partsFor = (bytes) => Math.max(1, Math.ceil((4 * Math.ceil(bytes / 3)) / PART_CHARS))
 
-/** Whether a photo of this size can be sent: '' when it can, else a plain reason. */
+/** Whether a photo of this size can be stored as a picture: '' when it can, else a plain reason. */
 export function tooBig(bytes, name = 'That photo') {
   if (!bytes) return `${name} is empty.`
   if (bytes > MAX_BYTES) return `${name} is ${bytesLabel(bytes)}. Photos can be up to ${bytesLabel(MAX_BYTES)}: choose a smaller size.`
   return ''
+}
+
+/** Whether a file of this size can be sent: '' when it can, else a plain reason. */
+export function fileProblem(bytes, name = 'That file') {
+  if (!bytes) return `${name} is empty.`
+  if (bytes > MAX_FILE_BYTES) return `${name} is ${bytesLabel(bytes)}. A file can be up to ${bytesLabel(MAX_FILE_BYTES)}.`
+  return ''
+}
+
+/** '' when `add` more bytes still fit under what is already waiting, else a plain reason. Notes are not part of `waiting`. */
+export function overQuota(waiting, add) {
+  const have = Number.isFinite(+waiting) && +waiting > 0 ? +waiting : 0
+  const more = Number.isFinite(+add) && +add > 0 ? +add : 0
+  if (have + more <= MAX_INBOX_BYTES) return ''
+  return `Your other devices are already holding ${bytesLabel(have)}. Sending this would go past ${bytesLabel(MAX_INBOX_BYTES)} waiting: remove something, or wait until it expires.`
+}
+
+/** An Original JPEG, PNG or WebP over the photo limit is sent as a file, so the camera’s own bytes are kept. */
+export function sendsAsFile(file, sizeId) {
+  return sizeOf(sizeId).id === 'original' && TYPES.includes(file?.type) && (file?.size || 0) > MAX_BYTES
+}
+
+/** How a shared file is sent: 'photo' (shrunk into the picture store) or 'file' (Cloud Storage). A picture too big to shrink on the phone goes as a file. */
+export function sharedKind(file, sizeId = DEFAULT_SIZE) {
+  if (!/^image\//.test(file?.type || '')) return 'file'
+  if ((file?.size || 0) > MAX_SHRINK_BYTES) return 'file'
+  if (sendsAsFile(file, sizeId)) return 'file'
+  return 'photo'
 }
 
 const EXT = { 'image/png': 'png', 'image/webp': 'webp', 'image/jpeg': 'jpg' }
@@ -126,11 +162,31 @@ export function nameForType(name, type) {
   return `${n.slice(0, -m[0].length)}.${want}`
 }
 
-/** 'text' for a note, else 'image' (what was sent before notes had no kind). */
-export const kindOf = (item) => (item?.kind === 'text' ? 'text' : 'image')
+/** 'text' for a note, 'file' for a stored file, else 'image' (what was sent before notes had no kind). */
+export const kindOf = (item) => (item?.kind === 'text' ? 'text' : item?.kind === 'file' ? 'file' : 'image')
 
-/** An item's name on the screen and when downloaded: a note's dated .txt, a picture's own name, else the dated one. */
-export const nameOf = (item, n = 1) => (kindOf(item) === 'text' ? noteFileName(item?.createdAt, n) : nameForType(item?.name, item?.type) || fileName(item?.createdAt, n, item?.type))
+/** An item's name on the screen and when downloaded: a note's dated .txt, a file's own name, a picture's own name, else the dated one. */
+export function nameOf(item, n = 1) {
+  const kind = kindOf(item)
+  if (kind === 'text') return noteFileName(item?.createdAt, n)
+  if (kind === 'file') return cleanName(item?.name) || `file-${stamp(item?.createdAt)}-${n}`
+  return nameForType(item?.name, item?.type) || fileName(item?.createdAt, n, item?.type)
+}
+
+/** Bytes of pictures and files still waiting (notes and what has expired do not count). */
+export function waitingBytes(list, now = Date.now()) {
+  return (list || []).reduce((n, item) => (item && kindOf(item) !== 'text' && !isExpired(item, now) ? n + (Number(item.bytes) || 0) : n), 0)
+}
+
+/** The activity-log line for a send: counts only, '' when nothing was sent. */
+export function sentSummary({ photos = 0, files = 0, notes = 0 } = {}) {
+  const parts = [
+    photos && `${photos} picture${photos === 1 ? '' : 's'}`,
+    files && `${files} file${files === 1 ? '' : 's'}`,
+    notes && `${notes} note${notes === 1 ? '' : 's'}`,
+  ].filter(Boolean)
+  return parts.length ? `Sent ${parts.join(' and ')} to the other devices` : ''
+}
 
 export const TEXT_MAX = 50000 // characters in one note (the rules hold the same limit)
 /** Text as it will be kept: line ends made plain, control characters (but not new lines and tabs) dropped, space trimmed off the ends. '' when nothing is left. */
@@ -179,5 +235,5 @@ export function visibleItems(list, now = Date.now()) {
 /** What has expired and can be deleted. */
 export const expiredItems = (list, now = Date.now()) => (list || []).filter((p) => isExpired(p, now))
 
-/** The address a phone opens: this tab. (An old link or QR code with `?tab=photos` still opens it: section.jsx.) */
-export const transferLink = (origin = '') => `${origin}/testbench/?tab=transfer`
+/** The address a phone opens. (An old Test Bench link or QR code with `?tab=transfer` or `?tab=photos` still lands here: section.jsx.) */
+export const transferLink = (origin = '') => `${origin}/transfer/`

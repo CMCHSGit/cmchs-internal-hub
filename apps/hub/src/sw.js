@@ -13,6 +13,7 @@ import { matchPrecache, precacheAndRoute } from 'workbox-precaching'
 import { registerRoute } from 'workbox-routing'
 import { CacheFirst, NetworkFirst } from 'workbox-strategies'
 import { ExpirationPlugin } from 'workbox-expiration'
+import { saveShare, shareText } from '../../../shared/share-queue.js'
 
 // Activate a new deploy immediately instead of waiting for every open tab to
 // close first — otherwise people can be stuck on stale cached UI. This is also
@@ -25,7 +26,31 @@ self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim(
 // on the schedule's My week. All get the app's page, the job /404.html does
 // when the network answers instead of this worker.
 // (/admin/ moved into Settings; the app forwards it.)
-const APP_SECTIONS = /^\/(schedule|asks|projects|service|service-orders|maintenance|oncall|checklists|knowledge|simprosync|simprojobs|ansurtopdf|testbench|new-equipment|pdf-editor|logreader|qr|deliveries|equipment|settings|admin)(\/|$)/
+const APP_SECTIONS = /^\/(schedule|asks|projects|service|service-orders|maintenance|oncall|checklists|knowledge|simprosync|simprojobs|ansurtopdf|testbench|transfer|new-equipment|pdf-editor|logreader|qr|deliveries|equipment|settings|admin)(\/|$)/
+
+// Android share sheet → Transfer. The manifest posts multipart here. GitHub Pages
+// has no server to receive it, so this worker keeps the files (as blobs) and
+// opens Transfer, which sends them once the person is signed in. Registered
+// before the precache, which only answers GET. iOS does not send shares here.
+self.addEventListener('fetch', (event) => {
+  let url
+  try { url = new URL(event.request.url) } catch { return }
+  if (event.request.method !== 'POST' || url.origin !== self.location.origin || url.pathname !== '/share-target') return
+  event.respondWith((async () => {
+    const back = (query) => Response.redirect(new URL(`/transfer/${query}`, self.location.origin).href, 303)
+    try {
+      const form = await event.request.formData()
+      const files = []
+      for (const value of form.getAll('media')) {
+        if (value && typeof value.arrayBuffer === 'function' && value.size > 0) files.push(value)
+      }
+      const fields = { title: form.get('title') || '', text: form.get('text') || '', url: form.get('url') || '' }
+      if (!files.length && !shareText(fields)) return back('')
+      await saveShare({ ...fields, files })
+      return back('?shared=1')
+    } catch { return back('?shared=failed') }
+  })())
+})
 /** An address inside the one app: the hub at / or one of its sections. */
 const inApp = (path) => path === '/' || path === '/index.html' || APP_SECTIONS.test(path)
 

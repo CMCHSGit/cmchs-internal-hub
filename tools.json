@@ -33,6 +33,17 @@
     "visible": true
   },
   {
+    "id": "transfer",
+    "name": "Transfer",
+    "short": "Transfer",
+    "description": "Send photos, files and notes between your phone and your computer",
+    "link": "/transfer/",
+    "category": "Everyday",
+    "icon": "share",
+    "opens": "here",
+    "visible": true
+  },
+  {
     "id": "qr",
     "name": "QR codes and barcodes",
     "short": "QR & barcodes",

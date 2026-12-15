@@ -44,6 +44,7 @@ const SimproSyncSection = lazy(() => loadSection('simprosync'))
 const SimproJobsSection = lazy(() => loadSection('simprojobs'))
 const AnsurSection = lazy(() => loadSection('ansurtopdf'))
 const TestBenchSection = lazy(() => loadSection('testbench'))
+const TransferSection = lazy(() => loadSection('transfer'))
 const NewEquipmentSection = lazy(() => loadSection('new-equipment'))
 const PdfEditorSection = lazy(() => loadSection('pdf-editor'))
 const LogReaderSection = lazy(() => loadSection('logreader'))
@@ -224,6 +225,7 @@ export default function App() {
               {section === 'simprojobs' && <SimproJobsSection />}
               {section === 'ansurtopdf' && <AnsurSection />}
               {section === 'testbench' && <TestBenchSection />}
+              {section === 'transfer' && <TransferSection />}
               {section === 'new-equipment' && <NewEquipmentSection />}
               {section === 'pdf-editor' && <PdfEditorSection />}
               {section === 'logreader' && <LogReaderSection />}

@@ -24,6 +24,7 @@ export const SECTIONS = [
   { id: 'simprojobs', prefix: '/simprojobs/' },
   { id: 'ansurtopdf', prefix: '/ansurtopdf/' },
   { id: 'testbench', prefix: '/testbench/' },
+  { id: 'transfer', prefix: '/transfer/' },
   { id: 'new-equipment', prefix: '/new-equipment/' },
   { id: 'pdf-editor', prefix: '/pdf-editor/' },
   { id: 'logreader', prefix: '/logreader/' },

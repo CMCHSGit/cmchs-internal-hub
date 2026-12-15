@@ -1,0 +1,27 @@
+rules_version = '2';
+// Transfer files (apps/testbench/src/transfer-firebase.js sendFile). One object
+// per inbox item, at photoInbox/{uid}/{id}, the same id as the Firestore
+// document. Only the signed-in person, and only a Cass or CHS Microsoft
+// account. No update: a file is sent once and removed whole.
+//
+// These rules do not expire an object. The page deletes it when the inbox
+// record's expiresAt has passed. A Cloud Storage lifecycle rule of 31 days on
+// the photoInbox/ prefix (Google Cloud console) is the backstop for an object
+// nobody opens again. A push does not publish this file: paste it whole into
+// Firebase console → Storage → Rules.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'microsoft.com'
+        && request.auth.token.email.matches('(?i)[^@]+@(cass|chsnz)\\.co\\.nz');
+    }
+    match /photoInbox/{uid}/{fileId} {
+      allow read, delete: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid
+        && fileId.matches('[A-Za-z0-9_-]{8,40}')
+        && request.resource.size > 0
+        && request.resource.size < 1073741825;
+    }
+  }
+}
