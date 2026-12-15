@@ -36,7 +36,7 @@
     "id": "transfer",
     "name": "Transfer",
     "short": "Transfer",
-    "description": "Send photos, files and notes between your phone and your computer",
+    "description": "Send photos and notes between your phone and your computer",
     "link": "/transfer/",
     "category": "Everyday",
     "icon": "share",

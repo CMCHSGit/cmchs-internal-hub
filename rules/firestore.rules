@@ -750,18 +750,16 @@ service cloud.firestore {
         && (!('wlanMac' in d) || (d.wlanMac is string && d.wlanMac.matches('^([0-9A-F]{2}:){5}[0-9A-F]{2}$')))
         && d.by == myBenchEmail() && d.at == request.time;
     }
-    // Transfer (it began as the Test Bench's Photos tab): photos, files and text a person sent from one of their devices,
+    // The Test Bench's Transfer tab (it began as Photos): photos, screenshots and text a person sent from one of their devices,
     // waiting for them on their other devices until they expire or are removed. Each person's own, under their user id: only they
-    // read, send or remove them, and any signed-in company account may. A picture is a small first document (`shots/{id}`:
+    // read, send or remove them, and any signed-in company account may (not only the Bench's teams). A picture is a small first document (`shots/{id}`:
     // what it is, a thumbnail, when it was sent and when it EXPIRES, at most 31 days on) and the picture in up to 16 base64 parts
     // below it (`shotParts/{0..15}`, at most 700,000 characters each: the same limit as Asks' files), written before it. A note
-    // (`kind: 'text'`) is one document holding its text, up to 50,000 characters. A file (`kind: 'file'`) is one document naming
-    // the Cloud Storage object at photoInbox/{uid}/{id} (rules/storage.rules); the bytes are not in Firestore. Never changed once
-    // sent. A Firestore TTL policy on `expiresAt` (collection groups `shots` and `shotParts`, set in the Google Cloud console)
-    // removes a record nobody opened again. It does not delete the Storage object; the page does, with a 31-day lifecycle as the backstop.
+    // (`kind: 'text'`) is one document holding its text, up to 50,000 characters. Never changed once sent. A Firestore TTL policy on
+    // `expiresAt` (collection groups `shots` and `shotParts`, set in the Google Cloud console) removes what nobody opened again.
     match /photoInbox/{uid}/shots/{pid} {
       allow read, delete: if isSignedIn() && request.auth.uid == uid;
-      allow create: if isSignedIn() && request.auth.uid == uid && (isShot() || isNote() || isFile(uid, pid));
+      allow create: if isSignedIn() && request.auth.uid == uid && (isShot() || isNote());
       match /shotParts/{n} {
         allow read, delete: if isSignedIn() && request.auth.uid == uid;
         allow create: if isSignedIn() && request.auth.uid == uid && n.matches('[0-9]|1[0-5]') && isShotPart();
@@ -789,19 +787,6 @@ service cloud.firestore {
         && d.keys().hasAll(['kind', 'text', 'by', 'createdAt', 'expiresAt'])
         && d.kind == 'text'
         && d.text is string && d.text.size() >= 1 && d.text.size() <= 50000
-        && (!('from' in d) || d.from in ['phone', 'pc'])
-        && d.by == myBenchEmail() && d.createdAt == request.time && isShotExpiry(d.expiresAt);
-    }
-    // uid and pid are arguments: this function sits outside the match, so those path names are not in scope.
-    function isFile(uid, pid) {
-      let d = request.resource.data;
-      return d.keys().hasOnly(['kind', 'name', 'type', 'bytes', 'storagePath', 'by', 'createdAt', 'expiresAt', 'from'])
-        && d.keys().hasAll(['kind', 'name', 'type', 'bytes', 'storagePath', 'by', 'createdAt', 'expiresAt'])
-        && d.kind == 'file'
-        && isShortText(d.name, 1, 200)
-        && isShortText(d.type, 1, 120)
-        && d.bytes is int && d.bytes >= 1 && d.bytes <= 1073741824
-        && d.storagePath == 'photoInbox/' + uid + '/' + pid
         && (!('from' in d) || d.from in ['phone', 'pc'])
         && d.by == myBenchEmail() && d.createdAt == request.time && isShotExpiry(d.expiresAt);
     }

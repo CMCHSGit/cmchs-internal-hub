@@ -8,9 +8,9 @@ import { logActivity } from '../../../shared/activity.js'
 import { listShares, removeShare, replaceShare, shareText } from '../../../shared/share-queue.js'
 import TransferSend from './TransferSend.jsx'
 import TransferInbox from './TransferInbox.jsx'
-import { sendFile, sendPhoto, sendText } from './transfer-firebase.js'
+import { sendPhoto, sendText } from './transfer-firebase.js'
 import { preparePhoto } from './photoPrep.js'
-import { DEFAULT_KEEP, DEFAULT_SIZE, KEEP, MAX_PER_SEND, TEXT_MAX, cleanText, sentSummary, sharedKind, sizeOf } from './transfer.js'
+import { DEFAULT_KEEP, DEFAULT_SIZE, KEEP, MAX_PER_SEND, TEXT_MAX, cleanText, sentSummary, sharedProblem, sizeOf } from './transfer.js'
 import './testbench.css'
 
 const PREF = 'tb:photoSend'
@@ -28,10 +28,10 @@ const asFile = (file) => {
   return new File([blob], file?.name || 'file', { type: file?.type || blob?.type || '' })
 }
 
-/** Sends every share still waiting. A file is dropped from its share once that file has gone, so a retry does not send it again.
+/** Sends every share still waiting. Only pictures and text are taken: any other file is left out and counted in `skipped`. A file is dropped from its share once that file has gone, so a retry does not send it again.
     Throws on the first failure, with `counts` of what did go. At most MAX_PER_SEND files from one share; the rest wait for Retry. */
 async function drainShares(report) {
-  const counts = { photos: 0, files: 0, notes: 0 }
+  const counts = { photos: 0, notes: 0, skipped: 0 }
   try {
     const { size, keepDays } = savedSend()
     const queued = await listShares()
@@ -58,14 +58,13 @@ async function drainShares(report) {
         }
         const file = asFile(pending[0])
         report?.(`Sending ${sent + 1} from the share menu…`)
-        if (sharedKind(file, size) === 'photo') {
+        if (sharedProblem(file)) {
+          counts.skipped++
+        } else {
           await sendPhoto(await preparePhoto(file, size), { keepDays })
           counts.photos++
-        } else {
-          await sendFile(file, { keepDays })
-          counts.files++
+          sent++
         }
-        sent++
         pending.shift()
         current = { ...current, files: pending }
         await replaceShare(current)
@@ -96,7 +95,6 @@ function TransferPage() {
   const [shareLeft, setShareLeft] = useState(false)
 
   const sendOnePhoto = useCallback((prepared, keepDays) => sendPhoto(prepared, { keepDays }), [])
-  const sendOneFile = useCallback((file, keepDays) => sendFile(file, { keepDays }), [])
   const sendOneNote = useCallback((text, keepDays) => sendText(text, { keepDays }), [])
   const transferSent = useCallback((counts) => {
     const line = sentSummary(counts)
@@ -115,13 +113,14 @@ function TransferPage() {
       try {
         const counts = await drainShares(report)
         setShareStatus('')
-        if (counts && (counts.photos || counts.files || counts.notes)) {
+        if (counts && (counts.photos || counts.notes)) {
           setShareLeft(false)
           transferSent(counts)
         }
+        if (counts?.skipped) setShareError(`${counts.skipped} shared ${counts.skipped === 1 ? 'file was' : 'files were'} not sent. ${sharedProblem({})}`)
       } catch (e) {
         setShareStatus('')
-        if (e?.counts && (e.counts.photos || e.counts.files || e.counts.notes)) transferSent(e.counts)
+        if (e?.counts && (e.counts.photos || e.counts.notes)) transferSent(e.counts)
         setShareError(e?.message || 'The share couldn’t be sent.')
         setShareLeft(true)
       }
@@ -161,7 +160,7 @@ function TransferPage() {
         </div>
       )}
       <TransferInbox user={user} onChanged={transferChanged} />
-      <TransferSend onSendPhoto={user ? sendOnePhoto : null} onSendFile={user ? sendOneFile : null} onSendText={user ? sendOneNote : null} onDone={transferSent} />
+      <TransferSend onSendPhoto={user ? sendOnePhoto : null} onSendText={user ? sendOneNote : null} onDone={transferSent} />
     </div>
   )
 }

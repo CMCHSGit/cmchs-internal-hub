@@ -4,9 +4,6 @@
 // with test data (scripts/emulator-seed.mjs). Leave it running; in another
 // terminal, `npm run dev:emulators` serves the hub against it. Ctrl+C stops it,
 // and the data goes with it. Changing rules/firestore.rules reloads them live.
-// Storage is not started here. Transfer file uploads in this mode are pointed
-// at 127.0.0.1:9199 (shared/storage.js) and fail until that emulator is running.
-// Pictures and notes still use Firestore.
 //
 // Needs Java (the emulators run on it). firebase-tools is fetched by npx the
 // first time.

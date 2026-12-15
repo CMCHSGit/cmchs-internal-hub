@@ -85,7 +85,6 @@
 @media (hover: hover) { .tb-hit:hover { background: var(--surface-subtle); } }
 
 .tb-out { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 12px; background: var(--surface-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
-.tb-file-name { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; color: var(--text-strong); }
 .tb-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
 .tb-model { display: inline-block; padding: 1px 10px; border-radius: 999px; background: var(--hc-bg, transparent); color: var(--hc-d, inherit); border: 1px solid var(--hc); font-weight: 600; }
@@ -222,12 +221,6 @@
 .tb-transfer-sub { margin: 4px 0 0; font: var(--type-body-strong); color: var(--text-strong); }
 .tb-transfer-text { width: 100%; min-height: 84px; resize: vertical; font-family: var(--font-mono); font-size: 14px; }
 .tb-transfer-drop kbd { padding: 1px 5px; border: 1px solid var(--border-subtle); border-radius: 4px; background: var(--surface-subtle); font: 12px var(--font-mono); }
-.tb-file-tile { display: flex; align-items: center; padding: 8px 10px; text-align: left; background: var(--surface-card); color: var(--text-body); font: var(--type-caption); }
-.tb-file-tile span { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.tb-file-picked { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.tb-file-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.tb-file-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--type-body); }
-.tb-file-x { position: static; flex: 0 0 auto; background: var(--surface-subtle); color: var(--text-body); }
 .tb-note-tile { display: block; padding: 8px 10px; text-align: left; background: var(--surface-card); color: var(--text-body); font: 12px/1.4 var(--font-mono); }
 .tb-note-tile span { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tb-note-full { margin: 0; padding: 12px; max-height: 60vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.5 var(--font-mono); background: var(--surface-subtle); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); color: var(--text-body); user-select: text; }

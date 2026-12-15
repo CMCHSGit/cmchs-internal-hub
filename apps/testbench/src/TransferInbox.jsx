@@ -7,7 +7,7 @@ import { Copy, Download, Share2, Smartphone, Trash2 } from 'lucide-react'
 import { Alert, Button, Dialog, Spinner, Toast, useConfirm, useToast } from '../../../shared/ui/index.jsx'
 import PhoneDialog from './PhoneLink.jsx'
 import { bytesLabel, charsLabel, fromLabel, keepsLabel, kindOf, linkParts, nameOf, previewOf, sentLabel, totalBytes, transferLink, visibleItems } from './transfer.js'
-import { deleteItem, loadItem, purgeExpired, watchItems } from './transfer-firebase.js'
+import { deleteItem, loadPhoto, purgeExpired, watchItems } from './transfer-firebase.js'
 import { copyText } from './clipboard.js'
 import { pngOf } from './photoPrep.js'
 import { makeZip } from './zip.js'
@@ -29,12 +29,8 @@ export default function TransferInbox({ user, onChanged }) {
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(t) }, []) // an expired item goes from the list while it is open
 
   const list = useMemo(() => (items ? visibleItems(items, now) : items), [items, now])
-  const load = useCallback((p) => loadItem(uid, p), [uid])
-  const remove = useCallback(async (p) => {
-    await deleteItem(uid, p)
-    const what = kindOf(p) === 'text' ? 'a note' : kindOf(p) === 'file' ? 'a file' : 'a picture'
-    onChanged?.(`Removed ${what} from the transfer list`)
-  }, [uid, onChanged])
+  const load = useCallback((p) => loadPhoto(uid, p), [uid])
+  const remove = useCallback(async (p) => { await deleteItem(uid, p); onChanged?.(kindOf(p) === 'text' ? 'Removed a note from the transfer list' : 'Removed a picture from the transfer list') }, [uid, onChanged])
   const removeAll = useCallback(async (all) => { for (const p of all) await deleteItem(uid, p); onChanged?.(`Removed ${all.length} item${all.length === 1 ? '' : 's'} from the transfer list`) }, [uid, onChanged])
   return <TransferInboxView items={list} error={error} now={now} load={load} onRemove={remove} onRemoveAll={removeAll} />
 }
@@ -47,7 +43,7 @@ export function TransferInboxView({ items, error = '', now = Date.now(), load, o
   const [busy, setBusy] = useState('')
   const [toast, say] = useToast()
   const [confirmDialog, confirm] = useConfirm()
-  const held = (items || []).filter((p) => kindOf(p) !== 'text')
+  const pictures = (items || []).filter((p) => kindOf(p) === 'image')
 
   const copyNote = async (p) => say((await copyText(p.text)) ? 'Copied' : 'Couldn’t copy: open it and select the text')
   const downloadAll = async () => {
@@ -92,10 +88,6 @@ export function TransferInboxView({ items, error = '', now = Date.now(), load, o
                   <button type="button" className="tb-photo-tile tb-note-tile" onClick={() => setOpen(p)} aria-label="Open this text">
                     <span>{previewOf(p.text)}</span>
                   </button>
-                ) : kindOf(p) === 'file' ? (
-                  <button type="button" className="tb-photo-tile tb-file-tile" onClick={() => setOpen(p)} aria-label={`Open ${nameOf(p, i + 1)}`}>
-                    <span>{nameOf(p, i + 1)}</span>
-                  </button>
                 ) : (
                   <button type="button" className="tb-photo-tile" onClick={() => setOpen(p)} aria-label={`Open ${nameOf(p, i + 1)}`}>
                     <img src={p.thumb} alt="" />
@@ -110,7 +102,7 @@ export function TransferInboxView({ items, error = '', now = Date.now(), load, o
           <div className="tb-mac-actions">
             <Button iconLeft={busy ? <Spinner size={14} light /> : <Download size={15} aria-hidden="true" />} disabled={!!busy} onClick={downloadAll}>{busy || `Download all (${items.length})`}</Button>
             <Button variant="ghost" iconLeft={<Trash2 size={15} aria-hidden="true" />} disabled={!!busy} onClick={clear}>Remove all</Button>
-            <span className="tb-mac-note">{items.length} item{items.length === 1 ? '' : 's'}{held.length ? `, ${bytesLabel(totalBytes(held))}` : ''}</span>
+            <span className="tb-mac-note">{items.length} item{items.length === 1 ? '' : 's'}{pictures.length ? `, pictures ${bytesLabel(totalBytes(pictures))}` : ''}</span>
           </div>
         </>
       )}
@@ -118,55 +110,12 @@ export function TransferInboxView({ items, error = '', now = Date.now(), load, o
       {open && (kindOf(open) === 'text'
         ? <NoteViewer item={open} now={now} onClose={() => setOpen(null)} say={say}
           onRemove={async () => { try { await onRemove(open); setOpen(null); say('Removed') } catch { say('Couldn’t remove it: try again') } }} />
-        : kindOf(open) === 'file'
-          ? <FileViewer item={open} index={items ? items.findIndex((p) => p.id === open.id) + 1 : 1} now={now} load={load} onClose={() => setOpen(null)}
-            onRemove={async () => { try { await onRemove(open); setOpen(null); say('Removed') } catch { say('Couldn’t remove it: try again') } }} say={say} />
-          : <PictureViewer item={open} index={items ? items.findIndex((p) => p.id === open.id) + 1 : 1} now={now} load={load} onClose={() => setOpen(null)}
-            onRemove={async () => { try { await onRemove(open); setOpen(null); say('Removed') } catch { say('Couldn’t remove it: try again') } }} say={say} />)}
-      {phoneOpen && <PhoneDialog url={transferLink(location.origin)} title="Open Transfer on your phone" steps="On the phone, take a photo, choose photos or files, or type or paste text, pick how long to keep it, and send. On Android you can also share into Internal Hub from another app. It appears here by itself. Keep patient details and passwords out of it." onClose={() => setPhoneOpen(false)} />}
+        : <PictureViewer item={open} index={items ? items.findIndex((p) => p.id === open.id) + 1 : 1} now={now} load={load} onClose={() => setOpen(null)}
+          onRemove={async () => { try { await onRemove(open); setOpen(null); say('Removed') } catch { say('Couldn’t remove it: try again') } }} say={say} />)}
+      {phoneOpen && <PhoneDialog url={transferLink(location.origin)} title="Open Transfer on your phone" steps="On the phone, take photos or choose them, or type or paste text, pick how long to keep it, and send. On Android you can also share a picture or text into Internal Hub from another app. It appears here by itself. Keep patient details and passwords out of it." onClose={() => setPhoneOpen(false)} />}
       {confirmDialog}
       <Toast message={toast} />
     </section>
-  )
-}
-
-const PREVIEW_BYTES = 15 * 1024 * 1024
-
-/** One file: Download and Remove. A small picture stored as a file is shown too; a large file is not loaded until Download. */
-function FileViewer({ item, index, now, load, onClose, onRemove, say }) {
-  const name = nameOf(item, index)
-  const preview = /^image\//.test(item.type || '') && item.bytes > 0 && item.bytes <= PREVIEW_BYTES
-  const [blob, setBlob] = useState(null)
-  const [url, setUrl] = useState('')
-  const [failed, setFailed] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  useEffect(() => {
-    if (!preview) return undefined
-    let live = true
-    setBlob(null); setUrl(''); setFailed('')
-    load(item).then((b) => { if (live) { setBlob(b); setUrl(URL.createObjectURL(b)) } }).catch((e) => { if (live) setFailed(e?.message || 'The file couldn’t be opened.') })
-    return () => { live = false }
-  }, [item.id]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
-
-  const download = async () => {
-    setBusy(true)
-    try { save(blob || await load(item), name) } catch (e) { say(e?.message || 'Couldn’t download it: try again') } finally { setBusy(false) }
-  }
-
-  return (
-    <Dialog title={name} description={`Sent ${sentLabel(item.createdAt)}${fromLabel(item.from) ? `, ${fromLabel(item.from)}` : ''} · ${bytesLabel(item.bytes)} · ${keepsLabel(item.expiresAt, now)}`} onClose={onClose} width={640}>
-      <div className="tb-photo-view">
-        {failed ? <Alert tone="warning" title="Not available">{failed}</Alert>
-          : url ? <img src={url} alt={name} /> : preview ? <div className="tb-photo-wait"><Spinner size={28} /></div> : <p className="tb-mac-note">{name}</p>}
-        <div className="tb-mac-actions">
-          <Button iconLeft={busy ? <Spinner size={14} light /> : <Download size={15} aria-hidden="true" />} disabled={busy} onClick={download}>{busy ? 'Getting it…' : 'Download'}</Button>
-          <Button variant="ghost" iconLeft={<Trash2 size={15} aria-hidden="true" />} onClick={onRemove}>Remove</Button>
-          <Button variant="ghost" onClick={onClose}>Close</Button>
-        </div>
-      </div>
-    </Dialog>
   )
 }
 

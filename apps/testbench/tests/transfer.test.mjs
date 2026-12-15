@@ -5,11 +5,10 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 import {
-  DEFAULT_KEEP, DEFAULT_SIZE, KEEP, MAX_BYTES, MAX_FILE_BYTES, MAX_INBOX_BYTES, MAX_KEEP_DAYS, MAX_PARTS, MAX_PER_SEND, MAX_THUMB_CHARS, PART_CHARS, SIZES, TEXT_MAX, TYPES,
-  bytesLabel, charsLabel, cleanName, cleanText, deviceOf, expiredItems, fileName, fileProblem, fitSize, fromLabel, isExpired, keepUntil, keepsLabel, kindOf, linkParts,
-  nameForType, nameOf, noteFileName, overQuota, partsFor, previewOf, screenshotName, sendsAsFile, sentSummary, sharedKind, sizeOf, splitParts, textProblem, tooBig, totalBytes, transferLink, visibleItems, waitingBytes,
+  DEFAULT_KEEP, DEFAULT_SIZE, KEEP, MAX_BYTES, MAX_KEEP_DAYS, MAX_PARTS, MAX_PER_SEND, MAX_THUMB_CHARS, PART_CHARS, SIZES, TEXT_MAX, TYPES,
+  bytesLabel, charsLabel, cleanName, cleanText, deviceOf, expiredItems, fileName, fitSize, fromLabel, isExpired, keepUntil, keepsLabel, kindOf, linkParts,
+  nameForType, nameOf, noteFileName, partsFor, previewOf, screenshotName, sizeOf, splitParts, textProblem, tooBig, totalBytes, transferLink, visibleItems, sharedProblem, sentSummary,
 } from '../src/transfer.js'
-import { shareText } from '../../../shared/share-queue.js'
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const DAY = 24 * 60 * 60 * 1000
@@ -142,13 +141,11 @@ test('web addresses in a note become links, and only web addresses', () => {
   assert.equal(linkParts('https://a.co https://b.co').filter((s) => s.url).length, 2)
 })
 
-test('items are told apart: a note has kind text; a file stays a file; what was sent before notes was a picture; the device is kept', () => {
+test('items are told apart: a note has kind text; what was sent before notes was a picture; the device is kept', () => {
   assert.equal(kindOf({ kind: 'text' }), 'text')
   assert.equal(kindOf({ kind: 'image' }), 'image')
-  assert.equal(kindOf({ kind: 'file' }), 'file')
   assert.equal(kindOf({}), 'image')
   assert.equal(kindOf(null), 'image')
-  assert.equal(nameOf({ kind: 'file', name: 'label.pdf', createdAt: Date.UTC(2026, 11, 1, 1, 32) }, 1), 'label.pdf')
   assert.equal(deviceOf(true), 'phone')
   assert.equal(deviceOf(false), 'pc')
   assert.equal(fromLabel('phone'), 'from your phone')
@@ -156,44 +153,10 @@ test('items are told apart: a note has kind text; a file stays a file; what was 
   assert.equal(fromLabel(''), '', 'older items do not say')
 })
 
-test('a phone opens Transfer, and the old Photos address still does', () => {
+test('a phone opens the Transfer tab, and the old Photos address still does', () => {
   assert.equal(transferLink('https://internal.chsnz.co.nz'), 'https://internal.chsnz.co.nz/transfer/')
   const section = read('../src/section.jsx')
-  assert.ok(section.includes("t === 'transfer' || t === 'photos'"), '?tab=photos (QR codes already opened) is recognised')
-  assert.ok(section.includes('location.replace(`/transfer/'), 'and it is sent to /transfer/')
-  assert.ok(!section.includes("tab === 'transfer'"), 'the bench no longer has a Transfer tab')
-})
-
-test('a file can be 1 GB, and pictures and files waiting together can be 1 GB', () => {
-  assert.equal(MAX_FILE_BYTES, 1024 * 1024 * 1024)
-  assert.equal(MAX_INBOX_BYTES, MAX_FILE_BYTES)
-  assert.equal(bytesLabel(MAX_FILE_BYTES), '1.0 GB')
-  assert.equal(fileProblem(0, 'a.pdf'), 'a.pdf is empty.')
-  assert.equal(fileProblem(MAX_FILE_BYTES, 'a.pdf'), '')
-  assert.match(fileProblem(MAX_FILE_BYTES + 1, 'a.pdf'), /a\.pdf is 1\.0 GB\. A file can be up to 1\.0 GB\./)
-  assert.equal(overQuota(0, MAX_INBOX_BYTES), '')
-  assert.match(overQuota(1, MAX_INBOX_BYTES), /already holding/)
-  assert.equal(waitingBytes([{ kind: 'image', bytes: 10 }, { kind: 'file', bytes: 20 }, { kind: 'text', bytes: 999 }, { kind: 'file', bytes: 5, expiresAt: 1 }], 100), 30)
-  assert.equal(sendsAsFile({ type: 'image/jpeg', size: MAX_BYTES + 1 }, 'original'), true)
-  assert.equal(sendsAsFile({ type: 'image/jpeg', size: MAX_BYTES }, 'original'), false)
-  assert.equal(sendsAsFile({ type: 'image/jpeg', size: MAX_BYTES + 1 }, 'medium'), false)
-  assert.equal(sharedKind({ type: 'application/pdf', size: 100 }, 'medium'), 'file')
-  assert.equal(sharedKind({ type: 'image/jpeg', size: 100 }, 'medium'), 'photo')
-  assert.equal(sharedKind({ type: 'image/jpeg', size: MAX_BYTES + 1 }, 'original'), 'file')
-  assert.equal(sharedKind({ type: 'image/jpeg', size: 50 * 1024 * 1024 }, 'medium'), 'file', 'a picture too big to shrink on the phone is sent as a file')
-  assert.equal(sentSummary({ photos: 1, files: 2, notes: 1 }), 'Sent 1 picture and 2 files and 1 note to the other devices')
-  assert.equal(sentSummary({}), '')
-})
-
-test('a share’s words are joined once, and the Android share target posts them to Transfer', () => {
-  assert.equal(shareText({ title: 'Hello', text: 'Hello', url: 'https://example.com' }), 'Hello\nhttps://example.com')
-  assert.equal(shareText({ title: '  ', text: '', url: '' }), '')
-  const manifest = read('../../../apps/hub/public/manifest.webmanifest')
-  assert.ok(manifest.includes('"/share-target"') && manifest.includes('"method": "POST"') && manifest.includes('"name": "media"'))
-  const sw = read('../../../apps/hub/src/sw.js')
-  assert.ok(sw.includes("'/share-target'") && sw.includes('saveShare') && sw.includes("?shared=1") && sw.includes('|transfer|'))
-  const page = read('../src/transfer-section.jsx')
-  assert.ok(page.includes('drainShares') && page.includes('sharedKind') && page.includes("app: 'transfer'"))
+  assert.ok(section.includes("t === 'transfer' || t === 'photos'") && section.includes('/transfer/'), '?tab=photos and ?tab=transfer (QR codes already opened) land on Transfer')
 })
 
 test('the limits in the page are the limits in the rules', () => {
@@ -209,18 +172,13 @@ test('the limits in the page are the limits in the rules', () => {
   assert.ok(!block.includes('svg') && !block.includes('html'), 'nothing that could run as a page')
   for (const s of SIZES) assert.ok(block.includes(`'${s.id}'`), `${s.id} is a size the rules know`)
   assert.ok(block.includes("d.kind == 'text'") && block.includes("d.kind == 'image'") && block.includes("['phone', 'pc']"), 'kinds and devices')
-  assert.ok(block.includes('(isShot() || isNote() || isFile(uid, pid))'))
-  assert.ok(block.includes('isSignedIn() && request.auth.uid == uid'), 'anyone signed in')
-  assert.ok(!block.includes('canBench()'), 'not only a Bench team')
-  assert.ok(block.includes('1073741824'), 'a file can be 1 GB')
+  assert.ok(block.includes('(isShot() || isNote())'))
   assert.ok(block.includes('request.auth.uid == uid'), 'only the person')
   assert.ok(MAX_PER_SEND >= 1 && MAX_PER_SEND <= 30)
   const fb = read('../src/transfer-firebase.js')
   for (const k of ['name', 'type', 'w', 'h', 'bytes', 'parts', 'thumb', 'size', 'by', 'createdAt', 'expiresAt', 'kind', 'from', 'text']) assert.ok(block.includes(`'${k}'`), `${k} is in the rules`)
   assert.ok(/name: String\(p\.name \|\| ''\)\.slice\(0, 200\) \|\| 'photo', type: p\.type, w: p\.w, h: p\.h, bytes: p\.bytes, parts: parts\.length, thumb: p\.thumb,/.test(fb), 'what is written for a picture is what the rule lists')
   assert.ok(fb.includes("kind: 'text', text: cleanText(text), from: thisDevice(), by:"), 'and for a note')
-  assert.ok(fb.includes("kind: 'file'") && fb.includes('storagePath: path') && fb.includes('uploadBytesResumable') && fb.includes('deleteObject'), 'a file is stored, and removed again if the record is refused')
-  assert.ok(fb.includes('overQuota'), 'pictures and files share the waiting total')
 })
 
 test('pictures keep working under the rules published before notes: the old shape is sent when the new one is refused', () => {
@@ -241,27 +199,22 @@ test('every item carries an expiry, a picture’s parts go before it, and what h
   assert.ok(inbox.includes('visibleItems(items, now)'), 'and it is hidden at once')
 })
 
-test('it is wired: Transfer is its own page, the panel is the person’s own, sends are logged without content', () => {
+test('it is wired: the Transfer page, the panel is the person’s own, sends are logged without content', () => {
   const section = read('../src/transfer-section.jsx')
-  assert.ok(section.includes('<TransferInbox user={user} onChanged={transferChanged} />') && section.includes('onSendPhoto={user ? sendOnePhoto : null}') && section.includes('onSendFile={user ? sendOneFile : null}') && section.includes('onSendText={user ? sendOneNote : null}'))
-  assert.ok(section.includes('sentSummary'), 'counts only')
-  assert.ok(!/logActivity\([^)]*\b(text|note\.text|file\.name)\b/.test(section.replace(/\/\/.*$/gm, '')), 'a note’s words and a file’s name are never logged')
+  assert.ok(read('../../hub/src/router.js').includes("prefix: '/transfer/'") && read('../../hub/src/section-sources.js').includes('transfer-section.jsx'), 'the hub opens it at /transfer/')
+  assert.ok(section.includes('<TransferInbox user={user} onChanged={transferChanged} />') && section.includes('<TransferSend onSendPhoto={user ? sendOnePhoto : null} onSendText={user ? sendOneNote : null} onDone={transferSent} />'))
+  assert.ok(read('../src/transfer.js').includes('to the other devices') && section.includes('sentSummary'), 'counts only')
+  assert.ok(!/logActivity\([^)]*\b(text|note\.text)\b/.test(section.replace(/\/\/.*$/gm, '')), 'a note’s words are never logged')
   assert.ok(read('../src/TransferInbox.jsx').includes('watchItems(uid'))
-  assert.ok(read('../src/TransferInbox.jsx').includes("kindOf(p) === 'file'"), 'a file is not opened as a picture')
   const fb = read('../src/transfer-firebase.js')
   assert.ok(fb.includes("collection(firestore(), 'photoInbox', String(uid), 'shots')"), 'under the person’s user id, in the collections the TTL policies cover')
-  assert.ok(fb.includes('loadItem') && fb.includes('getBlob'), 'a file is downloaded from Storage')
   assert.ok(!/customer|serial/i.test(fb.replace(/\/\*[\s\S]*?\*\//g, '')), 'nothing about a customer or unit')
-  const app = read('../../../apps/hub/src/App.jsx')
-  assert.ok(app.includes("loadSection('transfer')") && app.includes("section === 'transfer'"))
 })
 
 test('the send page offers what was asked: take or choose pictures, paste a screenshot, drop files, type text, a size, how long to keep', () => {
   const send = read('../src/TransferSend.jsx')
   assert.ok(send.includes('capture="environment"'), 'take a photo')
   assert.ok(/accept="image\/\*" multiple/.test(send), 'choose many')
-  assert.ok(send.includes('Choose files') && send.includes('onSendFile'), 'files as well as pictures')
-  assert.ok(send.includes('acceptFiles'), 'a drop can be a file')
   assert.ok(send.includes("document.addEventListener('paste'") && send.includes('cd.files'), 'Ctrl+V a screenshot')
   assert.ok(send.includes("cd.getData('text/plain')"), 'Ctrl+V text')
   assert.ok(send.includes('onDrop='), 'drop files')
@@ -276,4 +229,18 @@ test('a note’s links open safely: new tab, no opener', () => {
   const inbox = read('../src/TransferInbox.jsx')
   assert.ok(inbox.includes('target="_blank" rel="noopener noreferrer"'))
   assert.ok(inbox.includes('linkParts(item.text)'))
+})
+
+test('a file shared into the hub is sent only if it is a picture', () => {
+  assert.equal(sharedProblem({ type: 'image/jpeg' }), '')
+  assert.equal(sharedProblem({ type: 'image/heic' }), '')
+  assert.match(sharedProblem({ type: 'application/pdf' }), /pictures and text only/)
+  assert.match(sharedProblem({ type: '' }), /OneDrive or email/)
+  assert.match(sharedProblem(null), /pictures and text only/)
+})
+
+test('the activity line for a send has counts only', () => {
+  assert.equal(sentSummary({ photos: 3, notes: 1 }), 'Sent 3 pictures and 1 note to the other devices')
+  assert.equal(sentSummary({ photos: 1 }), 'Sent 1 picture to the other devices')
+  assert.equal(sentSummary({}), '')
 })
