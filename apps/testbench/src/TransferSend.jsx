@@ -1,4 +1,4 @@
-/* "Send to your other devices" (the Test Bench's Transfer tab, on the phone and on the PC): photos (taken, chosen, dropped or pasted as a screenshot)
+/* "Send to your other devices" (Transfer, on the phone and on the PC): photos (taken, chosen, dropped or pasted as a screenshot)
    and text, sent to the signed-in person's own inbox (transfer.js) to be picked up on their other devices, kept for a time they pick.
 
      Pictures   Take a photo (a phone) / Choose photos or screenshots (many), drop files on the box, or press Ctrl+V anywhere on the tab with a

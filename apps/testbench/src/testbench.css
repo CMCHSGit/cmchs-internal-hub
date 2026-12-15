@@ -85,7 +85,6 @@
 @media (hover: hover) { .tb-hit:hover { background: var(--surface-subtle); } }
 
 .tb-out { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 12px; background: var(--surface-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
-.tb-file-name { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; color: var(--text-strong); }
 .tb-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
 .tb-model { display: inline-block; padding: 1px 10px; border-radius: 999px; background: var(--hc-bg, transparent); color: var(--hc-d, inherit); border: 1px solid var(--hc); font-weight: 600; }
@@ -209,7 +208,7 @@
 @media (pointer: coarse) { .tb-photo-inbox { order: 2; } }
 @media (max-width: 480px) { .tb-photo-grid li, .tb-photo-tile { width: calc(50% - 4px); } .tb-photo-grid li { min-width: 0; } .tb-photo-tile { width: 100%; } }
 
-/* Five tabs don't fit across a phone: the bar scrolls sideways (the open tab is brought into view, section.jsx). */
+/* The tabs don't fit across a phone: the bar scrolls sideways (the open tab is brought into view, section.jsx). */
 @media (max-width: 720px) {
   .tb-tabs { overflow-x: auto; scrollbar-width: none; }
   .tb-tabs::-webkit-scrollbar { display: none; }

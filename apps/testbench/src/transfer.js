@@ -1,4 +1,4 @@
-/* The Transfer tab (it began as Photos): photos, pasted screenshots and text sent from one of a person's devices to the others for a time they pick
+/* Transfer (it began as the Test Bench’s Photos tab): photos, pasted screenshots and text sent from one of a person's devices to the others for a time they pick
    (a photo taken on the phone to read on the PC, a screenshot or a link pasted on the PC to open on the phone). Photos and screenshots are shrunk
    if the person wants. Like the MAC reader's inbox (macInbox.js) it is the signed-in person's own: whoever is signed in sees what was sent from
    any device where they are signed in, nobody else does.
@@ -126,6 +126,21 @@ export function nameForType(name, type) {
   return `${n.slice(0, -m[0].length)}.${want}`
 }
 
+/** Why a file shared into the hub (the Android share sheet) can't be sent: '' for a picture, else a plain reason. Transfer carries pictures and text; other files go by OneDrive or email. */
+export function sharedProblem(file) {
+  if (/^image\//.test(file?.type || '')) return ''
+  return 'Transfer sends pictures and text only. Use OneDrive or email for other files.'
+}
+
+/** The activity-log line for a send: counts only, '' when nothing was sent. */
+export function sentSummary({ photos = 0, notes = 0 } = {}) {
+  const parts = [
+    photos && `${photos} picture${photos === 1 ? '' : 's'}`,
+    notes && `${notes} note${notes === 1 ? '' : 's'}`,
+  ].filter(Boolean)
+  return parts.length ? `Sent ${parts.join(' and ')} to the other devices` : ''
+}
+
 /** 'text' for a note, else 'image' (what was sent before notes had no kind). */
 export const kindOf = (item) => (item?.kind === 'text' ? 'text' : 'image')
 
@@ -179,5 +194,5 @@ export function visibleItems(list, now = Date.now()) {
 /** What has expired and can be deleted. */
 export const expiredItems = (list, now = Date.now()) => (list || []).filter((p) => isExpired(p, now))
 
-/** The address a phone opens: this tab. (An old link or QR code with `?tab=photos` still opens it: section.jsx.) */
-export const transferLink = (origin = '') => `${origin}/testbench/?tab=transfer`
+/** The address a phone opens. (An old Test Bench link or QR code with `?tab=transfer` or `?tab=photos` still lands here: section.jsx.) */
+export const transferLink = (origin = '') => `${origin}/transfer/`

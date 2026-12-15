@@ -22,6 +22,7 @@ export const APP_LABELS = {
   simprojobs: 'Simpro Jobs',
   ansurtopdf: 'Ansur',
   testbench: 'Test Bench',
+  transfer: 'Transfer',
   'new-equipment': 'New equipment testing',
   deliveries: 'Deliveries',
 }

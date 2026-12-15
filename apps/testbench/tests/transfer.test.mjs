@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import {
   DEFAULT_KEEP, DEFAULT_SIZE, KEEP, MAX_BYTES, MAX_KEEP_DAYS, MAX_PARTS, MAX_PER_SEND, MAX_THUMB_CHARS, PART_CHARS, SIZES, TEXT_MAX, TYPES,
   bytesLabel, charsLabel, cleanName, cleanText, deviceOf, expiredItems, fileName, fitSize, fromLabel, isExpired, keepUntil, keepsLabel, kindOf, linkParts,
-  nameForType, nameOf, noteFileName, partsFor, previewOf, screenshotName, sizeOf, splitParts, textProblem, tooBig, totalBytes, transferLink, visibleItems,
+  nameForType, nameOf, noteFileName, partsFor, previewOf, screenshotName, sizeOf, splitParts, textProblem, tooBig, totalBytes, transferLink, visibleItems, sharedProblem, sentSummary,
 } from '../src/transfer.js'
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -154,10 +154,9 @@ test('items are told apart: a note has kind text; what was sent before notes was
 })
 
 test('a phone opens the Transfer tab, and the old Photos address still does', () => {
-  assert.equal(transferLink('https://internal.chsnz.co.nz'), 'https://internal.chsnz.co.nz/testbench/?tab=transfer')
-  assert.equal(new URLSearchParams(transferLink().split('?')[1]).get('tab'), 'transfer')
+  assert.equal(transferLink('https://internal.chsnz.co.nz'), 'https://internal.chsnz.co.nz/transfer/')
   const section = read('../src/section.jsx')
-  assert.ok(section.includes("t === 'transfer' || t === 'photos' ? 'transfer'"), '?tab=photos (QR codes already opened) lands on Transfer')
+  assert.ok(section.includes("t === 'transfer' || t === 'photos'") && section.includes('/transfer/'), '?tab=photos and ?tab=transfer (QR codes already opened) land on Transfer')
 })
 
 test('the limits in the page are the limits in the rules', () => {
@@ -200,11 +199,11 @@ test('every item carries an expiry, a picture’s parts go before it, and what h
   assert.ok(inbox.includes('visibleItems(items, now)'), 'and it is hidden at once')
 })
 
-test('it is wired: the Transfer tab, the panel is the person’s own, sends are logged without content', () => {
-  const section = read('../src/section.jsx')
-  assert.ok(section.includes("tab === 'transfer' && ("))
+test('it is wired: the Transfer page, the panel is the person’s own, sends are logged without content', () => {
+  const section = read('../src/transfer-section.jsx')
+  assert.ok(read('../../hub/src/router.js').includes("prefix: '/transfer/'") && read('../../hub/src/section-sources.js').includes('transfer-section.jsx'), 'the hub opens it at /transfer/')
   assert.ok(section.includes('<TransferInbox user={user} onChanged={transferChanged} />') && section.includes('<TransferSend onSendPhoto={user ? sendOnePhoto : null} onSendText={user ? sendOneNote : null} onDone={transferSent} />'))
-  assert.ok(section.includes('to the other devices'), 'counts only')
+  assert.ok(read('../src/transfer.js').includes('to the other devices') && section.includes('sentSummary'), 'counts only')
   assert.ok(!/logActivity\([^)]*\b(text|note\.text)\b/.test(section.replace(/\/\/.*$/gm, '')), 'a note’s words are never logged')
   assert.ok(read('../src/TransferInbox.jsx').includes('watchItems(uid'))
   const fb = read('../src/transfer-firebase.js')
@@ -230,4 +229,18 @@ test('a note’s links open safely: new tab, no opener', () => {
   const inbox = read('../src/TransferInbox.jsx')
   assert.ok(inbox.includes('target="_blank" rel="noopener noreferrer"'))
   assert.ok(inbox.includes('linkParts(item.text)'))
+})
+
+test('a file shared into the hub is sent only if it is a picture', () => {
+  assert.equal(sharedProblem({ type: 'image/jpeg' }), '')
+  assert.equal(sharedProblem({ type: 'image/heic' }), '')
+  assert.match(sharedProblem({ type: 'application/pdf' }), /pictures and text only/)
+  assert.match(sharedProblem({ type: '' }), /OneDrive or email/)
+  assert.match(sharedProblem(null), /pictures and text only/)
+})
+
+test('the activity line for a send has counts only', () => {
+  assert.equal(sentSummary({ photos: 3, notes: 1 }), 'Sent 3 pictures and 1 note to the other devices')
+  assert.equal(sentSummary({ photos: 1 }), 'Sent 1 picture to the other devices')
+  assert.equal(sentSummary({}), '')
 })

@@ -752,17 +752,17 @@ service cloud.firestore {
     }
     // The Test Bench's Transfer tab (it began as Photos): photos, screenshots and text a person sent from one of their devices,
     // waiting for them on their other devices until they expire or are removed. Each person's own, under their user id: only they
-    // read, send or remove them, and only while on one of the Bench's teams. A picture is a small first document (`shots/{id}`:
+    // read, send or remove them, and any signed-in company account may (not only the Bench's teams). A picture is a small first document (`shots/{id}`:
     // what it is, a thumbnail, when it was sent and when it EXPIRES, at most 31 days on) and the picture in up to 16 base64 parts
     // below it (`shotParts/{0..15}`, at most 700,000 characters each: the same limit as Asks' files), written before it. A note
     // (`kind: 'text'`) is one document holding its text, up to 50,000 characters. Never changed once sent. A Firestore TTL policy on
     // `expiresAt` (collection groups `shots` and `shotParts`, set in the Google Cloud console) removes what nobody opened again.
     match /photoInbox/{uid}/shots/{pid} {
-      allow read, delete: if canBench() && request.auth.uid == uid;
-      allow create: if canBench() && request.auth.uid == uid && (isShot() || isNote());
+      allow read, delete: if isSignedIn() && request.auth.uid == uid;
+      allow create: if isSignedIn() && request.auth.uid == uid && (isShot() || isNote());
       match /shotParts/{n} {
-        allow read, delete: if canBench() && request.auth.uid == uid;
-        allow create: if canBench() && request.auth.uid == uid && n.matches('[0-9]|1[0-5]') && isShotPart();
+        allow read, delete: if isSignedIn() && request.auth.uid == uid;
+        allow create: if isSignedIn() && request.auth.uid == uid && n.matches('[0-9]|1[0-5]') && isShotPart();
       }
     }
     function isShotExpiry(t) { return t is timestamp && t > request.time && t <= request.time + duration.value(31, 'd'); }

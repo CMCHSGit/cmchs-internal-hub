@@ -24,7 +24,7 @@ export default function TransferInbox({ user, onChanged }) {
   useEffect(() => {
     setItems(undefined); setError('')
     if (!uid) return undefined
-    return watchItems(uid, (list) => { setItems(list); purgeExpired(uid, list).catch(() => {}) }, (e) => { setItems([]); setError(e?.code === 'permission-denied' ? 'What you sent can’t be shown with this account (it needs to be on one of the Test Bench’s teams), or the database rules for Transfer aren’t published yet.' : (e?.message || 'What you sent can’t be shown.')) })
+    return watchItems(uid, (list) => { setItems(list); purgeExpired(uid, list).catch(() => {}) }, (e) => { setItems([]); setError(e?.code === 'permission-denied' ? 'What you sent can’t be shown with this account, or the database rules for Transfer aren’t published yet.' : (e?.message || 'What you sent can’t be shown.')) })
   }, [uid])
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(t) }, []) // an expired item goes from the list while it is open
 
@@ -112,7 +112,7 @@ export function TransferInboxView({ items, error = '', now = Date.now(), load, o
           onRemove={async () => { try { await onRemove(open); setOpen(null); say('Removed') } catch { say('Couldn’t remove it: try again') } }} />
         : <PictureViewer item={open} index={items ? items.findIndex((p) => p.id === open.id) + 1 : 1} now={now} load={load} onClose={() => setOpen(null)}
           onRemove={async () => { try { await onRemove(open); setOpen(null); say('Removed') } catch { say('Couldn’t remove it: try again') } }} say={say} />)}
-      {phoneOpen && <PhoneDialog url={transferLink(location.origin)} title="Open Transfer on your phone" steps="On the phone, take photos or choose them, or type or paste text, pick how long to keep it, and send. It appears here by itself. Keep patient details and passwords out of it." onClose={() => setPhoneOpen(false)} />}
+      {phoneOpen && <PhoneDialog url={transferLink(location.origin)} title="Open Transfer on your phone" steps="On the phone, take photos or choose them, or type or paste text, pick how long to keep it, and send. On Android you can also share a picture or text into Internal Hub from another app. It appears here by itself. Keep patient details and passwords out of it." onClose={() => setPhoneOpen(false)} />}
       {confirmDialog}
       <Toast message={toast} />
     </section>

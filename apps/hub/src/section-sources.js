@@ -22,6 +22,7 @@ export const SECTION_SOURCES = {
   simprojobs: 'apps/simprojobs/src/section.jsx',
   ansurtopdf: 'apps/ansurtopdf/src/section.jsx',
   testbench: 'apps/testbench/src/section.jsx',
+  transfer: 'apps/testbench/src/transfer-section.jsx',
   'new-equipment': 'apps/testbench/src/newequip/section.jsx',
   'pdf-editor': 'apps/pdf-editor/src/section.jsx',
   logreader: 'apps/logreader/src/section.jsx',
