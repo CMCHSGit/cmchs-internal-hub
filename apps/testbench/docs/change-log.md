@@ -549,3 +549,6 @@ The left panel of the Templates tab shows the templates or the test library, swi
 
 ## ePM12: a Microstream CO2 step beside Sidestream CO2 (09/12/2026)
 An ePM12 can have Microstream CO2 instead of sidestream. The ePM12 template now has a **Microstream CO2** step straight after **Sidestream CO2** (taken from the Mindray Microstream CO2 Module template: FilterLine bent, flow under 10 ml/min and a purging error; 6 % gas reads 6.0 ±0.3 %). Each says "only if fitted; otherwise skip". Results are kept by step id, so **Reload template** in a test already running adds the step and keeps what was recorded.
+
+## Save to the OneDrive folder before a job is closed (17/12/2026)
+When the Saved reports bar is about to close a Simpro job (stage Complete or Archived, or a status named complete or closed), it checks the tests on that job: ticked now, sent to it before, or matched to it by an order. Any never saved to a folder or downloaded are listed, and it asks first: OK closes the job anyway, Cancel stops with nothing sent or changed, so they can be saved (Download, or Attach in Chrome or Edge, which files them in the customer's year folder). Tests the same Attach is filing are not asked about. The bench's own Download now tells the hub (`chs-bench:downloaded`), so files saved from the summary page count too. (`closesJob`, `unfiledOnJob` in `src/reports.js`.)

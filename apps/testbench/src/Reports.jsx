@@ -7,7 +7,7 @@ import { logActivity } from '../../../shared/activity.js'
 import JobPicker from './JobPicker.jsx'
 import { JOB_STAGES, getJob, listStatusCodes, updateJob } from './simpro-api.js'
 import { clearableIds, storageSummary, withStatus } from './bench-status.js'
-import { NO_CUSTOMER, PERIODS, UPLOAD_EXTS, categorise, customersIn, describeFile, filterGroups, groupReports, modelOf, modelTotals, nzDay, pickFiles, sharedGroups, startedOf, statusByStart, withOnJob } from './reports.js'
+import { NO_CUSTOMER, PERIODS, UPLOAD_EXTS, categorise, closesJob, unfiledOnJob, customersIn, describeFile, filterGroups, groupReports, modelOf, modelTotals, nzDay, pickFiles, sharedGroups, startedOf, statusByStart, withOnJob } from './reports.js'
 import { customersToFile, filesByPo, folderForCustomer, folderKey, idbFolders, jobDirectory, jobFolderName, testsMissingPo, writeReports } from './reportFolders.js'
 import { makeZip } from './zip.js'
 import { startJobFor } from './jobDraft.js'
@@ -315,6 +315,20 @@ Their files stay on this laptop and in Simpro, and orders still count them. If y
           return
         }
         plans = next
+      }
+    }
+    // Closing the job: every test on it should be saved in the customer's OneDrive folder first (Download, or Attach in Chrome or Edge, files them).
+    const statusLabel = (statusCodes.find((x) => String(x.ID) === String(statusId)) || {}).Name || ''
+    if (closesJob(stage, statusLabel)) {
+      const n = jobNumber(job.id)
+      const unfiled = unfiledOnJob(allGroups, { chosen, filingNow: !!plans, onJob: (g) => (g.sentTo || []).some((j) => jobNumber(j) === n) || forJob(g) })
+      if (unfiled.length) {
+        const shown = unfiled.slice(0, 6).map((g) => g.serial || g.base), more = unfiled.length > 6 ? ` and ${unfiled.length - 6} more` : ''
+        const go = window.confirm(`Save the test files in the OneDrive folder before closing ${jobNo}.\n\n${unfiled.length} test${unfiled.length === 1 ? ' on this job hasn’t' : 's on this job haven’t'} been saved to the customer’s folder or downloaded yet: ${shown.join(', ')}${more}.\n\nOK: close the job anyway.\nCancel: stop, so you can save them first (tick them and use Download, or Attach in Chrome or Edge, which files them in the customer’s year folder).`)
+        if (!go) {
+          setAttachResult({ tone: 'warning', title: `${jobNo} not closed`, lines: [{ ok: false, text: `Save ${unfiled.length === 1 ? 'this test' : 'these tests'} in the OneDrive folder first: ${shown.join(', ')}${more}. Tick ${unfiled.length === 1 ? 'it' : 'them'} and use Download (or Attach, which files them in the customer’s year folder), then close the job. Nothing was sent or changed.` }] })
+          return
+        }
       }
     }
     const parts = hasUpdate ? [notes.trim() && 'notes', stage && 'stage', statusId && 'status'].filter(Boolean) : []

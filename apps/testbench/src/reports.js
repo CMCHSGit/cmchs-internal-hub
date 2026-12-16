@@ -399,3 +399,14 @@ export function withOnJob(groups, known) {
 }
 export function loadOnJob() { try { return JSON.parse(localStorage.getItem(ON_JOB_KEY) || '{}') || {} } catch { return {} } }
 export function saveOnJob(known) { try { localStorage.setItem(ON_JOB_KEY, JSON.stringify(known)) } catch { /* private mode: known this session only */ } }
+
+/** Does this job update close the job (stage Complete or Archived, or a status named complete / closed)? */
+export const closesJob = (stage, statusName = '') => ['Complete', 'Archived'].includes(stage) || /complet|closed/i.test(String(statusName || ''))
+/**
+ * Before a job is closed: the tests on it (ticked now, sent to it before, or matched to it by an order) whose files were never saved to a
+ * folder or downloaded, so they would be closed with no copy in the customer's OneDrive folder. Those being filed by this same attach are left out.
+ * `onJob(g)` says whether a test belongs to the job; `filingNow` is true when this attach saves the ticked tests into the customer's year folder.
+ */
+export function unfiledOnJob(groups, { chosen = new Set(), onJob = () => false, filingNow = false } = {}) {
+  return groups.filter((g) => (chosen.has(g.base) || onJob(g)) && !g.downloadedAt && !(filingNow && chosen.has(g.base)))
+}

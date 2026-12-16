@@ -226,6 +226,10 @@ function TestBench() {
         toBench({ type: 'chs-bench:deleted', reqId: m.reqId, id: m.id, ...reply })
         return
       }
+      if (m?.type === 'chs-bench:downloaded' && Array.isArray(m.names)) {   // the bench's Download saved these files into a folder: they count as saved (asked about before a job is closed)
+        try { if (reportStore) { await markDownloaded(reportStore, m.names.filter((n) => typeof n === 'string')); refreshReports() } } catch { /* the list just doesn't show it */ }
+        return
+      }
       if (m?.type === 'chs-bench:replace-test' && typeof m.started === 'string') {   // a passed re-test took the place of the device's earlier test: that test's shared record and saved files go
         let files = 0, record = false
         try { if (reportStore) { files = await removeTestFiles(reportStore, m.started); if (files) refreshReports() } } catch { /* storage blocked: the files stay */ }
