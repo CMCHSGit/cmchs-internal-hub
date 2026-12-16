@@ -255,8 +255,15 @@ export default function Header({ user, search = true, page = 'home', enquiries =
     <header className="header">
       <div className="header-row">
         <a className="brand" href="/#/" aria-label="Internal Hub home">
-          <img className="wide-only brand-logo brand-logo-light" src="/brand/logo-full-colour.png" alt="" />
-          <img className="wide-only brand-logo brand-logo-dark" src="/brand/logo-full-dark.png" alt="" />
+          {/* The website's animated logo: the purple, green and orange sections take turns lighting up
+              (layers and timing as on the website; see "Header logo" in hub.css). */}
+          <span className="wide-only logo-stack" aria-hidden="true">
+            <img className="logo-base" src="/brand/logo-static.png" alt="" width="400" height="190" />
+            <img className="logo-fill logo-fill-0" src="/brand/logo-fill-purple.png" alt="" width="400" height="190" />
+            <img className="logo-fill logo-fill-1" src="/brand/logo-fill-green.png" alt="" width="400" height="190" />
+            <img className="logo-fill logo-fill-2" src="/brand/logo-fill-orange.png" alt="" width="400" height="190" />
+            <img className="logo-outline" src="/brand/logo-outline.png" alt="" width="400" height="190" />
+          </span>
           <span className="brand-divider wide-only" />
           <img className="narrow-only" src="/brand/logo-mark.png" alt="" width="32" height="32" />
           <span className="brand-name">Internal Hub</span>
