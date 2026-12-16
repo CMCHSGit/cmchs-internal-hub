@@ -1,0 +1,103 @@
+// npm test --prefix apps/testbench — customer report folders on this laptop (src/reportFolders.js). Made-up customers only.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { NO_CUSTOMER } from '../src/reports.js'
+import { customersToFile, filesByPo, folderForCustomer, folderKey, jobDirectory, jobFolderName, memoryFolders, savedFolder, testsMissingPo, writeReports } from '../src/reportFolders.js'
+
+const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
+
+test('a customer folder is remembered by the name, whatever the capitals and punctuation', async () => {
+  const store = memoryFolders()
+  await store.put('Hutt Hospital', { name: 'Hutt reports' })
+  assert.equal(folderKey('Hutt Hospital'), folderKey('hutt  hospital'))
+  assert.equal(savedFolder(await store.list(), 'Hutt Hospital').handle.name, 'Hutt reports')
+  assert.equal(savedFolder(await store.list(), 'HUTT-HOSPITAL').handle.name, 'Hutt reports')
+  assert.equal(savedFolder(await store.list(), 'Hutt'), null, 'a shorter name is a different customer')
+  assert.equal(savedFolder(await store.list(), NO_CUSTOMER), null)
+  await store.remove('hutt hospital')
+  assert.equal(await store.get('Hutt Hospital'), null)
+})
+
+test('the tests being attached name their own customers, once each, and a test with none is its own group', () => {
+  const groups = [
+    { customer: 'Hutt Hospital' },
+    { customer: 'hutt hospital' },
+    { customer: 'Waikato DHB' },
+    { customer: '' },
+    { customer: 'Waikato DHB' },
+  ]
+  assert.deepEqual(customersToFile(groups), ['Hutt Hospital', 'Waikato DHB', NO_CUSTOMER])
+})
+
+test('a saved folder is used; otherwise the window opens and the choice is kept. No customer always asks and is not kept', async () => {
+  const store = memoryFolders()
+  const hutt = { name: 'Hutt reports', queryPermission: async () => 'granted' }
+  await store.put('Hutt Hospital', hutt)
+  const again = await folderForCustomer(store, 'Hutt Hospital', () => { throw new Error('should not ask') })
+  assert.equal(again.handle, hutt)
+  assert.equal(again.remembered, true)
+
+  let asked = 0
+  const picked = { name: 'Waikato reports' }
+  const first = await folderForCustomer(store, 'Waikato DHB', () => { asked++; return picked })
+  assert.equal(asked, 1)
+  assert.equal(first.remembered, false)
+  assert.equal((await store.get('Waikato DHB')).handle, picked)
+
+  await folderForCustomer(store, NO_CUSTOMER, () => ({ name: 'Somewhere' }))
+  assert.equal(await store.get(NO_CUSTOMER), null)
+})
+
+test('a folder write leaves a file that is already there, and one failure does not stop the rest', async () => {
+  const files = [{ name: 'a.pdf' }, { name: 'b.mtr' }, { name: 'c.pdf' }]
+  const r = await writeReports({}, files, {
+    same: async (_dir, f) => f.name === 'b.mtr',
+    write: async (_dir, f) => { if (f.name === 'c.pdf') throw new Error('busy') },
+    pause: async () => {},
+  })
+  assert.equal(r.saved, 1)
+  assert.equal(r.unchanged, 1)
+  assert.equal(r.failed.length, 1)
+  assert.equal(r.failed[0].name, 'c.pdf')
+})
+
+test('the folder inside the year folder is the sale’s PO number, and a test with none is refused', async () => {
+  assert.equal(jobFolderName('PO-4481 / ICU: monitors'), 'PO-4481 ICU monitors')
+  assert.equal(jobFolderName({ id: '209676', label: '#209676 Some Hospital · ICU' }), '', 'a job is not a folder name')
+  assert.equal(jobFolderName('   '), '')
+  assert.deepEqual(testsMissingPo([{ po: 'PO-1', serial: 'A' }, { po: '  ', serial: 'B' }, { shared: true, po: '', serial: 'C' }, { serial: 'D' }]).map((g) => g.serial), ['B', 'D'])
+  assert.deepEqual(filesByPo([
+    { po: 'PO-1', files: [{ name: 'a.pdf' }] },
+    { po: 'PO-2', files: [{ name: 'b.mtr' }] },
+    { po: 'PO-1 / x', files: [{ name: 'c.pdf' }] },
+  ]).map(([name, files]) => [name, files.map((f) => f.name)]), [['PO-1', ['a.pdf']], ['PO-2', ['b.mtr']], ['PO-1 x', ['c.pdf']]])
+  const made = []
+  const year = { name: '2026', getDirectoryHandle: async (name, opts) => { made.push([name, opts]); return { name } } }
+  const dir = await jobDirectory(year, 'PO-4481', { pause: async () => {} })
+  assert.deepEqual(made, [['PO-4481', { create: true }]])
+  assert.equal(dir.name, 'PO-4481')
+  const again = await jobDirectory(year, 'PO-4481', { pause: async () => {} })
+  assert.equal(again.name, 'PO-4481', 'an existing folder is the one used')
+  await assert.rejects(jobDirectory(year, '   '), /needs a name/)
+})
+
+test('Attach saves into the PO folder inside the customer’s year folder before it sends', () => {
+  const ui = read('../src/Reports.jsx')
+  const attach = ui.slice(ui.indexOf('async function attach()'), ui.indexOf('/** One test\'s Ansur record'))
+  assert.ok(attach.includes('customersToFile(') && attach.includes('folderForCustomer(') && attach.includes('jobDirectory(') && attach.includes('filesByPo(') && attach.includes('writeReports('), 'the year folder, then a folder for the PO')
+  assert.ok(attach.includes('pickedPdfs()') && !attach.includes('withMtr()'), 'the job still gets the PDFs only')
+  assert.ok(!attach.includes('PDF_FOLDER') && !attach.includes('getDirectoryHandle'), 'the PO folder is inside the year folder, not a PDF reports subfolder')
+  assert.ok(attach.indexOf('no PO number') < attach.indexOf('folderForCustomer('), 'a test with no PO is refused before the folder window')
+  assert.ok(!attach.includes('rememberJobFolder') && !attach.includes('setJobDir'), 'the folder name is the PO on the test')
+  assert.ok(attach.indexOf('folderForCustomer(') < attach.indexOf('setBusy(true)'), 'the folder window opens while the click still counts')
+  assert.ok(attach.includes("e?.name === 'AbortError'") && attach.includes('Nothing was sent'), 'closing the window does not attach')
+  assert.ok(attach.includes('attachCount && canPickFolder'), 'updating the job only does not ask for a folder')
+  assert.ok(attach.includes('Saved ${filed.saved} test file') && !/logActivity\([\s\S]*\$\{plan\.name\}/.test(attach), 'the activity line is a count')
+  assert.ok(ui.split('showDirectoryPicker').length <= 5, 'Attach does not open the folder window itself')
+  const section = read('../src/section.jsx')
+  assert.ok(section.includes("import ReportFolders from './ReportFolders.jsx'") && section.includes("t === 'folders'") && section.includes('>Report folders</button>') && section.includes("{tab === 'folders' && <ReportFolders />}"))
+  assert.ok(section.includes('poOf(run.dut)'), 'a shared test keeps the PO from the test itself')
+  const bench = read('../bench/index.html')
+  assert.ok(bench.includes('function withPo(') && bench.includes('withPo(t.dut || [])') && bench.includes('Enter the PO number first'), 'the start form asks for the PO and will not start without it')
+})

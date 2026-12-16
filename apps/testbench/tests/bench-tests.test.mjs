@@ -14,6 +14,8 @@ test('a test is summarised in one small line: who, what, which device, the resul
   assert.deepEqual(s, { id: 'r1', by: 'jonathan.nasrun@cass.co.nz', byName: 'Jonathan Nasrun', template: 'Mindray D30', serial: 'FP5-6A036792', model: 'BeneHeart D30', customer: 'Waitemata', overall: 'pass', finished: '2026-11-03T01:00:00Z', started: '2026-11-03T00:30:00Z', steps: 2, savedAt: 5 })
   assert.equal(summaryOf({ ...run, overall: 'something else' }, { email: 'a@b.c' }).overall, 'incomplete', 'only pass, fail or incomplete')
   assert.equal(summaryOf({ id: 'x', dut: { 'Customer asset #': 'Z' } }, { email: 'a@b.c' }).customer, '', 'the customer asset number is not the customer')
+  assert.equal(summaryOf({ ...run, dut: { ...run.dut, 'PO number': ' PO-4481 ' } }, { email: 'a@b.c' }).po, 'PO-4481')
+  assert.equal('po' in s, false, 'no PO, no field (rules that do not know it keep working)')
 })
 
 test('the whole test is one JSON string, unless it is too big for a document', () => {
@@ -23,7 +25,7 @@ test('the whole test is one JSON string, unless it is too big for a document', (
 
 test('the bench gets only the list fields, no extras', () => {
   const [row] = forBench([{ id: 'r1', by: 'a', byName: 'A', template: 'T', serial: 'S', model: 'M', customer: 'C', overall: 'pass', finished: 'f', started: 's', steps: 3, size: 99999, savedAt: 1 }])
-  assert.deepEqual(Object.keys(row).sort(), ['by', 'byName', 'customer', 'finished', 'id', 'model', 'order', 'overall', 'serial', 'size', 'started', 'steps', 'template'])
+  assert.deepEqual(Object.keys(row).sort(), ['by', 'byName', 'customer', 'finished', 'id', 'model', 'order', 'overall', 'po', 'serial', 'size', 'started', 'steps', 'template'])
   assert.equal(row.size, 99999, 'size 0 marks a test whose stored record was cleared')
 })
 

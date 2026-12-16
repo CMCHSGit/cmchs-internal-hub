@@ -95,7 +95,7 @@ test('the Test Bench has a MAC reader tab (?tab=mac), and the Demo tracker no lo
   const { readFileSync } = await import('node:fs')
   const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   const section = read('../src/section.jsx')
-  assert.ok(section.includes("import MacReader from './MacReader.jsx'") && section.includes("t === 'customers' || t === 'mac'") && section.includes("tab === 'mac' && ("))
+  assert.ok(section.includes("import MacReader from './MacReader.jsx'") && section.includes("t === 'customers' || t === 'folders' || t === 'mac'") && section.includes("tab === 'mac' && ("))
   assert.ok(!read('../../equipment/src/Scan.jsx').includes('Read a screen'), 'it is in the Test Bench, not the Demo tracker')
   // nothing is sent anywhere: the reader's files come from this site, never a CDN
   assert.ok(!/https?:\/\//.test(read('../../../shared/ocr.js').replace(/\/\*[\s\S]*?\*\//g, '')), 'shared/ocr.js names no outside address')
