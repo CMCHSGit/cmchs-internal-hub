@@ -80,8 +80,24 @@ body { background: var(--chs-black-05); }
 .stripe-rule span { flex: 1; }
 .brand { display: flex; align-items: center; gap: 14px; flex: 0 0 auto; color: inherit; }
 .brand:hover { text-decoration: none; }
-/* The artwork is stacked (mark over wordmark, 2.1:1), so size by height to fit the 64px header */
-.brand-logo { height: 48px; width: auto; }
+/* Header logo: the website's animated logo, five stacked layers (grey wordmark, purple, green and orange
+   sections, outline). The sections take turns lighting up over a 12.2 s loop while the outline and wordmark
+   stay still; sections not lit yet rest at 55% opacity. Layers, keyframes and timing are the website's
+   (CHS-Website css/site.css); with reduced motion the sections stay lit. 100px wide x 48px high fits the 64px header. */
+.logo-stack { position: relative; display: block; flex: 0 0 auto; width: 100px; aspect-ratio: 400 / 190; line-height: 0; }
+.logo-stack img { display: block; width: 100%; height: auto; }
+.logo-stack .logo-fill, .logo-stack .logo-outline { position: absolute; inset: 0; height: 100%; }
+@keyframes hub-logo-breathe-0 { 0%, 1.64% { opacity: .55; animation-timing-function: ease-in-out; } 8.2%, 82.79% { opacity: 1; animation-timing-function: ease-in-out; } 99.18%, 100% { opacity: .55; } }
+@keyframes hub-logo-breathe-1 { 0%, 26.64% { opacity: .55; animation-timing-function: ease-in-out; } 33.2%, 82.79% { opacity: 1; animation-timing-function: ease-in-out; } 99.18%, 100% { opacity: .55; } }
+@keyframes hub-logo-breathe-2 { 0%, 51.64% { opacity: .55; animation-timing-function: ease-in-out; } 58.2%, 82.79% { opacity: 1; animation-timing-function: ease-in-out; } 99.18%, 100% { opacity: .55; } }
+/* The website's wordmark is dark grey; on the dark theme lighten it to the grey the old dark logo used */
+:root[data-theme="dark"] .logo-stack .logo-base { filter: brightness(1.9); }
+@media (prefers-reduced-motion: no-preference) {
+  .logo-fill { animation: 12.2s linear infinite; }
+  .logo-fill-0 { animation-name: hub-logo-breathe-0; }
+  .logo-fill-1 { animation-name: hub-logo-breathe-1; }
+  .logo-fill-2 { animation-name: hub-logo-breathe-2; }
+}
 .brand-divider { width: 1px; height: 28px; background: var(--border-hairline); }
 .brand-name { font: var(--type-h4); color: var(--text-strong); white-space: nowrap; }
 
@@ -763,9 +779,6 @@ a.pp-tab { text-decoration: none; display: inline-flex; }
 
 /* Light and dark. The theme is the one choice for the whole site (css_theme,
    shared with every tool); the switch sits beside the profile. */
-.brand-logo-dark { display: none; }
-:root[data-theme="dark"] .brand-logo-light { display: none; }
-:root[data-theme="dark"] .brand-logo-dark { display: block; }
 :root[data-theme="dark"] .team-green { color: #a6d64a; }
 :root[data-theme="dark"] .team-orange { color: #f8b472; }
 .theme-btn .sun { display: none; }
