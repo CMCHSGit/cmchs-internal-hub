@@ -73,6 +73,19 @@ test('a week belongs to the year of its Thursday; the revised sheet wins; each y
   assert.equal(years[2].weeks[0].engineer, 'revised')
 })
 
+test('a named week carried into next year is kept when that year\'s sheet left it out or blank', () => {
+  const w = (start, engineer) => ({ month: '', week: '1', start, end: start, engineer, holidays: '', school: '', notes: '' })
+  const years = byYear([
+    { name: '2027', year: 2027, weeks: [w('2026-12-29', ''), w('2027-01-05', '')], extras: [] },
+    { name: '2026', year: 2026, weeks: [w('2026-12-28', 'James'), w('2027-01-04', 'Jonathan'), w('2027-01-05', 'Bryan')], extras: [] },
+  ])
+  const y2027 = years.find(y => y.year === 2027)
+  const byStart = Object.fromEntries(y2027.weeks.map(week => [week.start, week.engineer]))
+  assert.equal(byStart['2027-01-04'], 'Jonathan')
+  assert.equal(byStart['2027-01-05'], 'Bryan')
+  assert.equal(years.find(y => y.year === 2026).weeks[0].engineer, 'James')
+})
+
 test('renaming a person changes whole names only, brackets included', () => {
   assert.equal(renameEngineer('Ana', 'Ana', 'Anna'), 'Anna')
   assert.equal(renameEngineer('Dee (Ana)', 'Ana', 'Anna'), 'Dee (Anna)')

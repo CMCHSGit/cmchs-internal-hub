@@ -320,9 +320,8 @@ export function planImport({ weeks, selected, mapping, users, existing, existing
           ...item,
         })
       }
-      if (p.onCall && !existingOnCall.get(weekStart)?.uid && !plan.onCall.some(o => o.weekStart === weekStart)) {
-        plan.onCall.push({ weekStart, uid, displayName: user?.displayName || target.displayName || p.name })
-      }
+      // "Name - OnCall" used to fill an empty week. Schedule → On call is where the week is set now, so the
+      // staff workbook does not write it. The suffix is still read (excelSchedule.js) and stripped off a new sheet.
     }
     plan.weekRows.push(row)
   }

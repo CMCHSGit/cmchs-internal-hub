@@ -1,17 +1,16 @@
 #!/usr/bin/env node
 /**
- * On-call roster → hub and schedule, run on a PC (see EXCEL-IMPORT.md, "On-call roster").
+ * On-call roster → hub, run on a PC (see EXCEL-IMPORT.md, "On-call roster → hub").
  *
  *   node apps/schedule/scripts/oncall-sync.mjs            what it would write — changes nothing
  *   node apps/schedule/scripts/oncall-sync.mjs --apply    write for real
  *
- * Reads the OneDrive-synced "Oncall roster.xlsx" and writes it to the hub's On-call roster page and to the schedule's
- * weekly on-call (who is "Name - OnCall" on the Team week). The roster file wins where they disagree.
+ * Reads the OneDrive-synced "Oncall roster.xlsx" and, when the file changed, rewrites the hub's On-call roster
+ * page. Schedule → On call is not written: that page is where the week is set.
  *
  * Config (the same file as the import, %USERPROFILE%\.cmchs\excel-import.json), extra keys:
  *   "oncallRoster": "C:\\...\\Oncall Roster and Schedules\\Oncall roster.xlsx"    off unless this is set
- *   "oncallWeeksBack": 2        weeks before this one still set from the file
- *   "oncallRecheckMinutes": 60  an unchanged file is looked at again (the schedule's weeks only) this often
+ *   "oncallWeeksBack" and "oncallRecheckMinutes" are no longer used. An unchanged file is skipped.
  *
  * Logs (counts only — never names) go to excel-import.log beside the config. Exit code: 0 fine, 1 failed.
  */
@@ -21,7 +20,6 @@ import path from 'node:path'
 import { initializeApp, cert } from 'firebase-admin/app'
 import { getFirestore, FieldValue } from 'firebase-admin/firestore'
 import { reportRun } from './jobStatus.mjs'
-import { getCurrentWeekStart } from '../src/utils/week.js'
 import { readWorkbook } from './excelImportJob.mjs'
 import { runOnCallSync } from './oncallSyncJob.mjs'
 import { sheetId } from '../../oncall/src/parse.js'
@@ -59,28 +57,12 @@ function firestoreStore(serviceAccountFile) {
   const key = JSON.parse(fs.readFileSync(serviceAccountFile, 'utf8'))
   const db = getFirestore(initializeApp({ credential: cert(key) }))
   return {
-    async loadUsers() { return (await db.collection('users').get()).docs.map(d => ({ uid: d.id, ...d.data() })) },
-    async loadOnCall(weeks) {
-      if (!weeks.length) return new Map()
-      const out = new Map()
-      for (let i = 0; i < weeks.length; i += 100) {
-        const snaps = await db.getAll(...weeks.slice(i, i + 100).map(w => db.collection('oncall').doc(w)))
-        snaps.filter(s => s.exists).forEach(s => out.set(s.id, s.data()))
-      }
-      return out
-    },
     // What an admin's import on the roster page writes (apps/oncall/src/store.js saveImport).
     async saveHistory({ sheets, engineers }) {
       const batch = db.batch()
       const by = 'Roster sync (automatic)'
       for (const s of sheets) batch.set(db.collection('oncallHistory').doc(sheetId(s.name)), { name: s.name, year: s.year, weeks: s.weeks, extras: s.extras, importedAt: FieldValue.serverTimestamp(), importedBy: by })
       batch.set(db.collection('oncallHistory').doc('engineers'), { names: engineers, importedAt: FieldValue.serverTimestamp(), importedBy: by })
-      await batch.commit()
-    },
-    // What the schedule's own on-call write holds (scheduleStore.js patchOnCall), merged into the week's doc.
-    async commitOnCall(writes) {
-      const batch = db.batch()
-      for (const w of writes) batch.set(db.collection('oncall').doc(w.weekStart), { uid: w.uid, displayName: w.displayName, updatedBy: null, updatedAt: FieldValue.serverTimestamp(), importedFromRoster: true }, { merge: true })
       await batch.commit()
     },
     async logActivity(summary) {
@@ -99,17 +81,15 @@ async function main() {
   const stat = fs.statSync(config.oncallRoster)
   const state = readJSON(stateFile, {})
   const unchanged = state.mtimeMs === stat.mtimeMs && state.size === stat.size
-  const recheckMs = Number(config.oncallRecheckMinutes ?? 60) * 60 * 1000
-  if (apply && unchanged && !flag('--force') && Date.now() - (state.checkedAt || 0) < recheckMs) { lastLine = 'Nothing to do (the roster file is as it was)'; return 0 }
+  if (apply && unchanged && !flag('--force')) { lastLine = 'Nothing to do (the roster file is as it was)'; return 0 }
 
   const workbook = await readWorkbook(config.oncallRoster)
   const result = await runOnCallSync({
     workbook, store: firestoreStore(config.serviceAccount), apply,
-    fromWeek: getCurrentWeekStart(-Number(option('--weeks-back') ?? config.oncallWeeksBack ?? 2)),
     history: !unchanged || flag('--force') || !apply, // the hub's roster page is rewritten only when the file changed
   })
   if (apply) fs.writeFileSync(stateFile, JSON.stringify({ mtimeMs: stat.mtimeMs, size: stat.size, checkedAt: Date.now() }))
-  if (result.status === 'nothing') { lastLine = 'Nothing to do (the schedule already matches the roster)'; return 0 } // the usual run: say nothing
+  if (result.status === 'nothing') { lastLine = result.summary; return 0 }
   log(`${{ done: 'Wrote', 'dry-run': 'Would write' }[result.status]} — ${result.summary}`)
   return 0
 }

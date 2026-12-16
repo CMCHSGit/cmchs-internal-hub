@@ -299,9 +299,9 @@ test('plan: new people are created as pending, on the Excel group’s team', () 
   assert.deepEqual([...plan.newPeople.values()], [{ id: 'pending-casey', displayName: 'Casey', team: 'Engineers', excelName: 'Casey' }])
   assert.equal(plan.schedules[0].uid, 'pending-casey'); assert.equal(plan.schedules[0].team, 'Engineers')
 })
-test('plan: "- OnCall" sets the roster only when nobody is assigned yet', () => {
+test('plan: "- OnCall" on a name does not set Schedule → On call', () => {
   const people = [{ name: 'Alex', team: 'Engineers', onCall: true, days: D('Cass Office'), comment: '' }]
-  assert.deepEqual(run({ people }).onCall.map(o => [o.weekStart, o.displayName]), [['2026-10-05', 'Alex Morgan']])
+  assert.equal(run({ people }).onCall.length, 0)
   assert.equal(run({ people, existingOnCall: new Map([['2026-10-05', { uid: 'u3' }]]) }).onCall.length, 0)
 })
 test('plan: a repeated person in one week is flagged, the first row used', () => {

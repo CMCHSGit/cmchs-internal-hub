@@ -23,6 +23,9 @@ test('a roster name is one person: full name, or a first name only one person ha
   assert.equal(matchEngineer('Dee', users), null)
   assert.equal(matchEngineer('', users), null)
   assert.equal(matchEngineer('Dee', [{ uid: 'x', displayName: 'Dee Kay', team: 'Sales' }, { uid: 'y', displayName: 'Dee Roe', team: 'Engineers' }])?.uid, 'y')
+  assert.equal(matchEngineer('Michael', [{ uid: 'm', displayName: 'Mike', team: 'Engineers' }])?.uid, 'm')
+  assert.equal(matchEngineer('Michael', [{ uid: 'a', displayName: 'Mike A', team: 'Engineers' }, { uid: 'b', displayName: 'Mike B', team: 'Engineers' }]), null)
+  assert.equal(matchEngineer('Michael', [{ uid: 'n', displayName: 'Michaela Ng', team: 'Engineers' }]), null)
 })
 
 // A roster workbook as the file has it: one 2026 sheet whose first week is 29 Dec 2025, an Engineers sheet.
@@ -72,33 +75,30 @@ const names = ['Ana', 'Bo', 'Ana']
 
 test('dry run says what it would write and writes nothing', async () => {
   const s = store()
-  const r = await runOnCallSync({ workbook: roster(names), store: s, fromWeek: '2026-01-05' })
+  const r = await runOnCallSync({ workbook: roster(names), store: s })
   assert.equal(r.status, 'dry-run')
-  assert.equal(r.writes, 2)
-  assert.match(r.summary, /hub roster page: 2 roster sheets|hub roster page: 1 roster sheet/)
+  assert.equal(r.writes, 0)
+  assert.match(r.summary, /Schedule → On call left as set there/)
+  assert.match(r.summary, /hub roster page: 1 roster sheet/)
   assert.equal(s.calls.history + s.calls.oncall.length + s.calls.activity.length, 0)
 })
 
-test('apply: the hub roster page and the schedule weeks are both written, and it is logged in words', async () => {
+test('apply writes the hub roster page and does not change Schedule → On call', async () => {
   const s = store(new Map([['2026-01-05', { uid: 'u1' }]]))
-  const r = await runOnCallSync({ workbook: roster(names), store: s, fromWeek: '2026-01-05', apply: true })
+  const r = await runOnCallSync({ workbook: roster(names), store: s, apply: true })
   assert.equal(r.status, 'done')
   assert.equal(s.calls.history, 1)
-  assert.deepEqual(s.calls.oncall.map(w => [w.weekStart, w.uid]), [['2026-01-05', 'u2'], ['2026-01-12', 'u1']])
+  assert.equal(s.calls.oncall.length, 0)
   assert.equal(s.calls.activity.length, 1)
+  assert.match(s.calls.activity[0], /left as set there/)
   assert.doesNotMatch(s.calls.activity[0], /Ana|Bo\b/)
 })
 
-test('an unchanged roster file only checks the schedule: no history rewrite, and nothing at all when it already matches', async () => {
-  const same = new Map([['2026-01-05', { uid: 'u2' }], ['2026-01-12', { uid: 'u1' }]])
-  const s = store(same)
-  const quiet = await runOnCallSync({ workbook: roster(names), store: s, fromWeek: '2026-01-05', apply: true, history: false })
+test('an unchanged roster file leaves the hub page and Schedule → On call alone', async () => {
+  const s = store(new Map([['2026-01-05', { uid: 'u2' }]]))
+  const quiet = await runOnCallSync({ workbook: roster(names), store: s, apply: true, history: false })
   assert.equal(quiet.status, 'nothing')
   assert.equal(s.calls.history + s.calls.oncall.length + s.calls.activity.length, 0)
-  const s2 = store()
-  await runOnCallSync({ workbook: roster(names), store: s2, fromWeek: '2026-01-05', apply: true, history: false })
-  assert.equal(s2.calls.history, 0)
-  assert.equal(s2.calls.oncall.length, 2)
 })
 
 test('a workbook with no year sheets is an error, not a quiet success', async () => {

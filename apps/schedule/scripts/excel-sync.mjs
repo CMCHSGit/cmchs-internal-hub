@@ -13,7 +13,7 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const run = (script, args) => spawnSync(process.execPath, [path.join(here, script), ...args], { stdio: 'inherit' }).status ?? 1
 
 const args = process.argv.slice(2)
-// The on-call roster first, so a week it names is set before the import looks at the schedule's own "- OnCall" names.
+// The on-call roster file first. It updates the hub's roster page only. Schedule → On call is set on that page.
 // Its failure never stops the import and the copy; it still counts in the exit code.
 const roster = run('oncall-sync.mjs', args.filter(a => a !== '--max-changes' && a !== '--max-cells'))
 const imported = run('excel-import.mjs', args)

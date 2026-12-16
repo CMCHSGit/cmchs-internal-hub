@@ -35,6 +35,17 @@ export default function OnCall() {
     () => users.filter(u => u.team === 'Engineers').sort((a, b) => names.get(a.uid).localeCompare(names.get(b.uid))),
     [users, names]
   )
+  // The roster can name someone who is not an Engineer. Keep them in the list, or the row looks unassigned.
+  const choices = useMemo(() => {
+    const list = [...engineers]
+    for (const w of weeks) {
+      const uid = oncall[w]?.uid
+      if (!uid || list.some(u => u.uid === uid)) continue
+      const person = users.find(u => u.uid === uid)
+      if (person) list.push(person)
+    }
+    return list.sort((a, b) => (names.get(a.uid) || '').localeCompare(names.get(b.uid) || ''))
+  }, [engineers, weeks, oncall, users, names])
 
   const rows = weeks.map(w => {
     const schedules = byWeek[w] || {}
@@ -68,7 +79,7 @@ export default function OnCall() {
   const who = r => isAdmin ? (
     <select value={r.current?.uid || ''} onChange={e => assign(r.week, e.target.value)} aria-label={`On call, week starting ${dayMonth(r.week)}`}>
       <option value="">Unassigned</option>
-      {engineers.map(u => <option key={u.uid} value={u.uid}>{names.get(u.uid)}</option>)}
+      {choices.map(u => <option key={u.uid} value={u.uid}>{names.get(u.uid)}</option>)}
     </select>
   ) : (r.name ? `${r.name} - OnCall` : 'Unassigned')
 
@@ -80,7 +91,7 @@ export default function OnCall() {
         <h1 className="page-title">On-call roster</h1>
         <span className="page-sub">
           {isAdmin
-            ? 'One engineer on call per week, set here. Customer calls are typed into the schedule — “Customer Calls” turns the cell yellow.'
+            ? 'One person on call per week, set here. The on-call workbook does not change these weeks. Customer calls are typed into the schedule — “Customer Calls” turns the cell yellow.'
             : 'One engineer on call per week. Customer calls are in the schedule, in yellow.'}
         </span>
       </div>
