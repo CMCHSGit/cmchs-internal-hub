@@ -4,15 +4,15 @@
 // and still works if the save is refused (until the Firestore rules that allow it are published).
 // Nobody else sees it: it is only ever read back for the signed-in person.
 import { useCallback, useEffect, useState } from 'react'
-import { Boxes, CalendarDays, ClipboardList, FolderKanban, Home as HomeIcon, Inbox, Mail, Users, Wrench } from 'lucide-react'
+import { ArrowLeftRight, Boxes, CalendarDays, ClipboardList, FolderKanban, Home as HomeIcon, Inbox, Mail, Users, Wrench } from 'lucide-react'
 import { tools } from './tools.js'
 import { cleanLayout, defaultLayout } from './toolbar-ops.js'
 
 // The hub's own tabs, in the order everyone starts with. [id, label, address, icon]
-export const NAV = [['home', 'Home', '/#/', HomeIcon], ['schedule', 'Schedule', '/schedule/', CalendarDays], ['people', 'People', '/#/people', Users], ['asks', 'Asks', '/asks/', Inbox], ['projects', 'Projects', '/projects/', FolderKanban], ['service', 'Service', '', Wrench], ['equipment', 'Demo', '/equipment/', Boxes], ['manage', 'Manage', '/#/manage', ClipboardList], ['enquiries', 'Enquiries', '/#/enquiries', Mail]]
+export const NAV = [['home', 'Home', '/#/', HomeIcon], ['schedule', 'Schedule', '/schedule/', CalendarDays], ['people', 'People', '/#/people', Users], ['asks', 'Asks', '/asks/', Inbox], ['transfer', 'Transfer', '/transfer/', ArrowLeftRight], ['projects', 'Projects', '/projects/', FolderKanban], ['service', 'Service', '', Wrench], ['equipment', 'Demo', '/equipment/', Boxes], ['manage', 'Manage', '/#/manage', ClipboardList], ['enquiries', 'Enquiries', '/#/enquiries', Mail]]
 
 // A tool that already has a tab of its own isn't offered twice.
-const HAS_TAB = ['schedule', 'demo', 'asks', 'projects']
+const HAS_TAB = ['schedule', 'demo', 'asks', 'projects', 'transfer']
 
 /** Everything that can go on the toolbar: the tabs, then every other tool in tools.json. */
 export const CATALOGUE = [
