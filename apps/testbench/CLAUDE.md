@@ -29,6 +29,10 @@ recorded/pending assets, hand-off to Simpro Asset Sync). It was the New equipmen
 `/testbench/?tab=customers` (11 Nov 2026). It is being built to replace the bench + Asset Sync + Ansur report builder eventually;
 until it does everything, those keep working as they are. Its own map and rules: `src/newequip/CLAUDE.md`.
 
+**Report folders** (`src/ReportFolders.jsx`, `src/reportFolders.js`, `?tab=folders`): on this laptop, each customer's year folder (their `2026` folder; IndexedDB `chs-bench-customer-folders`, a folder handle, not a path and not the customer's SharePoint "Test reports" link). Another laptop chooses its own. A customer has many jobs. The sale's PO number is a field on the test (injected on the start form and in Edit details; a test will not start without one). Attach creates a folder of that name inside the customer's year folder (`jobDirectory`, created if it is not there) and saves the PDF and Ansur record there, then sends the PDFs. Tests in one attach with different PO numbers go in different folders. A test with no PO number is not filed and not sent. The year folder follows the test's customer. A customer with no year folder yet is asked on that click; closing the window sends nothing. Tests with no customer ask every time and are not remembered. When the year changes, the year folder is chosen again. The old Save to folder button is unchanged (one folder, PDFs in "PDF reports"). No Graph write. The shared one-line test (`benchTests`) may carry `po` (optional in `rules/firestore.rules`, the same way as `order`). That rules change is not live until the file is pasted into the Firebase console. Until then, sharing still works: the PO is left off the one-line summary and stays on the test itself.
+
+
+
 And the **MAC reader tab** (25 Nov 2026; `?tab=mac`): `src/MacReader.jsx` (camera or a photo, results as editable fields with Copy / Copy all),
 `shared/macRead.js` (re-exported by `src/macRead.js`; the demo tracker's asset forms read the screen with it too, so change it with both in mind; pure, tested here: picks the Device ID, WLAN MAC and LAN MAC out of the text, puts right O/0 and I/l/1 and `;` for `:`,
 checks the LAN MAC against the Device ID by the asset lists' rule: Device ID without bytes 4 and 5) and `src/ocr.js` (re-exports `shared/ocr.js`: tesseract.js in a
@@ -64,12 +68,12 @@ JPEG, PNG or WebP within 8 MB) or becomes a full-size JPEG (a HEIC, or too big).
 shown as text, and only `http(s)` addresses become links (new tab, no opener). **Rules** `photoInbox` in `rules/firestore.rules` (`isShot`, `isNote`), tests
 `rules/tests/photoinbox-rules.test.mjs`. **A picture is sent in the new shape first and, if the published rules refuse it (the first Photos rules didn't know
 `kind` or `from`), in the old shape**, so photos keep working until the new rules are published; notes need the new rules. Logs "Sent N pictures and N notes to
-the other devices" and "Removed … from the transfer list" (counts only, never a note's words). The tab bar scrolls sideways on a phone (five tabs).
+the other devices" and "Removed … from the transfer list" (counts only, never a note's words). The tab bar scrolls sideways on a phone (Test Bench, Orders, Customers, Report folders, MAC reader).
 
 ## Where data lives
 
 - **Per laptop:** IndexedDB `chs-test-bench` (templates, runs, kv folder handles; **schema bumps must keep `onblocked`/`onversionchange`**),
-  `chs-bench-reports`, the outbox, `chs-newequip-handoff`; localStorage `chsBench.prefs`, `chsBench.flow`, `newEquip.customer`.
+  `chs-bench-reports`, `chs-bench-customer-folders` (customer name → folder handle, Report folders), the outbox, `chs-newequip-handoff`; localStorage `chsBench.prefs`, `chsBench.flow`, `newEquip.customer`.
 - **Firestore** (rules in `rules/firestore.rules`): `benchTests` (one line per finished test), `benchTestData` (whole test as one JSON
   string, no photos; deleted once the test is sent and downloaded, the line stays with `size: 0`), `benchTestStatus` (jobs a test's
   report is on + download time, written by any laptop, `src/bench-status.js`), `benchOrders`, `pendingAssets`, plus the new-equipment customers. Rule changes are **not** published by a push:

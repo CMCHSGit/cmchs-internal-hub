@@ -784,7 +784,7 @@ Prefs.load();
 let dialogQueue = Promise.resolve();
 /** Dialogs are queued, so a sequence prompt waits for any dialog the operator already has open. */
 function dialog(opts) { const p = dialogQueue.then(() => showDialog(opts)); dialogQueue = p.catch(() => {}); return p; }
-function showDialog({ title, body, buttons = [{ label: 'OK', value: true, cls: '' }], tone, collect, focus, enterNext, onOpen, wide }) {
+function showDialog({ title, body, buttons = [{ label: 'OK', value: true, cls: '' }], tone, collect, focus, enterNext, onOpen, wide, refuse }) {
   return new Promise(resolve => {
     const ov = $('#overlay');
     const prev = document.activeElement;
@@ -792,7 +792,7 @@ function showDialog({ title, body, buttons = [{ label: 'OK', value: true, cls: '
       ${tone ? `<div class="card-cap" style="background:${tone}"></div>` : ''}
       <div class="d-body"><h2 id="dlgTitle" style="margin-bottom:8px">${esc(title)}</h2><div>${body}</div></div>
       <div class="d-foot">${buttons.map((b, i) => `<button type="button" class="btn ${b.cls || ''}" data-i="${i}">${esc(b.label)}</button>`).join('')}</div></div></div>`;
-    const done = (v) => { const data = collect ? collect(ov) : undefined; ov.innerHTML = ''; document.removeEventListener('keydown', onKey, true); prev && prev.focus && prev.focus(); resolve(collect ? { value: v, data } : v); };
+    const done = (v) => { const data = collect ? collect(ov) : undefined; if (v && refuse) { const why = refuse(data, ov); if (why) { toast(why, 4500); return; } } ov.innerHTML = ''; document.removeEventListener('keydown', onKey, true); prev && prev.focus && prev.focus(); resolve(collect ? { value: v, data } : v); };
     const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(buttons.find(b => b.cancel)?.value ?? null); } };
     document.addEventListener('keydown', onKey, true);
     $$('.d-foot button', ov).forEach(b => b.addEventListener('click', () => done(buttons[+b.dataset.i].value)));
@@ -3121,7 +3121,7 @@ const Runner = {
   dutText() { const o = otherDevices(this.run), L = deviceLabels(o); return Object.entries(this.run.dut).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join('  ·  ') + (o.length ? `  ·  Also in this test: ${o.map((d, i) => isProbe(d) ? `${L[i]}: ${deviceLine(d)}` : deviceLine(d)).join('; ')}` : ''); },
   async editDetails() {
     const run = this.run; if (!run) return;
-    const keys = [...new Set([...(run.template.dut || []), ...Object.keys(run.dut)])];
+    const keys = withPo([...new Set([...(run.template.dut || []), ...Object.keys(run.dut || {})])]);
     const devs = otherDevices(run);
     const exLabels = deviceLabels(devs), probeSteps = usesProbes(run.template), finishedRun = !$('#runSummary').hidden;
     // A test with per-probe steps: each device can be marked a probe here (one started before the bench knew about probes, or entered as
@@ -3148,9 +3148,10 @@ const Runner = {
         $$('input[data-dprobe]', el).forEach(i => { if (i.checked && devices[+i.dataset.dprobe]) devices[+i.dataset.dprobe].kind = 'probe'; });
         const b = $('input[name="exBrand"]:checked', el);
         return { dut: Object.fromEntries($$('input[data-k]', el).map(i => [i.dataset.k, i.value.trim()])), devices, brand: b ? b.value : '' };
-      }, focus: 'input', enterNext: true });
+      }, focus: 'input', enterNext: true,
+      refuse: (data) => (data && poValue(data.dut) ? '' : 'Enter the PO number. The reports are saved in a folder of that name.') });
     if (!res || !res.value) return;
-    const before = this.dutText(), nameBefore = ReportPdf.fileName(run), brandBefore = brandOf(run); run.dut = res.data.dut;
+    const before = this.dutText(), nameBefore = ReportPdf.fileName(run), brandBefore = brandOf(run), poBefore = poValue(run.dut); run.dut = res.data.dut;
     if (BRANDS[res.data.brand]) run.brand = res.data.brand;
     const brandChanged = brandOf(run) !== brandBefore; if (brandChanged) log('in', 'RUN', `Report logo changed to ${BRANDS[brandOf(run)]}`);
     const kept = otherDevices({ devices: res.data.devices }); if (kept.length || run.devices) run.devices = kept;
@@ -3173,8 +3174,9 @@ const Runner = {
     if (before !== this.dutText()) log('in', 'RUN', `Device details changed: ${this.dutText()}`);
     // Its files are already in Saved reports and their name changed (a device added, a serial or model corrected): save them again under
     // the new name. The hub drops the old-named copies of the same test itself (saveReport, by testedAt and kind).
-    if ((run.autoSaved || run.reportSaved) && window.parent !== window && (ReportPdf.fileName(run) !== nameBefore || brandChanged)) {
-      log('in', 'RUN', brandChanged && ReportPdf.fileName(run) === nameBefore ? 'Report logo changed; saving the report again' : `File name changed: ${nameBefore} -> ${ReportPdf.fileName(run)}; saving the report again`);
+    const poChanged = poValue(run.dut) !== poBefore;
+    if ((run.autoSaved || run.reportSaved) && window.parent !== window && (ReportPdf.fileName(run) !== nameBefore || brandChanged || poChanged)) {
+      log('in', 'RUN', poChanged && ReportPdf.fileName(run) === nameBefore && !brandChanged ? 'PO number changed; saving the report again' : brandChanged && ReportPdf.fileName(run) === nameBefore ? 'Report logo changed; saving the report again' : `File name changed: ${nameBefore} -> ${ReportPdf.fileName(run)}; saving the report again`);
       await saveReportFiles(run, 'save'); return;
     }
     toast('Details updated');
@@ -4173,7 +4175,7 @@ function reportSections(run) {
 function reportInfo(run) {
   const dut = Object.entries(run.dut || {});
   const order = [/^serial/, /^manufacturer/, /^model$/, /^location/, /^customer$/, /^(chs )?asset/, /^customer asset/];
-  const rank = (k) => { const x = k.trim().toLowerCase(); const i = order.findIndex(re => re.test(x)); return i >= 0 ? i : /^testing engineer/.test(x) ? 90 : /^testing company/.test(x) ? 91 : 50; };
+  const rank = (k) => { const x = k.trim().toLowerCase(); if (isPoKey(k)) return 4.5; const i = order.findIndex(re => re.test(x)); return i >= 0 ? i : /^testing engineer/.test(x) ? 90 : /^testing company/.test(x) ? 91 : 50; };
   const rows = dut.filter(([k, v]) => !(/^customer asset/i.test(k.trim()) && !String(v ?? '').trim()))
     .map(([k, v], i) => [/^chs asset/i.test(k.trim()) ? 'Asset #' : k, String(v ?? '').trim() || '—', rank(k), i])
     .sort((a, b) => a[2] - b[2] || a[3] - b[3]).map(([k, v]) => [k, v]);
@@ -4438,7 +4440,7 @@ const Records = {
     // A test whose record was cleared (size 0, once its files were sent and downloaded) is not listed: drag its file in to open it.
     const mine = (s) => !s.by || !SharedTests.me || s.by === SharedTests.me, listed = SharedTests.list.filter(s => s.size !== 0), all = !!Prefs.get('prevAll');
     const others = q || this.only ? 0 : listed.filter(s => !have.has(s.id) && !mine(s)).length, othersHidden = all ? 0 : others;
-    const sharedOnly = listed.filter(s => !have.has(s.id) && (all || q || this.only || mine(s))).map(s => ({ id: s.id, shared: s, template: { name: s.template }, dut: { 'Serial number': s.serial, Model: s.model, Customer: s.customer }, finished: s.finished, started: s.started }));
+    const sharedOnly = listed.filter(s => !have.has(s.id) && (all || q || this.only || mine(s))).map(s => ({ id: s.id, shared: s, template: { name: s.template }, dut: { 'Serial number': s.serial, Model: s.model, Customer: s.customer, ...(s.po ? { 'PO number': s.po } : {}) }, finished: s.finished, started: s.started }));
     const when = (r) => String(r.finished || r.saved || r.started);
     // A test is told apart by its start time: the same in this laptop's copy, the shared one and the files saved from it, so it is what the hub ticks and marks sent by.
     const keyOf = (r) => String(r.started || '');
@@ -5030,7 +5032,7 @@ function ansurToTemplate(xmlText, fileName) {
 /* After an Ansur file is converted, Import shows a review: a clean name, group and manufacturer, the CHS device details, the applied
    part types, every electrical safety limit that differs from AS/NZS 3551 (use the standard or keep Ansur: never changed silently,
    both are written in the description), and the typed performance checks the ProSim 8 can run. These functions only work on data. */
-const CHS_DUT = ['Serial number', 'Manufacturer', 'Model', 'Customer', 'Location', 'CHS asset #', 'Customer asset #', 'Testing company', 'Testing engineer'];
+const CHS_DUT = ['Serial number', 'Manufacturer', 'Model', 'Customer', 'PO number', 'Location', 'CHS asset #', 'Customer asset #', 'Testing company', 'Testing engineer'];
 const EST_STD = { pe: 0.2, ins: { MINS: 1, MAINS_NE: 1 }, encl: { NC: 100, ON: 500, OE: 500 }, earthl: { NC: 5000, ON: 10000 } };
 const blank = (v) => v === '' || v == null;
 
@@ -5460,7 +5462,8 @@ function offerToHub(name, blob, only) {   // only: just this file (the summary's
   try {
     const run = Runner.run, dut = (run && run.dut) || {};
     const pick = (re) => { const k = Object.keys(dut).find(k => re.test(k.trim())); return k ? String(dut[k] || '').trim() : ''; };
-    if (run) meta = { customer: pick(/^(customer|client|hospital|site|owner)/i), serial: allSerials(run), model: pick(/^model$/i), template: (run.template && run.template.name) || '', testedAt: run.started || '' };
+    const po = poValue(dut);
+    if (run) meta = { customer: pick(/^(customer|client|hospital|site|owner)/i), serial: allSerials(run), model: pick(/^model$/i), template: (run.template && run.template.name) || '', testedAt: run.started || '', ...(po ? { po } : {}) };
   } catch {}
   blob.arrayBuffer().then((buffer) => window.parent.postMessage({ type: 'chs-bench:file', name, mime: blob.type, buffer, meta }, location.origin)).catch(() => {});
   // Simpro won't take a results file (.json), so every test saved as a PDF or results file also gets its Ansur record (.mtr) in
@@ -5912,6 +5915,26 @@ const Results = {
   },
 };
 /** "FS6-47000856 - A7 27.10.2026.pdf": serial number and model with today's date, the same for every output. */
+/** The sale's PO number. The same test as poOf in src/bench-tests.js. It names the folder the reports are saved into. */
+function isPoKey(k) {
+  const x = String(k || '').trim();
+  return /^(po|p\.o\.?)( number| no\.?|#)?$/i.test(x) || /^purchase order( number| no\.?)?$/i.test(x);
+}
+function poValue(dut) {
+  const k = Object.keys(dut || {}).find(isPoKey);
+  return k ? String(dut[k] ?? '').trim().slice(0, 80) : '';
+}
+/** Every start form asks for the PO number, after the customer (or after the model when there is no customer field). A template that already asks is left as it is. */
+function withPo(keys) {
+  const list = [...(keys || [])];
+  if (list.some(isPoKey)) return list;
+  const label = (k) => String(k).trim();
+  const isCustomer = (k) => /^(customer|client|hospital|owner)\b/i.test(label(k)) && !/^customer asset/i.test(label(k));
+  let at = list.findIndex(isCustomer);
+  if (at < 0) at = list.findIndex((k) => /^model$/i.test(label(k)));
+  list.splice(at < 0 ? list.length : at + 1, 0, 'PO number');
+  return list;
+}
 /** What an empty start-screen field starts with: Mindray as the manufacturer, CHS as the testing company, and the engineer signed in
     to the hub as the testing engineer (remembered on this laptop, so it is there offline too). The asset list still overwrites them. */
 function dutDefault(k, t) {
@@ -6187,7 +6210,7 @@ const App = {
     $$('#tplPick .tpl-tile').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === id)));
     $('#pickedName').textContent = t.name;
     const prev = {}; $$('#dutFields input').forEach(i => prev[i.dataset.k] = i.value);
-    $('#dutFields').innerHTML = (t.dut || []).map((k, i) => `<div class="field"><label for="dut${i}">${esc(k)}</label><input class="input" id="dut${i}" data-k="${esc(k)}" value="${esc(prev[k] && prev[k] !== dutDefault(k, was) ? prev[k] : dutDefault(k, t))}" ${i === 0 ? 'required' : ''}></div>`).join('');
+    $('#dutFields').innerHTML = withPo(t.dut || []).map((k, i) => `<div class="field"><label for="dut${i}">${esc(k)}</label><input class="input" id="dut${i}" data-k="${esc(k)}" value="${esc(prev[k] && prev[k] !== dutDefault(k, was) ? prev[k] : dutDefault(k, t))}" ${i === 0 ? 'required' : ''}></div>`).join('');
     $$('#dutFields input').filter(i => /^model$/i.test(i.dataset.k.trim())).forEach(i => { i.setAttribute('list', 'modelOptions'); i.autocomplete = 'off'; });
     refreshModelOptions();
     Extras.forTemplate(t);
@@ -6281,6 +6304,8 @@ const App = {
     const t = Store.get(this.picked); if (!t) return;
     const inputs = $$('#dutFields input'); const first = inputs[0];
     if (first && !first.value.trim()) { first.focus(); toast(`Enter the ${first.dataset.k.toLowerCase()} first.`); return; }
+    const poBox = inputs.find(i => isPoKey(i.dataset.k));
+    if (!poBox || !poBox.value.trim()) { (poBox || first)?.focus(); toast('Enter the PO number first. The reports are saved in a folder of that name.'); return; }
     if (!t.steps.length) { toast('This template has no steps yet.'); return; }
     Sheet.cur = null; Sheet.result = null; Sheet.renderAlert();
     const dut = {}; inputs.forEach(i => dut[i.dataset.k] = i.value.trim());

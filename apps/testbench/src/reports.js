@@ -3,9 +3,9 @@
    instead of one file at a time as each test finishes. Kept until someone removes them. Plain functions over a small
    store, so the tests run them with an in-memory one. */
 
-import { splitSerials } from './bench-tests.js'
+import { poOf, splitSerials } from './bench-tests.js'
 
-/** A record: { id (= name), name, mime, buffer, size, savedAt, meta: { customer, serial, model, template, testedAt }, sent: [{ job, at }] } */
+/** A record: { id (= name), name, mime, buffer, size, savedAt, meta: { customer, serial, model, template, testedAt, po? }, sent: [{ job, at }] } */
 
 export function memoryReports() {
   const items = new Map()
@@ -62,8 +62,9 @@ export function describeFile(name) {
 export async function saveReport(store, { name, mime, buffer, meta }, now = Date.now()) {
   const m = meta && typeof meta === 'object' ? meta : {}
   const text = (v) => String(v ?? '').trim().slice(0, 200)
+  const po = text(m.po).slice(0, 80)
   const rec = { id: name, name, mime: mime || '', buffer, size: buffer.byteLength, savedAt: now, sent: [],
-    meta: { customer: text(m.customer), serial: String(m.serial ?? '').trim().slice(0, 600), model: text(m.model), template: text(m.template), testedAt: text(m.testedAt), ...(m.uploaded ? { uploaded: true } : {}) } }
+    meta: { customer: text(m.customer), serial: String(m.serial ?? '').trim().slice(0, 600), model: text(m.model), template: text(m.template), testedAt: text(m.testedAt), ...(po ? { po } : {}), ...(m.uploaded ? { uploaded: true } : {}) } }
   await store.put(rec)
   // The same test saved again under another name (a serial or model corrected, a copy kept) is that test, not a second one: its older copy of this kind goes.
   // (Not for a file someone added themselves: that never deletes what the bench saved.)
@@ -117,10 +118,12 @@ export function mtrMeta(text) {
   const d = (rec.match(/<Date\b([^>]*)\/?>/) || [])[1] || ''
   const num = (k) => +((d.match(new RegExp(k + '="(\\d+)"')) || [])[1] || 0)
   const when = num('Year') ? new Date(num('Year'), num('Month') - 1, num('Day'), num('Hour'), num('Min'), num('Sec')) : null
+  const po = poOf(dut)
   return {
     customer: pick(/^(customer|client|hospital|site|owner)/i), serial: pick(/^serial/i), model: pick(/^model$/i),
     template: unxml(((text.match(/<Template\b[^>]*\bName="([^"]*)"/) || [])[1] || '').replace(/\.mt[tr]$/i, '')),
     testedAt: when && !isNaN(when) ? when.toISOString() : '',
+    ...(po ? { po } : {}),
   }
 }
 
@@ -151,7 +154,7 @@ export function groupReports(list) {
   const m = new Map()
   for (const r of list) {
     const d = describeFile(r.name), meta = r.meta || {}
-    if (!m.has(d.base)) m.set(d.base, { base: d.base, serial: meta.serial || d.serial, model: meta.model || d.model, date: d.date, rerun: d.rerun, customer: meta.customer || NO_CUSTOMER, template: meta.template || '', files: [], savedAt: 0, testedAt: 0, downloadedAt: 0 })
+    if (!m.has(d.base)) m.set(d.base, { base: d.base, serial: meta.serial || d.serial, model: meta.model || d.model, date: d.date, rerun: d.rerun, customer: meta.customer || NO_CUSTOMER, po: '', template: meta.template || '', files: [], savedAt: 0, testedAt: 0, downloadedAt: 0 })
     const g = m.get(d.base)
     g.files.push({ ...r, ext: d.ext, kind: d.kind })
     g.savedAt = Math.max(g.savedAt, r.savedAt)
@@ -159,6 +162,7 @@ export function groupReports(list) {
     const t = Date.parse(meta.testedAt || '') || 0
     g.testedAt = Math.max(g.testedAt, t)
     if (meta.customer) g.customer = meta.customer
+    if (meta.po) g.po = meta.po
   }
   const order = { pdf: 0, json: 1, mtr: 2 }
   for (const g of m.values()) {
@@ -198,7 +202,7 @@ function mergeSameTest(groups) {
     merged.sentTo = [...new Set(merged.files.flatMap((f) => f.sent.map((s) => s.job)))]
     merged.unsent = !merged.sentTo.length || merged.files.some((f) => f.ext !== 'json' && !f.sent.length)
     merged.uploaded = merged.files.some((f) => f.meta && f.meta.uploaded)
-    for (const g of rest) { if (!merged.serial) merged.serial = g.serial; if (!merged.model) merged.model = g.model; if (merged.customer === NO_CUSTOMER) merged.customer = g.customer; if (!merged.template) merged.template = g.template }
+    for (const g of rest) { if (!merged.serial) merged.serial = g.serial; if (!merged.model) merged.model = g.model; if (merged.customer === NO_CUSTOMER) merged.customer = g.customer; if (!merged.po) merged.po = g.po; if (!merged.template) merged.template = g.template }
     out.push(merged)
   }
   return out
@@ -235,7 +239,7 @@ export function sharedGroups(reports, shared) {
     const finished = Date.parse(t.finished || t.started) || 0, tested = Date.parse(t.started) || finished
     return {
       base: 'shared:' + t.id, shared: true, sharedId: t.id, sharedBy: t.byName || t.by || '', sharedByEmail: t.by || '', order: t.order || '', rawCustomer: t.customer || '', overall: t.overall,
-      serial: t.serial || t.id, model: t.model || '', date: nzDmy(t.finished || t.started), rerun: 0, customer: t.customer || NO_CUSTOMER, template: t.template || '',
+      serial: t.serial || t.id, model: t.model || '', date: nzDmy(t.finished || t.started), rerun: 0, customer: t.customer || NO_CUSTOMER, po: t.po || '', template: t.template || '',
       files: [], savedAt: finished, testedAt: tested, downloadedAt: 0, day: nzDay(tested || finished), sentTo: [], unsent: true, uploaded: false, started: t.started, finished: t.finished,
     }
   })

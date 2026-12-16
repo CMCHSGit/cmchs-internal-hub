@@ -12,20 +12,37 @@ export function watchTests(onList, onError) {
   return onSnapshot(q, (snap) => onList(forBench(snap.docs.map((d) => ({ id: d.id, ...d.data() })))), (e) => onError && onError(e))
 }
 
-/** Shares (or updates) a finished test. Returns the summary, or null when the test is too big to share. */
+/** Shares (or updates) a finished test. Returns the summary that was written, or null when the test is too big to share. */
 export async function saveTest(run, who) {
   const json = packRun(run); if (!json) return null
-  const s = summaryOf(run, who), db = firestore(), b = writeBatch(db)
-  b.set(doc(db, 'benchTests', s.id), { ...s, size: json.length })
-  b.set(doc(db, 'benchTestData', s.id), { by: s.by, json })
-  try { await b.commit() } catch (e) {
-    // The rules that allow an `order` on a summary may not be published yet: share the test without it (it still counts for its customer's order).
-    if (!s.order || e?.code !== 'permission-denied') throw e
-    const { order, ...plain } = s, b2 = writeBatch(db)
-    b2.set(doc(db, 'benchTests', s.id), { ...plain, size: json.length }); b2.set(doc(db, 'benchTestData', s.id), { by: s.by, json })
-    await b2.commit()
+  const s = summaryOf(run, who), db = firestore()
+  const write = (summary) => {
+    const b = writeBatch(db)
+    b.set(doc(db, 'benchTests', s.id), { ...summary, size: json.length })
+    b.set(doc(db, 'benchTestData', s.id), { by: s.by, json })
+    return b.commit()
   }
-  return s
+  try {
+    await write(s)
+    return s
+  } catch (e) {
+    // The published rules may not know `po` yet, and older ones may not know `order`. Share without the field they refuse.
+    // The PO stays on the test itself (benchTestData), so another laptop can still file the reports after it fetches the test.
+    if (e?.code !== 'permission-denied') throw e
+    if (s.po) {
+      const { po, ...rest } = s
+      try { await write(rest); return rest } catch (e2) {
+        if (!rest.order || e2?.code !== 'permission-denied') throw e2
+        const { order, ...plain } = rest
+        await write(plain)
+        return plain
+      }
+    }
+    if (!s.order) throw e
+    const { order, ...plain } = s
+    await write(plain)
+    return plain
+  }
 }
 
 /** The whole test (as the JSON string), or null if it has gone. */

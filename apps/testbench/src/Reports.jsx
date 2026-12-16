@@ -7,7 +7,8 @@ import { logActivity } from '../../../shared/activity.js'
 import JobPicker from './JobPicker.jsx'
 import { JOB_STAGES, getJob, listStatusCodes, updateJob } from './simpro-api.js'
 import { clearableIds, storageSummary, withStatus } from './bench-status.js'
-import { PERIODS, UPLOAD_EXTS, categorise, customersIn, describeFile, filterGroups, groupReports, modelOf, modelTotals, nzDay, pickFiles, sharedGroups, startedOf, statusByStart, withOnJob } from './reports.js'
+import { NO_CUSTOMER, PERIODS, UPLOAD_EXTS, categorise, customersIn, describeFile, filterGroups, groupReports, modelOf, modelTotals, nzDay, pickFiles, sharedGroups, startedOf, statusByStart, withOnJob } from './reports.js'
+import { customersToFile, filesByPo, folderForCustomer, folderKey, idbFolders, jobDirectory, jobFolderName, testsMissingPo, writeReports } from './reportFolders.js'
 import { makeZip } from './zip.js'
 import { startJobFor } from './jobDraft.js'
 import { bookletsPdf, mergePdfs, printPdf } from './print.js'
@@ -103,6 +104,7 @@ export default function Reports({ orders = [], status = {}, onClearShared, repor
   const pick = useRef(null)
   const [folderName, setFolderName] = useState('')
   useEffect(() => { let live = true; getFolder().then((h) => { if (live && h) setFolderName(h.name) }); return () => { live = false } }, [])
+  const customerFolders = useMemo(() => idbFolders(), [])
 
   // This laptop's own files, and the tests other engineers have finished that it has no files for yet (made when downloaded or attached).
   const [hidden, setHidden] = useState(getHidden)
@@ -231,6 +233,35 @@ Their files stay on this laptop and in Simpro, and orders still count them. If y
     return { list: [...attachPdfs, ...made], skipped }
   }
 
+  /** The PDF and the Ansur record of each ticked test, with that test's customer and PO number. The PDF is what goes to the job; both go in the PO folder. */
+  async function customerFiles() {
+    const copies = []
+    let skipped = 0
+    for (const g of visible.filter((x) => chosen.has(x.base))) {
+      const files = []
+      const customer = g.customer || NO_CUSTOMER
+      let po = jobFolderName(g.po)
+      try {
+        if (g.shared) {
+          const json = await onFetchShared(g)
+          po = jobFolderName((json.meta && json.meta.po) || g.po)
+          const pg = { base: describeFile(json.name).base, files: [json] }
+          try { files.push(await makePdf(pg)) } catch { skipped++ }
+          try { files.push(await makeMtr(pg)) } catch { skipped++ }
+        } else {
+          let pdf = g.files.find((f) => f.ext === 'pdf')
+          if (!pdf && g.files.some((f) => f.ext === 'json' || f.ext === 'mtr')) { try { pdf = await makePdf(g) } catch { skipped++ } }
+          if (pdf) files.push(pdf)
+          let mtr = g.files.find((f) => f.ext === 'mtr')
+          if (!mtr && g.files.some((f) => f.ext === 'json')) { try { mtr = await makeMtr(g) } catch { skipped++ } }
+          if (mtr) files.push(mtr)
+        }
+      } catch { skipped++ }
+      if (files.length) copies.push({ customer, po, serial: g.serial || g.base, files })
+    }
+    return { list: copies.flatMap((c) => c.files.filter(isPdf)), copies, skipped }
+  }
+
   /** Prints the ticked tests' reports: joined into one PDF, one print dialog. As a booklet: two pages to a landscape sheet, in booklet order. */
   async function print(booklet = false) {
     if (!attachCount) return
@@ -246,10 +277,46 @@ Their files stay on this laptop and in Simpro, and orders still count them. If y
     } catch (e) { setNote({ text: 'Not printed: ' + (e.message || e), tone: 'warning' }) } finally { setBusy(false) }
   }
 
-  /** Attaches the ticked PDFs and updates the job, with a progress bar step by step, then a box under the button saying what worked and what didn't. */
+  /** Attaches the ticked PDFs and updates the job, with a progress bar step by step, then a box under the button saying what worked and what didn't.
+      With PDFs, each test's PDF and Ansur record are saved into a folder named with that test's PO number, inside the customer's year folder, first. */
   async function attach() {
     if (!job || !(attachCount || hasUpdate)) return
     const jobNo = job.label.split(' ')[0]
+    // A test on this laptop with no PO number is not filed and not sent. A shared test may carry its PO only in the full record, checked once that record is fetched.
+    if (attachCount) {
+      const missingPo = testsMissingPo(visible.filter((g) => chosen.has(g.base)))
+      if (missingPo.length) {
+        const shown = missingPo.slice(0, 4).map((g) => g.serial || g.base)
+        const more = missingPo.length > 4 ? ` and ${missingPo.length - 4} more` : ''
+        setAttachResult({ tone: 'critical', title: `Not attached to ${jobNo}`, lines: [{ ok: false, text: `${missingPo.length} test${missingPo.length === 1 ? ' has' : 's have'} no PO number (${shown.join(', ')}${more}). Open the test, choose Edit details, and enter the PO. Nothing was attached.` }] })
+        return
+      }
+    }
+    // The year folder is chosen from this click, before any report is made. Updating the job only (notes, stage, status) does not ask.
+    let plans = null
+    if (attachCount && canPickFolder) {
+      const names = customersToFile(visible.filter((g) => chosen.has(g.base)))
+      if (names.length) {
+        const next = []
+        try {
+          for (const name of names) next.push({ customer: name, ...(await folderForCustomer(customerFolders, name)) })
+        } catch (e) {
+          const closed = e?.name === 'AbortError'
+          const again = e?.name === 'SecurityError' || e?.name === 'NotAllowedError'
+          setAttachResult({
+            tone: 'critical',
+            title: `Not attached to ${jobNo}`,
+            lines: [{ ok: false, text: closed
+              ? 'The folder window was closed, so nothing was attached.'
+              : again
+                ? 'The folder window could not open for another customer in this click. Set the remaining customers on the Report folders tab, then attach again. Nothing was sent.'
+                : `The customer folder couldn’t be opened, so nothing was attached. ${e?.message || e}` }],
+          })
+          return
+        }
+        plans = next
+      }
+    }
     const parts = hasUpdate ? [notes.trim() && 'notes', stage && 'stage', statusId && 'status'].filter(Boolean) : []
     const toMake = attachCount ? attachMake.length + sharedPicked.length : 0
     let total = (attachCount ? attachCount : 0) + parts.length, done = 0
@@ -262,15 +329,56 @@ Their files stay on this laptop and in Simpro, and orders still count them. If y
     try {
       let skipped = 0
       if (attachCount) {
-        const got = await pickedPdfs(); skipped = got.skipped
+        const got = plans ? await customerFiles() : await pickedPdfs(); skipped = got.skipped
         const list = got.list
+        if (plans) {
+          const lacking = got.copies.filter((c) => !c.po)
+          if (lacking.length) {
+            const shown = lacking.slice(0, 4).map((c) => c.serial).filter(Boolean)
+            const more = lacking.length > shown.length ? ` and ${lacking.length - shown.length} more` : ''
+            throw new Error(`${lacking.length} test${lacking.length === 1 ? ' has' : 's have'} no PO number${shown.length ? ` (${shown.join(', ')}${more})` : ''}. Open the test, choose Edit details, and enter the PO. Nothing was attached.`)
+          }
+          const filed = { saved: 0, unchanged: 0, failed: [], folders: 0, names: [], downloaded: [] }
+          step('Saving into the PO folder')
+          for (const plan of plans) {
+            const key = plan.customer === NO_CUSTOMER ? NO_CUSTOMER : folderKey(plan.customer)
+            const mine = got.copies.filter((c) => (c.customer === NO_CUSTOMER ? NO_CUSTOMER : folderKey(c.customer)) === key)
+            for (const [folder, files] of filesByPo(mine)) {
+              if (!folder || !files.length) continue
+              // The PO folder is created inside the year folder. OneDrive can refuse a folder or a file it is syncing: three tries, 1200 ms then 2400.
+              let dir
+              try { dir = await jobDirectory(plan.handle, folder, { pause: (ms) => new Promise((res) => setTimeout(res, ms * 3)) }) }
+              catch (e) { filed.failed.push({ name: folder, why: `${e?.name || 'Error'}: ${e?.message || e}` }); continue }
+              filed.names.push(plan.name ? `${dir.name || folder} in ${plan.name}` : (dir.name || folder))
+              const r = await writeReports(dir, files, { same: sameFile, write: writeFile, pause: (ms) => new Promise((res) => setTimeout(res, ms * 3)) })
+              filed.saved += r.saved; filed.unchanged += r.unchanged; filed.failed.push(...r.failed)
+              if (r.saved) filed.folders++
+              const bad = new Set(r.failed.map((x) => x.name))
+              for (const f of files) if (!bad.has(f.name)) filed.downloaded.push(f.name)
+            }
+          }
+          if (filed.downloaded.length) await onMarkDownloaded?.(filed.downloaded)
+          if (filed.saved) logActivity(null, `Saved ${filed.saved} test file${filed.saved === 1 ? '' : 's'} into ${filed.folders} PO folder${filed.folders === 1 ? '' : 's'} on this laptop`, { app: 'testbench' })
+          const where = filed.names.filter(Boolean)
+          const place = where.length === 0 ? 'the customer folders' : where.length <= 2 ? where.map((n) => `“${n}”`).join(' and ') : `“${where[0]}” and ${where.length - 1} other folders`
+          const bits = []
+          if (filed.saved) bits.push(`Saved ${filed.saved} file${filed.saved === 1 ? '' : 's'} into ${place}`)
+          else if (filed.unchanged) bits.push(`Already in ${place}`)
+          else bits.push(`Nothing new saved into ${place}`)
+          if (filed.saved && filed.unchanged) bits.push(`${filed.unchanged} already there, unchanged`)
+          if (filed.failed.length) { bits.push(`${filed.failed.length} couldn’t be written there (${filed.failed[0].why})`); tone = 'warning' }
+          lines.push({ ok: !filed.failed.length, text: `${bits.join('. ')}.` })
+        } else if (!canPickFolder) {
+          lines.push({ ok: false, text: 'This browser can’t choose a folder, so the reports were not saved into a customer folder. Use Chrome or Edge.' })
+          tone = 'warning'
+        }
         total = list.length + parts.length
         const sending = canSimpro ? `Sending ${list.length} PDF${list.length === 1 ? '' : 's'} to ${jobNo}` : 'Putting the PDFs in the outbox'
         step(sending)
         if (!list.length && !hasUpdate) throw new Error('There is no PDF to attach.' + skippedNote(skipped))
         if (list.length) n = await onAttach(list, job, () => step(sending, 1))
         step(sending, list.length)   // whatever was counted, the files are done (queued, or a send stopped part-way)
-        if (n) { lines.push({ ok: n.queued ? null : n.tone === 'success', text: n.text }); if (n.tone === 'warning') tone = 'warning'; else if (n.queued) tone = 'info' }
+        if (n) { lines.push({ ok: n.queued ? null : n.tone === 'success', text: n.text }); if (n.tone === 'warning') tone = 'warning'; else if (n.queued && tone !== 'warning') tone = 'info' }
         if (skipped) { lines.push({ ok: false, text: skippedNote(skipped).trim() }); tone = 'warning' }
       }
       if (hasUpdate) {
@@ -492,8 +600,9 @@ Their files stay on this laptop and in Simpro, and orders still count them. If y
               {canSimpro && picked > 0 && !job && (
                 <a className="btn btn-secondary tb-nojob" href="/simprojobs/#/new" onClick={() => startJobFor(visible.filter((g) => chosen.has(g.base)))} title="Opens the new-job form in Simpro Jobs with the title and description filled in. You pick the customer and site, review it and press Create: nothing is created before that.">No job yet? Create one…</a>
               )}
-              <Button disabled={busy || !job || !(attachCount || hasUpdate)} onClick={attach} title="Only the PDF reports go to the job; the notes, stage and status below are added to it as well">{attachCount ? `${canSimpro ? 'Attach' : 'Queue'} ${attachCount} PDF${attachCount === 1 ? '' : 's'} ${canSimpro ? 'to' : 'for'} ${job ? job.label.split(' ')[0] : 'job'}${hasUpdate ? ' and update it' : ''}` : hasUpdate ? `Update ${job ? job.label.split(' ')[0] : 'job'}` : `${canSimpro ? 'Attach PDFs to' : 'Queue PDFs for'} ${job ? job.label.split(' ')[0] : 'job'}`}</Button>
+              <Button disabled={busy || !job || !(attachCount || hasUpdate)} onClick={attach} title="Saves each ticked test’s PDF and Ansur record into a folder named with that test’s PO number, inside the customer’s year folder on this laptop (Report folders), then sends the PDFs to the job. A test with no PO number is not attached. A customer with no year folder yet asks for it. Notes, stage and status below are added as well.">{attachCount ? `${canSimpro ? 'Attach' : 'Queue'} ${attachCount} PDF${attachCount === 1 ? '' : 's'} ${canSimpro ? 'to' : 'for'} ${job ? job.label.split(' ')[0] : 'job'}${hasUpdate ? ' and update it' : ''}` : hasUpdate ? `Update ${job ? job.label.split(' ')[0] : 'job'}` : `${canSimpro ? 'Attach PDFs to' : 'Queue PDFs for'} ${job ? job.label.split(' ')[0] : 'job'}`}</Button>
             </div>
+            {attachCount > 0 && <p className="tb-muted">{canPickFolder ? 'Attaching also saves each test’s PDF and Ansur record into a folder named with that test’s PO number, inside the customer’s year folder (for example their 2026 folder, set on the Report folders tab). Tests with different PO numbers go in different folders. A test with no PO number is not attached.' : 'This browser can’t save into a folder. Attaching only sends the PDFs. Use Chrome or Edge to file them. A test with no PO number is still not attached.'}</p>}
             {job && (
               <details className="tb-jobupd" open={hasUpdate || undefined}>
                 <summary>Update the job: notes, stage and status <span className="tb-muted">(optional){jobInfo ? ' · now ' + [jobInfo.Stage, jobInfo.Status?.Name].filter(Boolean).join(' · ') : ''}</span></summary>

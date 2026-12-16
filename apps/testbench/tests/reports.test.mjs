@@ -203,6 +203,9 @@ test('an Ansur record is read for its serial, model, customer, template and date
   assert.deepEqual([m.customer, m.serial, m.model, m.template], ['Hutt Hospital', 'FS6-9', 'A9 & co', 'Mindray A9'])
   assert.equal(new Date(m.testedAt).getFullYear(), 2026)
   assert.equal(mtrMeta('<html></html>'), null, 'not an Ansur record')
+  const withPo = mtrMeta(MTR('Hutt Hospital', 'FS6-9').replace('</DUT>', '<Item Name="PO number" Caption="PO number">PO-4481</Item></DUT>'))
+  assert.equal(withPo.po, 'PO-4481', 'the sale PO is read from the Ansur record')
+  assert.equal('po' in m, false, 'a record with no PO does not invent one')
 })
 
 test('adding your own files: an .mtr is filed by what it says, a PDF by its name, and it never deletes what the bench saved', async () => {

@@ -20,6 +20,7 @@ import { COMPANY_KEY, DEFAULT_COMPANY, SendError, attachFile, customerOf, getJob
 import { drain, enqueueReplacing, idbStore, retryFailed } from './outbox.js'
 import { addOnJob, loadOnJob, saveOnJob, withOnJob, groupReports, idbReports, markDownloaded, markSent, modelOf, removeTestFiles, reportsFromSearch, saveReport, saveUpload, sharedFileBase } from './reports.js'
 import Reports from './Reports.jsx'
+import ReportFolders from './ReportFolders.jsx'
 import Orders from './Orders.jsx'
 import Customers from './newequip/Customers.jsx'
 import MacReader from './MacReader.jsx'
@@ -27,7 +28,7 @@ import MacInbox from './MacInbox.jsx'
 import { sendToPc } from './macInbox-firebase.js'
 import { saveOrder, watchOrders } from './orders-firebase.js'
 import { jobClosesOrder, jobNumber, summaryLine } from './orders.js'
-import { splitSerials } from './bench-tests.js'
+import { poOf, splitSerials } from './bench-tests.js'
 import { clearableIds, statusToWrite, withStatus } from './bench-status.js'
 import { saveStatus, watchStatus } from './bench-status-firebase.js'
 import { clearTestData, loadTest, removeTest, saveTest, watchTests } from './bench-tests-firebase.js'
@@ -85,7 +86,7 @@ function TestBench() {
   // Saved reports is not a tab or a pane any more: the bench's Previous tests table (with the customer and a tick on each test) is the list, and a bar under the
   // bench (this file's Reports in its barOnly form) downloads, prints or attaches the ticked tests. An old ?tab=reports link, Asset Sync's Reports to add and an
   // order's review open that table limited to their devices, all ticked.
-  const [tab, setTab] = useState(() => { const t = new URLSearchParams(location.search).get('tab'); return t === 'customers' || t === 'mac' ? t : 'bench' }) // 'bench' | 'orders' | 'customers' | 'mac'
+  const [tab, setTab] = useState(() => { const t = new URLSearchParams(location.search).get('tab'); return t === 'customers' || t === 'folders' || t === 'mac' ? t : 'bench' }) // 'bench' | 'orders' | 'customers' | 'folders' | 'mac'
   // Transfer moved to /transfer/. Old links and QR codes (?tab=transfer, and ?tab=photos, its old name) still land there.
   useEffect(() => {
     const params = new URLSearchParams(location.search)
@@ -413,7 +414,8 @@ function TestBench() {
     const clash = await reportStore.get(base + '.json')   // the same device twice in a day (a rerun): the second keeps its time in the name
     if (clash && clash.meta && clash.meta.testedAt && clash.meta.testedAt !== (run.started || g.started)) base += ` (${new Intl.DateTimeFormat('en-NZ', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Pacific/Auckland' }).format(new Date(g.started)).replace(':', '.')})`
     const buffer = new TextEncoder().encode(JSON.stringify({ format: 'chs-test-bench-results', version: 1, run })).buffer
-    const rec = await saveReport(reportStore, { name: base + '.json', mime: 'application/json', buffer, meta: { customer: g.customer === 'No customer recorded' ? '' : g.customer, serial: g.serial, model: g.model, template: g.template, testedAt: run.started || g.started || '' } })
+    const po = poOf(run.dut) || g.po || ''
+    const rec = await saveReport(reportStore, { name: base + '.json', mime: 'application/json', buffer, meta: { customer: g.customer === 'No customer recorded' ? '' : g.customer, serial: g.serial, model: g.model, template: g.template, testedAt: run.started || g.started || '', ...(po ? { po } : {}) } })
     logActivity(null, 'Fetched a test another engineer finished, to download or attach it', { app: 'testbench' })
     return { ...rec, ext: 'json', kind: 'Results file' }
   }, [reportStore])
@@ -514,6 +516,7 @@ function TestBench() {
           {orders.some((o) => o.status !== 'closed') && <Badge tone="purple">{orders.filter((o) => o.status !== 'closed').length} open</Badge>}
         </button>
         <button type="button" role="tab" aria-selected={tab === 'customers'} className={tab === 'customers' ? 'is-on' : ''} onClick={() => setTab('customers')}>Customers</button>
+        <button type="button" role="tab" aria-selected={tab === 'folders'} className={tab === 'folders' ? 'is-on' : ''} onClick={() => setTab('folders')}>Report folders</button>
         <button type="button" role="tab" aria-selected={tab === 'mac'} className={tab === 'mac' ? 'is-on' : ''} onClick={() => setTab('mac')}>MAC reader</button>
         {/* What needs attention for the tests under the bench (it was on the Saved reports tab). */}
         <span className="tb-tabstat">
@@ -570,6 +573,7 @@ function TestBench() {
           <Customers user={user} profile={profile} onOpenDevice={(device) => { if (device) toBench({ type: 'chs-bench:open-device', device }); setTab('bench') }} />
         </div>
       )}
+      {tab === 'folders' && <ReportFolders />}
     </div>
   )
 }
