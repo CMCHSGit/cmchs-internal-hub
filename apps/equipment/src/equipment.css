@@ -557,3 +557,7 @@ textarea.eq-autotext { overflow-y: hidden; }
 .eq-stock-loan { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
 .eq-stock-loan .eq-small { margin: 0; }
 .eq-stock-plan { display: flex; flex-direction: column; gap: 12px; }
+
+/* A box filled in for you, not typed in: the account manager's email on New loan and Edit (from the team, never a customer's). */
+.input.eq-fixed { background-color: var(--surface-subtle); color: var(--text-muted); cursor: default; }
+.input.eq-fixed:focus { border-color: var(--border-hairline); box-shadow: none; }

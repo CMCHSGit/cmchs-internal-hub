@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Truck } from 'lucide-react'
 import { Alert, Button, Dialog } from '../../../shared/ui/index.jsx'
 import { fmtDate, isoDay, loanTruckLine, tripsByLoan, tripsForLoan } from '../../deliveries/src/model.js'
-import { loanDocKey } from './model.js'
+import { loanDocKey, managerEmail } from './model.js'
 import { addTrips, watchTrips } from '../../deliveries/src/store.js'
 
 /** What Deliveries needs from a loan: who, where, when, the account manager, shipping details and the devices. */
@@ -74,7 +74,7 @@ export function TruckDialog({ g, s, trips = [], onClose, onDone }) {
   async function save() {
     setBusy(true); setError('')
     try {
-      const email = g.items?.[0]?.BorrowerEmail || (s.managers || []).find((m) => m.name === g.am)?.email || ''
+      const email = managerEmail(g.am, g.items?.[0]?.BorrowerEmail || g.email, s.managers || [])
       const n = await askForTrucks(s, { batchId: g.batchId, loanTo: g.loanTo, location: g.location, startDate: g.startDate, endDate: g.endDate, longTerm: g.longTerm, am: g.am, email,
         contact: doc?.contactNumber || '', shipping: doc?.authCell || '', devices: [...(g.items || []), ...(g.pending || [])] }, want)
       onDone(`${g.loanTo}: ${n === 1 ? 'a truck' : `${n} trucks`} asked for. Whoever books them is told.`)

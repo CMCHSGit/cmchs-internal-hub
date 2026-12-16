@@ -21,9 +21,9 @@ import AssetPicker from './AssetPicker.jsx'
 import LoanForm from './LoanForm.jsx'
 import { AccessoryEditor, AccessoryNotesHint } from './Accessories.jsx'
 import { TruckFields, askForTrucks } from './Trucks.jsx'
-import { ISLANDS, JOB_TYPES, assetStatus, cleanAccessories, demoTypeOptions, findAsset, loanSections, newLoanProblem, roleOf } from './model.js'
+import { ISLANDS, JOB_TYPES, assetStatus, cleanAccessories, demoTypeOptions, findAsset, loanSections, managerEmail, newLoanProblem, roleOf } from './model.js'
 
-const blank = (today) => ({ loanTo: '', location: '', startDate: today, endDate: '', longTerm: false, am: '', email: '', contact: '', jobType: 'Demo', demoType: '', island: '', notes: '', shipping: '' })
+const blank = (today) => ({ loanTo: '', location: '', startDate: today, endDate: '', longTerm: false, am: '', contact: '', jobType: 'Demo', demoType: '', island: '', notes: '', shipping: '' })
 
 export default function NewLoan({ s, params, go, onDone }) {
   // The loan devices are copied or moved from, if any.
@@ -48,10 +48,10 @@ export default function NewLoan({ s, params, go, onDone }) {
   const [truck, setTruck] = useState({ deliver: false, collect: false, customerContact: '' })
   const [truckNote, setTruckNote] = useState('')
   const models = useMemo(() => [...new Set(picked.map((no) => findAsset(s.equipment, no)?.Model).filter(Boolean))], [picked, s.equipment])
-  // An account manager books as themselves (old phone: mpResetBookWizard): their name and email filled in, once the team has loaded.
+  // An account manager books as themselves (old phone: mpResetBookWizard): their name filled in, once the team has loaded.
   useEffect(() => {
     const me = s.me
-    if (me && roleOf(me) === 'am' && !f.am) setF((x) => (x.am ? x : { ...x, am: me.name, email: x.email || me.email || '' }))
+    if (me && roleOf(me) === 'am' && !f.am) setF((x) => (x.am ? x : { ...x, am: me.name }))
   }, [s.me]) // eslint-disable-line react-hooks/exhaustive-deps
   const [otherType, setOtherType] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -60,12 +60,15 @@ export default function NewLoan({ s, params, go, onDone }) {
   const [confirmDialog, confirm] = useConfirm()
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }))
   const managers = [...(s.managers || [])].sort((a, b) => (a.name || '').localeCompare(b.name || ''))
+  // The email the loan form goes to: the account manager's own, from the team, never typed (a customer's mustn't get it).
+  const amEmail = managerEmail(f.am, '', managers)
+  const form = { ...f, email: amEmail }
   const types = demoTypeOptions(s.demoTypes, f.demoType)
   const when = { startDate: f.startDate, endDate: f.longTerm ? '' : f.endDate, loanTo: f.loanTo, today: s.today }
 
   async function submit(e) {
     e.preventDefault()
-    const problem = newLoanProblem(f) || (!picked.length ? 'Add at least one device.' : '')
+    const problem = newLoanProblem(form) || (!picked.length ? 'Add at least one device.' : '')
     if (problem) return setError(problem)
     // A device on a long-term loan would wait on a loan with no return date (old: the long-term blockers confirm).
     const stuck = picked.map((no) => assetStatus(s.equipment, s.upcoming, no, { ...when, loanMeta: s.loanMeta, loanDocs: s.loanDocs })).filter((st) => st.found && st.will === 'follow' && st.longTerm)
@@ -76,10 +79,10 @@ export default function NewLoan({ s, params, go, onDone }) {
     }))) return
     setBusy(true); setError('')
     try {
-      const r = await s.createLoan({ ...f, endDate: f.longTerm ? '' : f.endDate, accessories: withAcc ? cleanAccessories(accessories) : [] }, picked, params.move && source ? { from: { key: source.batchId || source.key, loanTo: source.loanTo, items: source.items } } : {})
+      const r = await s.createLoan({ ...form, endDate: f.longTerm ? '' : f.endDate, accessories: withAcc ? cleanAccessories(accessories) : [] }, picked, params.move && source ? { from: { key: source.batchId || source.key, loanTo: source.loanTo, items: source.items } } : {})
       if (truck.deliver || truck.collect) {
         try {
-          const n = await askForTrucks(s, { batchId: r.batchId, loanTo: f.loanTo, location: f.location, startDate: f.startDate, endDate: f.endDate, longTerm: f.longTerm, am: f.am, email: f.email,
+          const n = await askForTrucks(s, { batchId: r.batchId, loanTo: f.loanTo, location: f.location, startDate: f.startDate, endDate: f.endDate, longTerm: f.longTerm, am: f.am, email: amEmail,
             contact: f.contact, shipping: f.shipping, devices: [...r.loaned, ...r.booked] }, truck)
           setTruckNote(`${n === 1 ? 'A delivery truck was' : `${n} delivery trucks were`} asked for: whoever books them is told.`)
         } catch (err) {
@@ -102,8 +105,8 @@ export default function NewLoan({ s, params, go, onDone }) {
         <Alert tone="success" title={`Loan to ${f.loanTo} made`}>{made.loaned.length} {made.loaned.length === 1 ? 'device' : 'devices'}{extra.length ? `: ${extra.join('; ')}` : ''}. Check its loan form and press Finish.</Alert>
         {truckNote && <Alert tone={truckNote.startsWith('The delivery truck wasn’t') ? 'warning' : 'info'} title="Delivery truck">{truckNote}</Alert>}
         <LoanForm s={s} docKey={made.batchId} doc={made.doc} items={made.loaned}
-          info={{ loanTo: f.loanTo, location: f.location, startDate: f.startDate, endDate: f.longTerm ? '' : f.endDate, accountManager: f.am, contactNumber: f.contact, jobType: f.jobType, demoType: f.demoType, island: f.island, longTerm: f.longTerm, email: f.email }}
-          finishing={{ email: f.email, name: f.am, away: onDone }} onClose={() => {}}
+          info={{ loanTo: f.loanTo, location: f.location, startDate: f.startDate, endDate: f.longTerm ? '' : f.endDate, accountManager: f.am, contactNumber: f.contact, jobType: f.jobType, demoType: f.demoType, island: f.island, longTerm: f.longTerm, email: amEmail }}
+          finishing={{ email: amEmail, name: f.am, away: onDone }} onClose={() => {}}
           onDone={(msg) => { onDone(msg); go('loans', { open: (made.booked.length === made.loaned.length ? 'booking:' : f.startDate > s.today ? 'scheduled:' : 'loan:') + made.batchId }) }} />
       </>
     )
@@ -134,12 +137,14 @@ export default function NewLoan({ s, params, go, onDone }) {
         </div>
         <div className="eq-form-row">
           <label className="field"><span className="field-label">Account manager *</span>
-            <select value={f.am} onChange={(e) => { const m = managers.find((x) => x.name === e.target.value); setF((x) => ({ ...x, am: e.target.value, email: m?.email || x.email })) }}>
+            <select value={f.am} onChange={set('am')}>
               <option value="">Select account manager…</option>
               {managers.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
             </select>
           </label>
-          <label className="field"><span className="field-label">Their email *</span><input className="input" type="email" value={f.email} onChange={set('email')} /></label>
+          <label className="field"><span className="field-label">Account manager email</span>
+            <input className="input eq-fixed" value={amEmail} readOnly tabIndex={-1} placeholder={f.am ? 'Not in Settings, People and access' : 'Filled in from the account manager'} autoComplete="off" data-lpignore="true" data-1p-ignore="" />
+          </label>
           <label className="field"><span className="field-label">Contact number</span><input className="input" value={f.contact} onChange={set('contact')} /></label>
         </div>
         <div className="eq-form-row">

@@ -15,7 +15,7 @@ import TestReports from './TestReports.jsx'
 import { TruckDialog } from './Trucks.jsx'
 import { AccessoryEditor, AccessoryNotesHint } from './Accessories.jsx'
 import { useNarrow } from './useNarrow.js'
-import { addedText, canExtend, cleanAccessories, decodeQueue, demoTypeOptions, formItems, jobNumber, linkTarget, jobOf, loanLabel, matchLoan, transferTargets, loanDocKey, editProblem, extendProblem, fmtDate, fmtWhen, nzNow, nzStampAt, readinessButtons, readinessKey, returnToActiveProblem, suggestedReturnDate } from './model.js'
+import { addedText, canExtend, cleanAccessories, decodeQueue, demoTypeOptions, formItems, jobNumber, linkTarget, jobOf, loanLabel, managerEmail, matchLoan, transferTargets, loanDocKey, editProblem, extendProblem, fmtDate, fmtWhen, nzNow, nzStampAt, readinessButtons, readinessKey, returnToActiveProblem, suggestedReturnDate } from './model.js'
 
 const LABEL = { tested: 'tested', dispatched: 'dispatched', noTestRequired: 'no test required' }
 
@@ -141,8 +141,8 @@ export default function LoanActions({ g, s, trips = [], all = [], go, onDone, st
       {asking === 'form' && (() => {
         const key = g.kind === 'booking' ? g.batchId : loanDocKey(g)
         const doc = s.loanDocs?.[key] || g.doc || null
-        // The loan's own email first, then its account manager's (old: openLoanDocForGroup).
-        const email = g.items[0]?.BorrowerEmail || (s.managers || []).find((m) => m.name === g.am)?.email || ''
+        // Its account manager's own email from the team, never a customer's (the old one took the loan's own first).
+        const email = managerEmail(g.am, g.items[0]?.BorrowerEmail || g.email, s.managers || [])
         return (
           <LoanForm s={s} docKey={key} doc={doc} items={formItems(g, s.equipment)}
             info={{ loanTo: g.loanTo, location: g.location, startDate: g.startDate, endDate: g.endDate, accountManager: g.am, longTerm: !!g.longTerm, email, jobType: doc?.jobType, demoType: doc?.demoType, island: doc?.island, contactNumber: doc?.contactNumber }}
@@ -334,17 +334,19 @@ function EditDialog({ g, s, busy, error, onClose, onSave, onAccessories }) {
   const managerOf = (name) => (s.managers || []).find((m) => m.name === name)
   const [f, setF] = useState(() => ({
     loanTo: g.loanTo || '', location: g.location || '', startDate: g.startDate || '', endDate: g.endDate || '',
-    am: g.am || '', email: managerOf(g.am)?.email || g.items[0]?.BorrowerEmail || '',
+    am: g.am || '',
     contact: doc.contactNumber || '', notes: doc.notesCell || doc.notes || '', shipping: doc.authCell || '', demoType: doc.demoType || '',
   }))
   const [otherType, setOtherType] = useState(false)
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
+  // The account manager's own email from the team, never typed: it's who the loan form and reminders go to.
+  const email = managerEmail(f.am, f.am === g.am ? g.items[0]?.BorrowerEmail || g.email : '', s.managers || [])
   const problem = editProblem(g, f)
   const types = demoTypeOptions(s.demoTypes, f.demoType)
   const n = g.kind === 'booking' ? g.pending.length : g.items.length
   return (
     <Dialog title={`Edit: ${g.loanTo}`} description={`${n} ${n === 1 ? 'device' : 'devices'}`} onClose={onClose} width={620}>
-      <form className="eq-form" onSubmit={(e) => { e.preventDefault(); if (!problem) onSave(f) }}>
+      <form className="eq-form" onSubmit={(e) => { e.preventDefault(); if (!problem) onSave({ ...f, email }) }}>
         <div className="eq-form-row">
           <label className="field"><span className="field-label">Loan to</span><input className="input" value={f.loanTo} onChange={set('loanTo')} /></label>
           <label className="field"><span className="field-label">Location</span><input className="input" value={f.location} onChange={set('location')} /></label>
@@ -355,13 +357,15 @@ function EditDialog({ g, s, busy, error, onClose, onSave, onAccessories }) {
         </div>
         <div className="eq-form-row">
           <label className="field"><span className="field-label">Account manager</span>
-            <select value={f.am} onChange={(e) => { const am = e.target.value; setF((x) => ({ ...x, am, email: managerOf(am)?.email || x.email })) }}>
+            <select value={f.am} onChange={set('am')}>
               <option value="">Select account manager…</option>
               {[...(s.managers || [])].sort((a, b) => (a.name || '').localeCompare(b.name || '')).map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
               {f.am && !managerOf(f.am) && <option value={f.am}>{f.am}</option>}
             </select>
           </label>
-          <label className="field"><span className="field-label">Their email</span><input className="input" type="email" value={f.email} onChange={set('email')} /></label>
+          <label className="field"><span className="field-label">Account manager email</span>
+            <input className="input eq-fixed" value={email} readOnly tabIndex={-1} placeholder={f.am ? 'Not in Settings, People and access' : 'Filled in from the account manager'} autoComplete="off" data-lpignore="true" data-1p-ignore="" />
+          </label>
         </div>
         <div className="eq-form-row">
           <label className="field"><span className="field-label">Contact number</span><input className="input" value={f.contact} onChange={set('contact')} /></label>

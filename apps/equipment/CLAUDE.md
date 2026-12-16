@@ -87,6 +87,9 @@ Change a field and check each of these:
 - **Rules go in `model.js`, pure, with a test.** Screens and `store.jsx` call them; don't put a rule in a component.
 - **Saves are transactions on the documents a change touches** (`db-firestore.js`): when someone else changed one first,
   their version is taken and the rule re-run. Don't add direct `setDoc` calls that bypass that from screens.
+- **The loan form email goes only to staff, never a customer.** New loan and Edit show the **Account manager email**
+  filled in from the team (`managerEmail`), read-only; `store.jsx emailForm` refuses any address not on the team
+  (`isTeamEmail`), as the proxy's catch-up copy does (`sendMissedLoanEmailsRun_`). Don't add a typed recipient.
 - **Test mode** (`testbatch_` loans) and the dev server never tell Simpro or send email/pushes (`simpro()` in
   `store.jsx`). Keep that true for anything new that reaches outside.
 - **Permissions** are `can(profile, 'equipment.admin' | 'equipment.testMode')` (`shared/can.js`); the old admin password
