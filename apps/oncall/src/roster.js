@@ -2,8 +2,9 @@
 
    The workbook's sheets overlap: each runs a few weeks into the next year, and 2023 appears twice
    (its revised sheet replaced the first). A week belongs to the year its Thursday falls in and is
-   taken from that year's own sheet (the revised one if there is one); another sheet's weeks only
-   fill a year that has no sheet of its own. Anything on a sheet that isn't a week (stray labels) is kept as that year's notes. */
+   taken from that year's own sheet (the revised one if there is one). A named week carried in on
+   the previous sheet still counts when this year's sheet has no row for that Monday, or left the
+   name blank. Anything on a sheet that isn't a week (stray labels) is kept as that year's notes. */
 
 const DAY = 86400000
 
@@ -25,11 +26,30 @@ export function byYear(sheets) {
     if (e.seen.has(w.start)) return
     e.seen.add(w.start); e.weeks.push({ ...w, source }); e.sources.add(source)
   }
-  // A year's weeks come from its own sheet. Other sheets only fill years that have no sheet of their own.
+  // A year's weeks come from its own sheet. Other sheets fill a year that has no sheet of its own.
   for (const sheet of ordered) {
     for (const w of sheet.weeks || []) {
       const y = yearOfWeek(w.start)
       if (own.get(y) === sheet || !own.has(y)) add(y, w, sheet.name)
+    }
+  }
+  // The sheet people are filling often runs on into the next year, while next year's tab is still
+  // empty (or starts on a different day). A named week from that carry-over is kept.
+  for (const sheet of ordered) {
+    for (const w of sheet.weeks || []) {
+      const y = yearOfWeek(w.start)
+      if (own.get(y) === sheet || !own.has(y) || !personOf(w.engineer)) continue
+      const e = years.get(y)
+      if (!e) { add(y, w, sheet.name); continue }
+      const i = e.weeks.findIndex(x => x.start === w.start)
+      if (i < 0) {
+        e.seen.add(w.start)
+        e.weeks.push({ ...w, source: sheet.name })
+        e.sources.add(sheet.name)
+      } else if (!personOf(e.weeks[i].engineer)) {
+        e.weeks[i] = { ...w, source: sheet.name }
+        e.sources.add(sheet.name)
+      }
     }
   }
   for (const sheet of sheets) {

@@ -81,7 +81,7 @@ test('a dry run says what it would do and writes nothing', async () => {
   const store = memoryStore()
   const r = await runImport({ workbook: workbook(), store, fromWeek: W1 })
   assert.equal(r.status, 'dry-run')
-  assert.equal(r.changes, 4) // Alex ×2 weeks, Blair, and Blair's on-call
+  assert.equal(r.changes, 3) // Alex ×2 weeks and Blair's week. "Name - OnCall" does not set the week.
   assert.equal(store.db.commits, 0)
   assert.equal(store.db.schedules.size, 0)
 })
@@ -94,7 +94,7 @@ test('it brings in the people it is sure of, and leaves the rest for Admin → E
   assert.equal(store.db.schedules.get(`${W1}_u-alex`).comments, 'Back Friday')
   assert.deepEqual(locations(store, `${W2}_u-alex`), ['Napier', 'Napier', '', '', ''])
   assert.ok(store.db.schedules.has(`${W1}_u-blair`))
-  assert.equal(store.db.oncall.get(W1).uid, 'u-blair')
+  assert.equal(store.db.oncall.size, 0) // "Name - OnCall" does not write Schedule → On call
   // the two Sams, "Mike" and "Zed" are left alone — nothing is guessed, and nobody is added
   assert.equal(store.db.schedules.size, 3)
   assert.equal(store.db.users.size, 5)
@@ -103,7 +103,8 @@ test('it brings in the people it is sure of, and leaves the rest for Admin → E
   assert.equal(store.db.schedules.get(`${W1}_u-alex`).submittedAt, undefined)
   assert.equal(store.db.schedules.get(`${W1}_u-alex`).needsConfirm, false)
   assert.equal(store.db.activity.length, 1)
-  assert.match(store.db.activity[0], /^Excel import \(automatic\): 12 entries brought in for 2 people across 2 weeks · 0 kept as the app has them \(changed in both\) · 1 on-call set · /)
+  assert.match(store.db.activity[0], /^Excel import \(automatic\): 12 entries brought in for 2 people across 2 weeks · 0 kept as the app has them \(changed in both\) · /)
+  assert.doesNotMatch(store.db.activity[0], /on-call set/)
 })
 
 test('running again finds nothing to do, writes nothing and logs nothing', async () => {
@@ -130,9 +131,9 @@ test('an Excel change flows in when the app was not touched; an app edit is kept
 
 test('a run that would change too much is refused and writes nothing', async () => {
   const store = memoryStore()
-  const r = await runImport({ workbook: workbook(), store, fromWeek: W1, apply: true, maxChanges: 3 })
+  const r = await runImport({ workbook: workbook(), store, fromWeek: W1, apply: true, maxChanges: 2 })
   assert.equal(r.status, 'too-many')
-  assert.equal(r.changes, 4)
+  assert.equal(r.changes, 3)
   assert.equal(store.db.commits, 0)
 })
 

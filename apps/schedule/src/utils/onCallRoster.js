@@ -1,15 +1,16 @@
 /**
- * The on-call roster workbook ("Oncall roster.xlsx", one engineer a week) as the schedule's weekly on-call.
- * Plain functions, no Firebase and no Excel: scripts/oncallSyncJob.mjs reads the two sides and writes.
+ * Reading the on-call roster workbook ("Oncall roster.xlsx") as weekly names.
+ * Plain functions, no Firebase and no Excel.
  *
- * The roster file is the master for who is on call each week: a week where the app says someone else is
- * set to what the file says. A week the file leaves blank, or names someone who can't be matched to exactly one
- * person, is left as it is (and counted); nothing is ever cleared.
+ * Schedule → On call is where a week is set. The sync does not write these plans onto it.
+ * `planOnCall` is the old comparison (the file would have won) and is covered by tests only.
  */
 import { byYear, personOf } from '../../../oncall/src/roster.js'
 
 const squash = s => String(s ?? '').replace(/[\s ]+/g, ' ').trim()
 const lower = s => squash(s).toLowerCase()
+// The roster writes the full name; the hub has the short one. Only these pairs, and only when one person fits.
+const NICKNAMES = new Map([['michael', 'mike'], ['mike', 'michael']])
 
 /** Every week of the parsed roster once, oldest first: [{ start, engineer (one person's name or '') }]. */
 export function rosterWeeks(parsed) {
@@ -31,7 +32,13 @@ export function matchEngineer(name, users) {
   const first = users.filter(u => lower(u.displayName).split(' ')[0] === n)
   if (first.length === 1) return first[0]
   const engineers = first.filter(u => lower(u.team) === 'engineers')
-  return engineers.length === 1 ? engineers[0] : null
+  if (engineers.length === 1) return engineers[0]
+  const alt = NICKNAMES.get(n)
+  if (!alt) return null
+  const nick = users.filter(u => lower(u.displayName).split(' ')[0] === alt || lower(u.displayName) === alt)
+  if (nick.length === 1) return nick[0]
+  const nickEngineers = nick.filter(u => lower(u.team) === 'engineers')
+  return nickEngineers.length === 1 ? nickEngineers[0] : null
 }
 
 /**
