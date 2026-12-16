@@ -20,7 +20,7 @@ import { cutover, isLocal, loadCutover, onFirestore, read, watch, watchCutover, 
 import { changeAccessoryList as saveAccessoryList, commit as fsCommit, watchAccessoryList } from './db-firestore.js'
 import {
   activateBookings, applyImport, cleanAccessoryList, cleanAccessorySets, importRetiredRows, kitFromNewAssets, planAddAssets, teamFrom, countEquipment, itemProblem, oldDate, restoreRetired, retireEquipment, saveItemEquipment, deleteLoanEquipment, existingLoanMatch, formChanges, formDoc, formRows, loanFormHtml, planAddItems, planNewLoan, planTransfer, rowsWithAdded, rowsWithout, DEMO_TYPES, editBooking, editEquipment, extendEquipment, fmtDate, legacyLoanDocKey, loanAM, loanDocKey, memberFor, metaKey, newBatchId, newId, nzDate, nzNow,
-  checklistsFor, cleanChecklists, jobNumber, readinessKey, reportKeysOf, returnEquipment, returnFollowUps, toISO, withReadiness, queuedFormEmail, formEmailSent, cleanAccessories, newListItems, formOverStored, mergeAccessories, extendedForm, extendsBooking, extendedBookings,
+  checklistsFor, cleanChecklists, isTeamEmail, jobNumber, readinessKey, reportKeysOf, returnEquipment, returnFollowUps, toISO, withReadiness, queuedFormEmail, formEmailSent, cleanAccessories, newListItems, formOverStored, mergeAccessories, extendedForm, extendsBooking, extendedBookings,
 } from './model.js'
 
 const Store = createContext(null)
@@ -159,6 +159,8 @@ export function StoreProvider({ children }) {
 
   // Who's making changes: their name on the tracker's team, else their sign-in name.
   const team = useMemo(() => teamFrom(people.users), [people.users])
+  const teamRef = useRef(team) // emailForm checks the address against the team as it is now
+  teamRef.current = team
   const me = memberFor(user, team)
   const operator = me?.name || user?.displayName || user?.email || ''
 
@@ -660,6 +662,8 @@ export function StoreProvider({ children }) {
   const emailForm = useCallback(async (form, to, name, { key = '', once = false } = {}) => {
     if (!to) throw new Error('There’s no email address to send it to.')
     if (isLocal || readTestMode()) { console.info('[equipment] loan form email not sent here (test mode or dev):', to); return { simulated: true } }
+    // Only ever to someone on the tracker's team (their hub email), never a customer: the proxy's catch-up copy checks the same.
+    if (!isTeamEmail(to, teamRef.current)) throw new Error('Not emailed: the loan form only goes to the account manager’s own email from Settings, People and access, never to a customer.')
     // Finishing a new loan: if the proxy has already sent its queued copy (the form was left open a long time), not again.
     if (key && once) {
       try { const { data } = await read('loanMeta/' + enc(metaKey(key))); if (data?.formEmail && data.formEmail.pending === false && data.formEmail.by === 'server') return { sent: true, already: true } } catch { /* send it */ }

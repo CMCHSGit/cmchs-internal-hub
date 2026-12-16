@@ -217,7 +217,7 @@ export const FIELDS = [
   ['NZPrice', 'NZ price'], ['TileNo', 'Tile no.'], ['OnLoanTo', 'On loan to'], ['Location', 'Location'],
   ['LoanStartDate', 'Loan start'], ['LoanEndDate', 'Loan end'], ['Returned', 'Returned'], ['Counted', 'Counted'],
   ['Notes', 'Notes'], ['ShelfLocation', 'Shelf location'], ['DeviceID', 'Device ID'], ['LanMAC', 'LAN MAC'],
-  ['WlanMAC', 'WLAN MAC'], ['OldCHS', 'Old CHS no.'], ['TileType', 'Tile type'], ['BorrowerEmail', 'Borrower email'],
+  ['WlanMAC', 'WLAN MAC'], ['OldCHS', 'Old CHS no.'], ['TileType', 'Tile type'], ['BorrowerEmail', 'Account manager email'],
   ['TileUUID', 'Tile UUID'], ['BatterySerialNo', 'Battery serial no.'],
 ]
 
@@ -568,6 +568,17 @@ export function teamMemberFor(name, email, team = []) {
 }
 /** The name to show and filter a loan by: its team member's hub name when there is one, else as stored. */
 export const amName = (name, email, team = []) => teamMemberFor(name, email, team)?.name || name || ''
+/**
+ * The account manager's email, always their own from the team (Settings, People and access): found by name, else
+ * by the email the loan was made with. Never typed in New loan or Edit, so a customer's address can't go on a loan;
+ * '' when the account manager isn't on the team.
+ */
+export const managerEmail = (name, email, team = []) => String(teamMemberFor(name, email, team)?.email || '').trim()
+/** Whether an address is someone's on the team: the only people a loan form is emailed to, never a customer. */
+export function isTeamEmail(to, team = []) {
+  const e = String(to || '').trim().toLowerCase()
+  return !!e && team.some((m) => String(m?.email || '').trim().toLowerCase() === e)
+}
 
 /** 'am' (account manager) or 'service' (Service & Projects) (old: amEffectiveRole). */
 export const roleOf = (m) => (m ? (m.role === 'service' ? 'service' : 'am') : '')
@@ -1291,7 +1302,7 @@ export function newLoanProblem(f) {
     if (f.endDate < f.startDate) return 'The end date is before the start date.'
   }
   if (!f.am) return 'Choose the account manager.'
-  if (!f.email || !f.email.includes('@')) return 'Enter the account manager’s email.'
+  if (!f.email || !f.email.includes('@')) return 'There’s no email for this account manager in Settings, People and access, so the loan form can’t be sent to them.'
   if (!f.longTerm) {
     if ((f.jobType || 'Demo') === 'Demo' && !f.demoType) return 'Choose the demo type.'
     if (!f.island) return 'Choose the shipping island: it sets how much notice shipping needs.'
