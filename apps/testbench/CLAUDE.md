@@ -43,7 +43,7 @@ serves them in dev; **never precached, never a CDN** (tesseract.js defaults to j
 (the build stops if it doesn't match). B/8 and D/0 can't be told apart in a photo: that is why the values are editable. The camera
 stops when the tab is left; the bench behind it stays loaded.
 
-And the **Transfer tab** (1 Dec 2026, it began as Photos; `?tab=transfer`, and `?tab=photos` still opens it): photos, pasted screenshots and text sent from any of a
+And **Transfer** (1 Dec 2026, it began as the Photos tab; since 15 Dec 2026 it is its own section at `/transfer/` (`transfer-section.jsx`), Everyday on the home page, for anyone signed in, not only the Bench teams; `?tab=transfer` and `?tab=photos` here redirect to it; on Android the manifest share target hands pictures and text to the service worker, which keeps them in IndexedDB (`shared/share-queue.js`) until Transfer is open and signed in; other kinds of file are refused, pictures and text only): photos, pasted screenshots and text sent from any of a
 person's devices to their other devices, in both directions (a photo taken on the phone to use on the PC, a screenshot or a link pasted on the PC to open
 on the phone), kept for a time they pick. `src/transfer.js` (pure + tested: sizes, keep times, expiry, parts, names, notes, `linkParts`), `photoPrep.js`
 (shrinking, thumbnails and base64, in the browser), `transfer-firebase.js`, `TransferSend.jsx` (Take a photo (touch screens only) / Choose pictures (many),

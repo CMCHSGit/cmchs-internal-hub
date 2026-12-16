@@ -3,6 +3,12 @@
 Create, find, change and close Simpro jobs from a phone. Owner: Jonathan Nasrun. Visible to admins and anyone with Simpro access, the same
 rule the Simpro relay applies. Mobile first: one column, 56px rows, a full-screen picker with the phone's Back button to leave it.
 
+**This is also what Simpro Deep Search became (14-Dec-2026).** There was a separate read-only search tool at `/simprosearch/`; it is part of this one now,
+so a search result opens straight into the job and its Add to it / Close buttons, with no copying of job numbers between tools. Four tabs:
+**Dashboard**, **Find a job** (search by what is written in a job, or by a customer asset's serial or asset number; read; export; change; close),
+**New job**, **Export** (every job, every customer asset, and what Simpro will search). See "Search, assets and export" below. Old
+`/simprosearch/` links forward here (`movedTo` in `apps/hub/src/router.js`, `MOVED` in `apps/hub/public/404.html`); a job page keeps its number.
+
 ## Step 1: the new-job form's pickers (read only)
 
 Customer (browse A to Z, or search, Show more), then one of its **Site**s, then **Cost centre** (starts on Service), **Job type**
@@ -52,7 +58,7 @@ Jonathan chose description and notes only; asset or serial, contact and due date
   insists on a due date, the first step is refused (422) and nothing is created.
 - **Never a second job.** Once tapped, the plan is frozen into the run (kept with the form for the session), a double tap can't start two runs,
   and a step that is done is never sent again. A step Simpro refuses stops the run; **Try the remaining steps** resumes from there. A step
-  whose answer never came (a dropped connection, a 5xx, the page closed mid-step) is "not sure": the page says to look in Simpro (Deep Search)
+  whose answer never came (a dropped connection, a 5xx, the page closed mid-step) is "not sure": the page says to look in Simpro (Find a job)
   before trying again.
 - **Relay** (`simproSyncJobWriteError_` in `Code.js`, loaded by `tests/relay-write.test.mjs`): only these four writes, each alone in its call
   and with no query; a job must be a Service job with a customer, a site and a description (and optionally notes), starting as Pending, and no
@@ -71,12 +77,12 @@ Jonathan chose description and notes only; asset or serial, contact and due date
 
 The page is "Simpro Jobs" with two tabs: **New job** (above) and **Find a job** (`#/find`, a job is `#/job/123`, its screens `#/job/123/edit` and
 `/close`, so the phone's Back button works).
-- **Search** is Simpro Deep Search's own (`apps/simprosearch/src/search.js`, reused unchanged): every word typed must be in the job, each in any of
-  its number, title, customer, site, description or notes. Results are in **three sections** (`manage.js groupResults`): **job number and title**
-  first (customer and site names go with it), then jobs found **only by their description**, then **only by their notes**, newest first, with the
+- **Search** is `src/search/search.js` (the old Deep Search's engine): every word typed must be in the job, each in any of
+  its number, title, customer, site, description or notes (or an attached customer asset's serial or asset number: see below). Results are in **four sections** (`manage.js groupResults`): **job number and title**
+  first (customer and site names go with it), then jobs found **only by their description**, then **only by their notes**, then **only by an attached asset**, newest first, with the
   matching words highlighted in a snippet. A stage chip narrows it. With nothing typed it lists the newest jobs.
-- **A job** shows its stage and status, Job type / Charge category / Priority, and its description and notes drawn with Deep Search's safe rich-text
-  drawing. **Add to it or change it** and **Close job** are disabled with a reason when the job's stage doesn't allow them.
+- **A job** shows its stage and status, Job type / Charge category / Priority, and its description and notes drawn with the safe rich-text
+  drawing (`src/search/SafeHtml.jsx`; the searched words are marked), and the customer assets attached to it. **Add to it or change it** and **Close job** are disabled with a reason when the job's stage doesn't allow them.
 - **Add to it or change it**: the title can be changed (replaced, shown from → to; a job with no title can be given one); text is only ever **added to the end** of the description or notes (never replaced: a description can be rich text and tables,
   which a phone's plain text box would flatten), read fresh just before it is written so a note someone added in Simpro meanwhile is kept; and Job type,
   Charge category and Priority can be changed (each its own step, only if it differs). **Close job** is a small form: it starts on what SimproSync does, Stage Complete then Status
@@ -97,6 +103,29 @@ The Test Bench's bar (ticked tests) has a **No job yet? Create one…** button b
 **description** (the devices, serial and model, up to 40 lines) wherever the form has none yet; the customer, site and the rest are still chosen here, and the job is made only by the
 Review screen's **Create job in Simpro**, exactly as above. It also leaves a note of which tests were ticked (`simprojobs.return`, kept six hours); once the job exists the done screen has
 **Attach the test reports to job N**, which opens the Test Bench with those tests ticked and the job chosen. A job already made this session starts a fresh form; a run that has not finished is never touched.
+
+## Search, assets and export (was Simpro Deep Search)
+
+All of it is **read only**: every call is a `GET` through the existing `simproSync` relay (`SIMPRO_SYNC_ALLOWLIST`); no relay change was needed to merge. The code is in
+`src/search/` (no React in the `.js` files, so the tests run them as they are; `tests/` holds invented jobs and assets only).
+
+- `search.js`: what to ask Simpro and how to read the answer. Each field (Description, Notes, Name, Site, Customer) is its own request, so one Simpro refuses doesn't take the others down;
+  the page says which were not searched. **Several words**: every word must be found, each in any place; a quoted phrase is one word. Up to 100 rows a page and 3 pages for each word and place.
+- `html.js`, `SafeHtml.jsx`: Simpro's rich text to a small safe tree (a tag allowlist, no attributes but a link's `http(s)/mailto/tel` address, no script, style or frames), drawn as React
+  elements. Raw HTML is never put on the page.
+- **Serial and asset numbers** (`assetLookup.js`, `attached.js`): customer assets are searched by serial, CHS asset number or customer asset number (each filter in `ASSET_FILTERS` is tried, and a
+  row is kept only if its own numbers contain the word, so a filter Simpro ignores can't flood the page). Simpro can't be asked which jobs an asset is attached to, so the jobs at the asset's site
+  (the newest 400) are looked through: each job's sections, cost centres and attached assets, 25 requests to a trip. A job found that way joins the results as "On an attached asset", or
+  carries an "Attached asset" line in its own section. It starts by itself when a typed word looks like a serial or asset number (a digit and at least four characters), after the text results
+  are already showing; otherwise the Find tab offers "Also look at customer assets". If Simpro won't search assets at all, "Look through every customer asset for it" reads them all (up to 20,000, 250 a page) and
+  looks here. Ten matching assets at most are looked up at once, and the page says when that or the 400-job limit cut anything off.
+- **Export** (`export.js`, `ExportPanel.jsx`): from Find (the results shown) or from one job: number, title, stage, status, issue date, description and notes as plain text, in Markdown (best for
+  Cowork), JSON or CSV; customer and site names only if ticked; a zip of 100 jobs a file above 150. One activity line with a count (tool key `simprojobs`).
+- **The Export tab**: `BulkExport.jsx` / `bulk.js` export every job (or a stage, or issued since a date), listed 250 a page and read in full 25 to a trip when Simpro doesn't put notes in a list row;
+  Stop saves what has been read. `AssetExport.jsx` / `assets.js` export every customer asset (or one asset type; archived only if ticked) with the fixed columns (asset ID, site, customer, type, archived,
+  serial) then every custom field by name, as Excel (every cell text, plus a count by site) or CSV. "What can Simpro search?" asks Simpro about each field with a common and a made-up word and says which
+  really filter, which ignore the filter and which refuse (counts only).
+- Not shown yet: attachments and the job log (the relay doesn't allow reading them).
 
 ## Later
 
@@ -129,3 +158,36 @@ chips still apply. Nothing is written, and there is no relay change: the job lis
   be filtered. With a search, the technician's newest 1,000 jobs are checked against the results (and a note says if that cut anything off).
 - **Check Simpro** has a "Jobs by technician" line saying which of those it is on this Simpro (counts only, tried on you or the first employee). Unproven until a real run:
   the docs don't say whether the job list takes this filter.
+
+## Dashboard (the landing tab, `#/dashboard`)
+
+A working list of every open job, for the engineers: **Dashboard | Find a job | New job**. `src/dashboard.js` (pure, tested) holds the rules, `src/Dashboard.jsx` the page,
+`src/store.js` the two Firestore collections. Search, filter by stage (Open jobs / Pending / In progress / Complete, Complete loaded on demand and capped at the newest 250),
+technician ("Anyone", "No one assigned", "Me", or a person), sort by age, customer, site, due date or technician, and bulk-select. Phones get the same rows as cards.
+
+- **Needs a look.** A **Pending** job made 7 or more days ago that nobody has marked as read is pinned to the top in its own band, longest waiting first. "Opened" here means
+  *marked as read in the hub*: Simpro doesn't say who has opened a job. **Mark as read** (per job, per selection, or "Mark all N") is **shared by the whole team** and is the hub's
+  own note (`simproJobReads/{company}-{job}`, `by` and `byName` are the person who marked it); it never writes to Simpro. **Mark unread** takes it off. If the marks can't be
+  read the pin is turned off and the page says so, rather than pinning everything.
+- **Over a month.** Pending or In progress for 30 or more days. Simpro doesn't expose when a job entered its stage, so the morning timer (below) writes down the day it first saw each
+  job in its stage (`simproJobWatch`); a job not seen yet is judged from `DateIssued` (Pending) or `DateModified` (In progress), which can only be late, never early.
+- **Assign a technician** adds a person to a job (one at a time, never takes anyone off). It is previewed and sent only on the confirm button, like every write here
+  (`buildAssignPlan` in `src/manage.js`: re-reads the job, checks the stage, sends `PATCH {Technicians:[...current, new]}`). **Unproven against live Simpro**: try it on a
+  non-critical job first. The relay (`simproJobsScopeError_`) only lets a `Technicians` list through that keeps everyone already on the job and adds someone.
+- **My people.** A switch under the filters, **Only show my people’s jobs**, keeps the table (and the numbers above it) to the jobs of the people chosen beside it — say Peter and Alex — and, with **Also show jobs with no technician** on (it starts on), to the jobs nobody is on. The switch, the people and that second switch are kept **on that computer** (`localStorage`, `simprojobs.dash.people.<company>`) until changed, unlike the other filters, which last only while the tab is open. While it is on it replaces the Technician list. A Simpro that doesn’t list technicians can’t say whose a job is, so then it is left off. Pure rules: `inPeopleView`, `readPeopleView`, `writePeopleView` in `src/dashboard.js`. Not shared between people or computers: it would need a Firestore rule.
+- **Links in:** `#/dashboard?show=stale|look|unassigned` sets the filter (the alert opens `?show=stale`). A job opened from the Dashboard goes **back** to it.
+
+### The month alert (needs the relay deployed and a trigger installed)
+
+`sendSimproJobAlerts` (`backend/apps-script/proxy/Code.js`, `simproJobAlertRun_`, in `shared/jobs.js` as `simpro-job-alerts`) runs each morning at 8am NZ: it reads the Pending and
+In progress jobs, updates `simproJobWatch`, and sends **one push** to admins and people with Simpro access who haven't switched it off (Settings → Your notifications, `notifications.simproJobs`):
+counts only ("3 Pending jobs and 2 In progress jobs have been there for over a month"), never a customer, site or job text. Each job is told **once per stage**
+(`alertedAt`; a job that changes stage starts again). Weekends are skipped, not lost. A job is only marked told if a phone was reached. **The first run sends one message about the
+whole backlog.** `tests/relay-alerts.test.mjs`.
+
+### To go live
+
+1. Merge, then **paste `rules/firestore.rules` into the Firebase console** (the Dashboard's marks and the switch need `simproJobReads`, `simproJobWatch` and `notifications.simproJobs`; until then the Dashboard still works but says it can't read or save marks).
+2. `git pull`; from `backend/apps-script/proxy`: `clasp push --force`, then `clasp deploy -i <deployment id>` (`backend/README.md`), and check the live `/exec` address.
+3. In the Apps Script editor run `installSimproJobAlertTrigger()` once (approve permissions if asked).
+4. Try **Assign** on a job nobody minds.

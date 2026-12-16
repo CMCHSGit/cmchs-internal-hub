@@ -30,6 +30,7 @@ export const JOBS = [
   { id: 'backup-activity',  group: 'script', name: 'Backup: activity log',             does: 'Adds the day’s activity log lines to the monthly files in Drive.', when: 'Every day 03:00', staleMin: 2 * DAY },
   { id: 'demo-reminders',   group: 'script', name: 'Demo reminders',                   does: 'Sends the loans-starting-today reminders and calendar invites.', when: 'Every day 08:00', staleMin: 2 * DAY },
   { id: 'delivery-reminders', group: 'script', name: 'Delivery truck reminders',       does: 'Reminds whoever books the delivery trucks about trips still to book in the next week.', when: 'Every day 08:00', staleMin: 2 * DAY },
+  { id: 'simpro-job-alerts', group: 'script', name: 'Simpro job alerts',               does: 'Tells people which Simpro jobs have sat a month in Pending or In progress, and keeps the Dashboard’s time-in-stage records.', when: 'Every day 08:00 (not weekends)', staleMin: 2 * DAY },
   { id: 'return-reminders', group: 'script', name: 'Return reminders',                 does: 'Sends the due-soon and overdue loan reminders.',                 when: 'Every day 08:00', staleMin: 2 * DAY },
   { id: 'stuck-loans',      group: 'script', name: 'Stuck loan reminders',             does: 'Chases loans stuck waiting on a test or a booking.',             when: 'Every 4 hours',   staleMin: 12 * 60 },
   { id: 'loan-emails',      group: 'script', name: 'Missed loan emails',               does: 'Emails a new loan’s form to its account manager if the browser never did.', when: 'Every 10 minutes', staleMin: 60 },

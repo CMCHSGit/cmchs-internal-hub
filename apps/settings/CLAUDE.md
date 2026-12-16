@@ -45,14 +45,15 @@ asks for the admin password, compared as a SHA-256 in the browser and remembered
 |---|---|---|---|
 | `role` (`user`/`admin`) | People and access | rules `isAdmin()`, every admin check, the proxy (`verifyStaff_`) | admin |
 | `team` (Admin, Management, Engineers, Sales, Application: `apps/schedule/src/utils/teams.js`) | People and access; HR on `#/people/<uid>` | edit rights in most sections (`EDIT_TEAMS` lists, `canEditProjects`, `canBench`, `isEngineering`…) | admin, HR |
-| `simproAccess` | People and access | SimproSync, Simpro Jobs, Deep Search, Test Bench customers; proxy `simproSyncVerifyAdmin_` | admin |
+| `simproAccess` | People and access | SimproSync, Simpro Jobs (which includes the old Deep Search), Test Bench customers; proxy `simproSyncVerifyAdmin_` | admin |
 | `kbEditor` | People and access | Knowledge (`canEditKb`), Manuals | admin |
 | `trackerRole` (`am`/`service`) | People and access **and** the tracker's Manage → Team, both via `apps/admin/src/tracker.js` | tracker `teamFrom` (`apps/equipment/src/model.js`), proxy `trackerTeam_` | admin |
 | `trackerTester` | **no screen** (console) | `shared/can.js` `equipment.testMode` | admin |
 | `hr` | hub People → Job tab (admins) | rules `isHR()`, `apps/hub/src/people.js` | admin |
-| `notifications.{scheduleReminder, asksSummary, demoReminders, deliveries}` | You → Notifications (own); Everyone's notifications (admin) | `remind.mjs`, `summary.mjs`, proxy `hubDemoOff_` | own via `isOwnNotifications` (exactly these keys, booleans); admin. **Missing means on.** |
+| `notifications.{scheduleReminder, asksSummary, demoReminders, deliveries, simproJobs}` | You → Notifications (own); Everyone's notifications (admin) | `remind.mjs`, `summary.mjs`, proxy `hubDemoOff_` | own via `isOwnNotifications` (exactly these keys, booleans); admin. **Missing means on.** |
 | `fcmTokens[]` | the turn-on flows (below) | every push sender; device counts in Everyone's notifications | own (no shape check) |
 | `homeLayout {quick}` | home hero → Customise (`apps/hub/src/home-layout.js`) | the home page | own via `isHomeLayout` |
+| `toolbarLayout {items, search, account}` | the pencil in the header (`apps/hub/src/toolbar-layout.js`) | the person's own header toolbar | own via `isToolbarLayout` (published 14 Dec 2026) |
 | `displayName`, `workMobile`, `email` | hub People (own, HR) | everywhere | own (name, mobile), HR, admin |
 
 A new field a person sets on themselves means changing `isOwnSafeUpdate` in `rules/firestore.rules` and its test, and pasting the
@@ -69,6 +70,8 @@ whole rules file into the Firebase console (a push does not publish it; say so).
 | `settings/equipmentCutover` | where the tracker's data lives | tracker Manage → Source (admin) | admin |
 | `settings/toolNews` | new tools nobody needs to announce | hub Manage → News | `canEditProjects` |
 | `settings/deliveries` | `bookers` (uids): who books the delivery trucks and is told | Deliveries → Who books (`/deliveries/#/settings`) | admin |
+| `simproJobReads/{company}-{job}` (`readAt`, `by`, `byName`) | Simpro Jobs → Dashboard → Mark as read / Mark unread (shared by the team; the hub's own note, never written to Simpro) | the Dashboard's "Needs a look" pin (`apps/simprojobs/src/dashboard.js`) | admin or `simproAccess` (`hasSimproAccess()`) |
+| `simproJobWatch/{company}-{job}` (`stage`, `since`, `alertedAt`) | the morning timer only (`simproJobAlertRun_`) | the Dashboard's time-in-stage; the alert's "told once" | read: `simproAccess`; **no writes** from a browser |
 | `oncallHistory/engineers` | the on-call engineers list | `/oncall/` (admin) | admin |
 
 ### Per device (localStorage, shared by the whole site)
@@ -138,6 +141,7 @@ request per token through `sendHubPush_`; the GitHub scripts use the Admin SDK. 
 | Delivery truck booked / booking changed | on the change | `notifyDelivery_` | push; email with no device | everyone on it: whoever asked (the account manager), the rep contacts on the staff list (`reps[].uid`), the driver (`driverUid`), the bookers | `/deliveries/#/<id>` | `deliveries` |
 | Delivery trucks to book | daily 08:00, run by `sendDemoReminders` (`delivery-reminders` in `shared/jobs.js`) | `sendDeliveryRemindersRun_` (marks `remindedOn`) | push; email with no device | the bookers | the trip, or `/deliveries/` for several | `deliveries` |
 | Test notification | tracker Manage → Notify | `sendTestPush_` | push | one team member | `/equipment/?mobile=1` | ignores it (on purpose) |
+| Simpro jobs left a month | weekdays 08:00 (`installSimproJobAlertTrigger`; `simpro-job-alerts` in `shared/jobs.js`) | `simproJobAlertRun_` (`simproJobAlertPlan_`; marks `alertedAt` on `simproJobWatch`, once per job per stage) | push, one digest of counts only; no email | admins and users with `simproAccess` (`loadHubUsers_` `simpro`) | `/simprojobs/#/dashboard?show=stale` | `simproJobs` |
 | Loan form | finishing a loan | `emailForm` in `apps/equipment/src/store.jsx` (browser, **EmailJS**); `sendMissedLoanEmailsRun_` (Resend) if the browser never sent it | email | the loan's account manager | the loan's links | **none** |
 | Backup failed | nightly backup | `backend/apps-script/backup/Code.js` (`MailApp`) | email | the script's owner | — | — |
 

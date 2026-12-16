@@ -74,6 +74,8 @@ const MINE = [
   ['demoReminders', 'Demo tracker reminders', 'Loans due back soon, bookings waiting on a transfer, and (for Service & Projects) demos starting.'],
   // Deliveries (apps/deliveries), sent by the proxy's notifyDelivery_ and the 8am delivery reminders.
   ['deliveries', 'Delivery trucks', 'When a truck you asked for is booked. If you book the trucks: when one is asked for or cancelled, and each morning from a week before until it’s booked.'],
+  // Simpro Jobs (apps/simprojobs): the 8am alert for jobs left a month, sent by the proxy's simproJobAlertRun_ to people who may use Simpro.
+  ['simproJobs', 'Simpro jobs left a month', 'If you can use Simpro Jobs: a weekday morning message when jobs have sat in Pending or In progress for over a month. Counts only.'],
 ]
 
 export function MyNotifications() {

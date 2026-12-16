@@ -29,7 +29,7 @@ export function watchItems(uid, onList, onError) {
 
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(Object.assign(new Error('timeout'), { code: 'timeout' })), ms))])
 const plain = (e, what = 'send to your other devices') => new Error(e?.code === 'permission-denied'
-  ? `This account can’t ${what} (it needs to be on one of the Test Bench’s teams), or the database rules for Transfer aren’t published yet.`
+  ? `This account can’t ${what}, or the database rules for Transfer aren’t published yet.`
   : e?.code === 'timeout' ? 'That’s taking too long: check the connection and send again.'
     : (e?.message || 'It couldn’t be sent.'))
 

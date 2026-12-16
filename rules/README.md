@@ -78,10 +78,14 @@ existing folder).
 The tests read `../firestore.rules` relative to themselves, so the copy here is
 always the one tested.
 
-`firestore.rules` with the home page layout (`users/{uid}.homeLayout`, the Customise button on the home page) was published on 23 Oct 2026.
+`firestore.rules` for Transfer as of 15 Dec 2026 (any signed-in company account, not only a Bench team; tests `tests/photoinbox-rules.test.mjs`) is **NOT YET PUBLISHED**: until it is, people outside the Bench's teams are refused. Pictures and notes only, no Cloud Storage.
+
+`firestore.rules` with the home page layout (`users/{uid}.homeLayout`, the Customise button on the home page) was published on 23 Oct 2026. The header toolbar (`users/{uid}.toolbarLayout`, the pencil in the header, `isToolbarLayout`) was published on 14 Dec 2026 (with the Simpro Jobs rules from #216).
 `firestore.rules` as of commit `f4a48f3` (the tracker's collections, `settings/equipmentCutover`, `tileLocations`, Checklists) was published on 29 Oct 2026, reported by Jonathan in chat.
 `firestore.rules` with the tightened `activity` rule (the hub-wide activity log: the time must be the server's, only these fields, a line of at most 500 characters) was published on 9 Nov 2026 (see below). The log works without it (the old rule accepts every line the apps now write); publish it to stop a person backdating or padding a line.
 `firestore.rules` with files on asks (`asks/{id}/files/{fid}` and its `parts`, `fileCount` on an ask, `fileIds` on a comment) was published on 9 Nov 2026 (see below). Until it is, Asks refuses an ask or comment with a file attached ("Missing or insufficient permissions"); everything without a file works as before.
+
+`firestore.rules` with the Simpro Jobs Dashboard (14 Dec 2026: `simproJobReads`, the team-wide "marked as read" notes, and `simproJobWatch`, the morning timer's time-in-stage records, both for admins and `simproAccess` only via `hasSimproAccess()`; and `notifications.simproJobs`, a person's switch for the month alert; tests `tests/simprojobs-rules.test.mjs`, run on the emulator, 34 checks) is **NOT YET PUBLISHED**: paste the whole file into the Firebase console. Until then the Dashboard says it can't read or save "read" marks (and turns the "Needs a look" pin off), and the switch can't be saved; the timer's writes are unaffected (a service account bypasses the rules).
 
 `firestore.rules` with `webEnquiries` (5 Dec 2026: what the website's contact form saves through `backend/apps-script/web-enquiries`, read and worked in the Enquiries tab by Sales, Management and admins; nobody creates one from a browser; tests `tests/webenquiries-rules.test.mjs`, written but **not run** on the machine that wrote them: its sandbox blocked the emulator's local sockets, so `rules-tests.yml` and `npm test` in `rules/` are the check) is **NOT YET PUBLISHED**: paste the whole file into the Firebase console. Until then the Website enquiries tab says it can't read them, and the web app's writes are unaffected (a service account bypasses the rules).
 

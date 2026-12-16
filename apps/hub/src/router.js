@@ -21,10 +21,10 @@ export const SECTIONS = [
   { id: 'checklists', prefix: '/checklists/' },
   { id: 'knowledge', prefix: '/knowledge/' },
   { id: 'simprosync', prefix: '/simprosync/' },
-  { id: 'simprosearch', prefix: '/simprosearch/' },
   { id: 'simprojobs', prefix: '/simprojobs/' },
   { id: 'ansurtopdf', prefix: '/ansurtopdf/' },
   { id: 'testbench', prefix: '/testbench/' },
+  { id: 'transfer', prefix: '/transfer/' },
   { id: 'new-equipment', prefix: '/new-equipment/' },
   { id: 'pdf-editor', prefix: '/pdf-editor/' },
   { id: 'logreader', prefix: '/logreader/' },
@@ -55,6 +55,8 @@ export function movedTo(path, hash = '') {
   if (path === '/schedule/settings' || path === '/schedule/settings/') return hash === '#activity' ? '/settings/activity' : '/settings/schedule' + hash
   // uMEC12 Patient Data is a block of the Log Viewer since 10-Dec-2026 (apps/logreader/src/LogViewer.jsx)
   if (path === '/monitordata' || path.startsWith('/monitordata/')) return '/logreader/#umec12'
+  // Simpro Deep Search is the Find a job tab of Simpro Jobs since 14-Dec-2026: its job pages (#/job/123) are the same address there.
+  if (path === '/simprosearch' || path.startsWith('/simprosearch/')) return '/simprojobs/' + (/^#\/job\/\d+/.test(hash) ? hash : '#/find')
   return null
 }
 

@@ -1,24 +1,34 @@
-/* The Find tab: search the jobs that already exist, open one, add to it, change its Job type, Charge category or Priority, or close it.
-   Looking is read only. A change is previewed on a review screen first (the exact text, and each field from what it is to what it will be)
+/* The Find tab: search the jobs that already exist (what is written in them, or a customer asset's serial or asset number), open one, read it,
+   export it, add to it, change its Job type, Charge category or Priority, or close it. All in one place: a search result opens straight into
+   the job and its Add to it / Close buttons. Looking is read only. A change is previewed on a review screen first (the exact text, and each field from what it is to what it will be)
    and goes to Simpro only when the person taps its button; it sends exactly that plan (manage.js, plan.js), and the relay holds every
    write to the same rules again (Code.js). */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Badge, Button, Loading, Spinner } from '../../../shared/ui/index.jsx'
-import SafeHtml from '../../simprosearch/src/SafeHtml.jsx'
+import SafeHtml from './search/SafeHtml.jsx'
+import ExportPanel from './search/ExportPanel.jsx'
+import { hasAssetJobs, lookupAssets, wantsAssets } from './search/assetLookup.js'
+import { loadJobAssets, parseTerms } from './search/search.js'
 import { friendly, loadSetup, loadStaff, matchStaff } from './lookups.js'
 import { MAX_TITLE, titleProblem } from './draft.js'
 import {
-  MAX_ADD, STAGE_CHIPS, STAGE_CHOICES, buildClosePlan, buildEditPlan, canClose, canEdit, describeChange, fieldValue, findJobs, completedStatus, loadStatusCodes, loadJobDetail, loadJobsByTechnician, loadRecentJobs,
+  MAX_ADD, STAGE_CHIPS, STAGE_CHOICES, buildClosePlan, buildEditPlan, canClose, canEdit, describeChange, exportShape, fieldValue, findJobs, completedStatus, loadStatusCodes, loadJobDetail, loadJobsByTechnician, loadRecentJobs,
 } from './manage.js'
 import { runPlan } from './plan.js'
 import { Sheet } from './Sheets.jsx'
 import { readSetup, readStaff, writeSetup, writeStaff } from './setupCache.js'
+import { SITE_JOBS } from './search/attached.js'
+import { SCAN_PAGES } from './search/assetLookup.js'
 
 const routeFromHash = () => {
   const m = /^#\/job\/(\d+)(?:\/(edit|close))?/.exec(location.hash)
   return m ? { job: m[1], sheet: m[2] || '' } : { job: '', sheet: '' }
 }
-const stageTone = (stage) => (stage === 'Complete' ? 'green' : stage === 'Progress' ? 'orange' : stage === 'Archived' || stage === 'Invoiced' ? 'neutral' : 'purple')
+/** A job opened from the Dashboard goes back to the Dashboard (it leaves this note; the Find list clears it). */
+const FROM_KEY = 'simprojobs.from'
+export const leaveFrom = (from) => { try { if (from) sessionStorage.setItem(FROM_KEY, from); else sessionStorage.removeItem(FROM_KEY) } catch { /* the back link just says All jobs */ } }
+const cameFromDashboard = () => { try { return sessionStorage.getItem(FROM_KEY) === 'dashboard' } catch { return false } }
+export const stageTone = (stage) => (stage === 'Complete' ? 'green' : stage === 'Progress' ? 'orange' : stage === 'Archived' || stage === 'Invoiced' ? 'neutral' : 'purple')
 
 // ── The list ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -30,7 +40,7 @@ function Snippet({ s }) {
   )
 }
 
-function ResultRow({ row, snippets = [] }) {
+function ResultRow({ row, snippets = [], viaAssets = [] }) {
   return (
     <li>
       <a className="sj-result" href={`#/job/${row.id}`}>
@@ -41,6 +51,7 @@ function ResultRow({ row, snippets = [] }) {
         </span>
         {(row.customer || row.site) && <span className="sj-result-sub">{[row.customer, row.site].filter(Boolean).join(' · ')}</span>}
         {snippets.map((s, i) => <Snippet key={i} s={s} />)}
+        {viaAssets.length > 0 && <span className="sj-snip"><strong>Attached asset</strong> {viaAssets.join(', ')}</span>}
       </a>
     </li>
   )
@@ -50,14 +61,61 @@ const SECTIONS = [
   ['names', 'Job number and title', 'Jobs whose number, title, customer or site has what you typed.'],
   ['description', 'In the description', 'Jobs found only by what is written in their description.'],
   ['notes', 'In the notes', 'Jobs found only by what is written in their notes.'],
+  ['assets', 'On an attached asset', 'Jobs that a customer asset with that serial or asset number is attached to (the Customer Assets tab on the job).'],
 ]
 
-function FindList({ call, companyId, who }) {
+/** The customer assets a search found, and what is known about the jobs they are attached to. */
+function AssetPanel({ state, canAsk, onAsk, onScan }) {
+  if (!state) {
+    return canAsk ? <p className="sj-hint"><button type="button" className="link-btn" onClick={onAsk}>Also look at customer assets</button> (a serial or asset number written on the asset itself).</p> : null
+  }
+  if (state.busy) return <div className="sj-busy" role="status"><Spinner size={20} /> {state.progress || 'Looking at customer assets…'}</div>
+  if (state.error) return <Alert tone="warning" title="Customer assets couldn’t be searched">{state.error}</Alert>
+  const r = state.result
+  if (!r) return null
+  const a = r.attached
+  return (
+    <section className="sj-card">
+      <h2 className="sj-h2">Customer assets <span className="sj-count">{r.assets.length}</span></h2>
+      {r.assets.length === 0 && (
+        <p className="sj-hint">
+          {r.scanned ? `None of the customer assets read has that serial or asset number${r.scanCapped ? ' (only the first ' + SCAN_PAGES * 250 + ' were read)' : ''}.` : 'No customer asset has that serial or asset number as far as Simpro’s own search can tell. '}
+          {!r.scanned && <button type="button" className="link-btn" onClick={onScan}>Look through every customer asset for it</button>}
+          {!r.scanned && ' (slower: it reads them all).'}
+        </p>
+      )}
+      {r.assets.length > 0 && (
+        <ul className="sj-assets">
+          {r.assets.map((x) => (
+            <li key={x.id} className="sj-asset">
+              <span className="sj-asset-serial">{x.serial || '—'}</span>
+              <span>{[x.model, x.type].filter(Boolean).join(' · ')}</span>
+              <span className="sj-result-sub">{[x.assetNumber && 'CHS asset no. ' + x.assetNumber, x.customerNumber && 'customer asset no. ' + x.customerNumber, x.site, 'asset ' + x.id, x.archived && 'archived'].filter(Boolean).join(' · ')}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {a && (a.failed || a.refused || a.capped || r.assetsCut > 0) && (
+        <Alert tone="warning" title="The jobs for those assets may not all be listed">
+          {a.failed && <>Simpro stopped answering while the jobs were looked through ({a.failed}). </>}
+          {a.refused && <>Simpro wouldn’t list all the jobs at the asset’s site. </>}
+          {a.capped && <>Only the newest {SITE_JOBS} jobs at a site are looked through, so an older job with it attached may be missing. </>}
+          {r.assetsCut > 0 && <>{r.assetsCut} more matching assets weren’t looked up: add a word to narrow the search. </>}
+        </Alert>
+      )}
+      {a && r.assets.length > 0 && <p className="sj-hint">Looked through {a.scanned} {a.scanned === 1 ? 'job' : 'jobs'} at the asset’s site for ones it is attached to.</p>}
+    </section>
+  )
+}
+
+function FindList({ call, batchGet, companyId, who }) {
   const kept = (key) => { try { return sessionStorage.getItem(key) || '' } catch { return '' } }
+  useEffect(() => { leaveFrom('') }, []) // jobs opened from this list go back to this list
   const [q, setQ] = useState(() => kept('simprojobs.find.q'))
   const [stage, setStage] = useState(() => kept('simprojobs.find.stage'))
   const [tech, setTech] = useState(() => kept('simprojobs.find.tech')) // a staff id, '' for anyone
   const [state, setState] = useState({ busy: true, error: '', recent: null, found: null })
+  const [assetState, setAssetState] = useState(null) // the customer asset lookup: null, or { busy, progress, result, error }
   const ask = useRef(0)
   useEffect(() => { try { sessionStorage.setItem('simprojobs.find.q', q); sessionStorage.setItem('simprojobs.find.stage', stage); sessionStorage.setItem('simprojobs.find.tech', tech) } catch { /* not kept */ } }, [q, stage, tech])
 
@@ -75,14 +133,41 @@ function FindList({ call, companyId, who }) {
   const me = useMemo(() => (staff && who ? matchStaff(staff, who)?.person || null : null), [staff, who])
   const techName = tech ? (staff || []).find((s) => String(s.id) === tech)?.name || `staff ${tech}` : ''
 
+  // Customer assets with that serial or asset number, and the jobs they are attached to; those jobs join the results. Starts by itself when a typed
+  // word looks like a serial or asset number, after the text results are already showing; otherwise only when asked. A newer search cancels it.
+  const lookup = useCallback(async (text, chosenStage, chosenTech, scan = false) => {
+    const mine = ask.current
+    const gone = () => mine !== ask.current
+    setAssetState({ busy: true, progress: '', result: null })
+    try {
+      const result = await lookupAssets({
+        call, batchGet, companyId, text, stage: chosenStage, scan, isCancelled: gone,
+        onProgress: (p) => { if (!gone()) setAssetState((a) => (a ? { ...a, progress: p } : a)) },
+      })
+      if (gone()) return
+      if (hasAssetJobs(result)) {
+        const found = await findJobs(call, companyId, text, { stage: chosenStage, technician: chosenTech ? { id: chosenTech } : null, extra: result.extra })
+        if (gone()) return
+        setState((s) => ({ ...s, found }))
+      }
+      setAssetState({ busy: false, progress: '', result })
+    } catch (e) {
+      if (!gone()) setAssetState({ busy: false, progress: '', result: null, error: friendly(e) })
+    }
+  }, [call, batchGet, companyId])
+
   const run = useCallback(async (text, chosenStage, chosenTech) => {
     const mine = ++ask.current
     setState((s) => ({ ...s, busy: true, error: '' }))
+    setAssetState(null)
     try {
       const technician = chosenTech ? { id: chosenTech } : null
       if (text.trim()) {
         const found = await findJobs(call, companyId, text, { stage: chosenStage, technician })
-        if (mine === ask.current) setState({ busy: false, error: '', recent: null, found })
+        if (mine === ask.current) {
+          setState({ busy: false, error: '', recent: null, found })
+          if (wantsAssets(text)) lookup(text, chosenStage, chosenTech)
+        }
       } else {
         const recent = technician ? await loadJobsByTechnician(call, companyId, chosenTech, { stage: chosenStage }) : await loadRecentJobs(call, companyId, { stage: chosenStage })
         if (mine === ask.current) setState({ busy: false, error: '', recent, found: null })
@@ -90,7 +175,7 @@ function FindList({ call, companyId, who }) {
     } catch (e) {
       if (mine === ask.current) setState((s) => ({ ...s, busy: false, error: friendly(e) }))
     }
-  }, [call, companyId])
+  }, [call, companyId, lookup])
 
   // The first answer at once; then a short pause after the last key press, so typing doesn't ask Simpro for every letter.
   const first = useRef(true)
@@ -144,6 +229,7 @@ function FindList({ call, companyId, who }) {
 
       {!error && found && (
         <>
+          <AssetPanel state={assetState} canAsk={!busy && !wantsAssets(q)} onAsk={() => lookup(q, stage, tech)} onScan={() => lookup(q, stage, tech, true)} />
           {found.notSearched.length > 0 && <Alert tone="warning" title="Simpro wouldn’t search everywhere">It did not search: {found.notSearched.join(', ')}. Results may be missing jobs that only match there.</Alert>}
           {tech && (scanNote(found.technician) || capNote(found.technician)) && <p className="sj-hint">{scanNote(found.technician) || capNote(found.technician)}</p>}
           {!found.total && !busy && <p className="sj-empty">No job has {found.terms.length > 1 ? 'all of those words' : 'that'} in it{stage ? ` in stage ${stage}` : ''}{tech ? ` and is assigned to ${techName}` : ''}.</p>}
@@ -151,9 +237,15 @@ function FindList({ call, companyId, who }) {
             <section className="sj-card" key={key}>
               <h2 className="sj-h2">{title} <span className="sj-count">{found.groups[key].length}</span></h2>
               <p className="sj-hint">{hint}</p>
-              <ul className="sj-results">{found.groups[key].map((g) => <ResultRow key={g.row.id} row={g.row} snippets={g.snippets} />)}</ul>
+              <ul className="sj-results">{found.groups[key].map((g) => <ResultRow key={g.row.id} row={g.row} snippets={g.snippets} viaAssets={g.viaAssets} />)}</ul>
             </section>
           ))}
+          {found.total > 0 && (
+            <details className="sj-card sj-export">
+              <summary>Export these {found.total} {found.total === 1 ? 'job' : 'jobs'} to a file</summary>
+              <ExportPanel call={call} companyId={companyId} jobs={SECTIONS.flatMap(([key]) => found.groups[key].map((g) => g.job))} searched={found.terms.join(' ')} />
+            </details>
+          )}
         </>
       )}
     </div>
@@ -171,7 +263,7 @@ const Mark = ({ state }) => {
  * The review screen for a change: each step with what it will do (a text addition word for word, a field from what it is to what it will be),
  * then, after the button, the steps as they happen. `confirmLabel` is the button's words; it is the only thing here that sends anything.
  */
-function ChangeSheet({ title, intro, plan, change, confirmLabel, onClose, onDone }) {
+export function ChangeSheet({ title, intro, plan, change, confirmLabel, onClose, onDone }) {
   const { run, running, start } = change
   const state = (id) => (run?.done?.includes(id) ? 'done' : running && run?.inflight === id ? 'running' : run?.failed?.step === id ? 'failed' : 'pending')
   const outcome = run && !running ? describeChange(plan, run) : null
@@ -204,7 +296,7 @@ function ChangeSheet({ title, intro, plan, change, confirmLabel, onClose, onDone
 }
 
 /** One change at a time, and never two at once: a double tap can't start it twice. */
-function useChange(call, plan) {
+export function useChange(call, plan) {
   const [run, setRun] = useState(null)
   const [running, setRunning] = useState(false)
   const busy = useRef(false)
@@ -354,6 +446,20 @@ function CloseSheet({ call, companyId, job, onClose, onDone }) {
 
 function JobView({ call, companyId, jobId, sheet, openSheet, closeSheet }) {
   const [state, setState] = useState({ busy: true, job: null, error: '' })
+  // The words last searched for are marked in the description and notes.
+  const terms = useMemo(() => { try { return parseTerms(sessionStorage.getItem('simprojobs.find.q') || '') } catch { return [] } }, [jobId])
+  // The customer assets attached to the job (its Customer Assets tab in Simpro), read once the job is here.
+  const [attached, setAttached] = useState({ busy: true, assets: [], failed: false })
+  useEffect(() => {
+    const siteId = state.job?.siteId
+    if (!state.job) return undefined
+    let live = true
+    setAttached((a) => ({ ...a, busy: true }))
+    loadJobAssets(call, companyId, jobId, siteId)
+      .then((r) => { if (live) setAttached({ busy: false, assets: r.assets, failed: false }) })
+      .catch(() => { if (live) setAttached({ busy: false, assets: [], failed: true }) })
+    return () => { live = false }
+  }, [call, companyId, jobId, state.job?.id, state.job?.siteId]) // eslint-disable-line react-hooks/exhaustive-deps
   const [setup, setSetup] = useState(() => readSetup(companyId))
   const load = useCallback(() => {
     let live = true
@@ -375,7 +481,7 @@ function JobView({ call, companyId, jobId, sheet, openSheet, closeSheet }) {
   const done = () => { closeSheet(); load() }
   return (
     <div className="sj-detail">
-      <p className="sj-back-link"><a href="#/find">← All jobs</a></p>
+      <p className="sj-back-link">{cameFromDashboard() ? <a href="#/dashboard">← Dashboard</a> : <a href="#/find">← All jobs</a>}</p>
       {busy && !job && <Loading />}
       {error && <Alert tone="critical" title="Couldn’t load the job" action={<Button size="sm" variant="secondary" onClick={load}>Try again</Button>}>{error}</Alert>}
       {job && (
@@ -387,7 +493,6 @@ function JobView({ call, companyId, jobId, sheet, openSheet, closeSheet }) {
             <div className="sj-actions">
               <Button variant="primary" disabled={!canEdit(job)} onClick={() => openSheet('edit')}>Add to it or change it</Button>
               <Button variant="secondary" disabled={!canClose(job)} onClick={() => openSheet('close')}>Close job</Button>
-              <a className="btn btn-ghost btn-md" href={`/simprosearch/#/job/${job.id}`}>More detail</a>
             </div>
             {!canEdit(job) && <p className="sj-hint">A job that is {job.stage || 'not open'} can’t be changed here.</p>}
             {canEdit(job) && !canClose(job) && <p className="sj-hint">This job is already complete.</p>}
@@ -402,8 +507,29 @@ function JobView({ call, companyId, jobId, sheet, openSheet, closeSheet }) {
               {job.due && <div><dt>Due</dt><dd>{job.due}</dd></div>}
             </dl>
           </div>
-          <div className="sj-card sj-rich-wrap"><h3 className="sj-h3">Description</h3><SafeHtml html={job.description} empty="No description." /></div>
-          <div className="sj-card sj-rich-wrap"><h3 className="sj-h3">Notes</h3><SafeHtml html={job.notes} empty="No notes." /></div>
+          <div className="sj-card sj-rich-wrap"><h3 className="sj-h3">Description</h3><SafeHtml html={job.description} mark={terms} empty="No description." /></div>
+          <div className="sj-card sj-rich-wrap"><h3 className="sj-h3">Notes</h3><SafeHtml html={job.notes} mark={terms} empty="No notes." /></div>
+          <div className="sj-card">
+            <h3 className="sj-h3">Customer assets on this job</h3>
+            {attached.busy && <p className="sj-hint"><Spinner size={14} /> Reading the job’s assets…</p>}
+            {!attached.busy && attached.failed && <p className="sj-hint">Simpro wouldn’t give this job’s customer assets.</p>}
+            {!attached.busy && !attached.failed && attached.assets.length === 0 && <p className="sj-hint">None attached.</p>}
+            {attached.assets.length > 0 && (
+              <ul className="sj-assets">
+                {attached.assets.map((a) => (
+                  <li key={a.id} className="sj-asset">
+                    <span className="sj-asset-serial"><SafeAsset text={a.serial || '—'} terms={terms} /></span>
+                    <span>{[a.model, a.type, a.name].filter(Boolean).join(' · ') || `Asset ${a.id}`}</span>
+                    {(a.assetNumber || a.customerNumber) && <span className="sj-result-sub">{[a.assetNumber && 'CHS asset no. ' + a.assetNumber, a.customerNumber && 'customer asset no. ' + a.customerNumber].filter(Boolean).join(' · ')}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <details className="sj-card sj-export">
+            <summary>Export this job to a file</summary>
+            <ExportPanel call={call} companyId={companyId} jobs={[exportShape(job)]} one />
+          </details>
         </>
       )}
       {sheet === 'edit' && job && <EditSheet call={call} companyId={companyId} job={job} setup={setup} onClose={closeSheet} onDone={done} />}
@@ -412,8 +538,16 @@ function JobView({ call, companyId, jobId, sheet, openSheet, closeSheet }) {
   )
 }
 
+/** A serial number with the searched words marked. */
+function SafeAsset({ text, terms }) {
+  const t = (terms || []).map((x) => String(x).toLowerCase()).find((x) => x && String(text).toLowerCase().includes(x))
+  if (!t) return text
+  const i = String(text).toLowerCase().indexOf(t)
+  return <>{text.slice(0, i)}<mark>{text.slice(i, i + t.length)}</mark>{text.slice(i + t.length)}</>
+}
+
 /** The Find tab: the list, or one job (and its edit and close screens), by the address (#/find, #/job/123, #/job/123/edit). */
-export default function FindJobs({ call, companyId, who }) {
+export default function FindJobs({ call, batchGet, companyId, who }) {
   const [route, setRoute] = useState(routeFromHash)
   const pushed = useRef(false)
   useEffect(() => {
@@ -431,5 +565,5 @@ export default function FindJobs({ call, companyId, who }) {
   }, [])
   return route.job
     ? <JobView key={route.job} call={call} companyId={companyId} jobId={route.job} sheet={route.sheet} openSheet={openSheet} closeSheet={closeSheet} />
-    : <FindList call={call} companyId={companyId} who={who} />
+    : <FindList call={call} batchGet={batchGet} companyId={companyId} who={who} />
 }

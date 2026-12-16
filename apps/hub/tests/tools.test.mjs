@@ -26,7 +26,8 @@ test('every visible Service tool in tools.json is in the Service menu list', () 
   assert.deepEqual(left, [], 'on the site but in no menu: add to SERVICE_TOOL_IDS in apps/hub/src/tools.js')
 })
 
-test('Simpro Jobs is in the Service menu, after Simpro Deep Search', () => {
+test('Simpro Jobs is in the Service menu, and Simpro Deep Search is not a separate tool any more', () => {
   assert.ok(ids.includes('simpro-jobs'))
-  assert.equal(ids.indexOf('simpro-jobs'), ids.indexOf('simpro-search') + 1)
+  assert.ok(!ids.includes('simpro-search'))
+  assert.ok(!tools.some((t) => t.id === 'simpro-search' || t.link === '/simprosearch/'))
 })

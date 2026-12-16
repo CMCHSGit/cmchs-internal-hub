@@ -1,9 +1,9 @@
-// Run: npm test --prefix apps/simprosearch   (a pretend Simpro with invented jobs and assets: nothing real)
+// Run: npm test --prefix apps/simprojobs   (a pretend Simpro with invented jobs and assets: nothing real)
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { SITE_JOBS, assetJobsByTerm, batchMany, findAttachedJobs, scanAssets, siteJobsPath } from '../src/attached.js'
-import { makeBatchGet } from '../src/bulk.js'
-import { assetFacts, searchAssets, searchJobs } from '../src/search.js'
+import { SITE_JOBS, assetJobsByTerm, batchMany, findAttachedJobs, scanAssets, siteJobsPath } from '../src/search/attached.js'
+import { makeBatchGet } from '../src/search/bulk.js'
+import { assetFacts, searchAssets, searchJobs } from '../src/search/search.js'
 import { makeCall } from '../../testbench/src/simpro-api.js'
 
 const cf = (serial, chs, model = 'A9') => [

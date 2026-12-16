@@ -324,6 +324,9 @@ function TrackerRole({ person, onChange }) {
  *  - Deliveries: a truck asked for, booked or cancelled, and the 8am reminder to
  *    whoever books them. users/{uid}.notifications.deliveries; the proxy's
  *    notifyDelivery_ and sendDeliveryRemindersRun_ skip anyone with it false.
+ *  - Simpro Jobs: the weekday 8am message about jobs left a month in Pending or In progress,
+ *    to admins and people with Simpro access. users/{uid}.notifications.simproJobs; the proxy's
+ *    simproJobAlertRun_ skips anyone with it false.
  *  - Asks: the 8:30am weekday "you have N open asks" summary.
  *    users/{uid}.notifications.asksSummary; apps/asks/scripts/summary.mjs
  *    skips anyone with it false. (Pushes about a single ask always go.)
@@ -367,6 +370,7 @@ export function NotificationsTab() {
 
   const setDemoReminders = (person, on) => setUserNotification(person, 'demoReminders', 'demo tracker reminders', on)
   const setDeliveries = (person, on) => setUserNotification(person, 'deliveries', 'delivery truck notices', on)
+  const setSimproJobs = (person, on) => setUserNotification(person, 'simproJobs', 'Simpro jobs alert', on)
 
   // Devices, not phones: a PC browser that turned notifications on counts too.
   // Ones that no longer exist are removed weekly (apps/schedule/scripts/prune-devices.mjs).
@@ -400,7 +404,7 @@ export function NotificationsTab() {
         {users === null ? <Loading /> : (
           <div className="card admin-list admin-notify">
             <div className="admin-item admin-notify-head" aria-hidden="true">
-              <span>Name</span><span>Staff schedule reminder</span><span>Demo tracker reminders</span><span>Asks summary</span><span>Delivery trucks</span>
+              <span>Name</span><span>Staff schedule reminder</span><span>Demo tracker reminders</span><span>Asks summary</span><span>Delivery trucks</span><span>Simpro jobs</span>
             </div>
             {users.map(u => {
               const onTeam = !u.pending && (u.trackerRole === 'am' || u.trackerRole === 'service')
@@ -438,6 +442,12 @@ export function NotificationsTab() {
                     {u.pending
                       ? <span className="text-sm text-muted">After they sign in</span>
                       : <Switch checked={u.notifications?.deliveries !== false} onChange={on => setDeliveries(u, on)} label="Delivery truck notices" />}
+                  </div>
+                  <div className="admin-notify-cell">
+                    <span className="admin-notify-key">Simpro jobs</span>
+                    {u.pending
+                      ? <span className="text-sm text-muted">After they sign in</span>
+                      : <Switch checked={u.notifications?.simproJobs !== false} onChange={on => setSimproJobs(u, on)} label="Simpro jobs alert" />}
                   </div>
                 </div>
               )

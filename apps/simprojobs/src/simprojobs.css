@@ -151,3 +151,86 @@ body.sj-lock { overflow: hidden; }
 
 /* The title box: a one-line field, 16px so iOS doesn't zoom into it. */
 .sj-title-input { width: 100%; font-size: 16px; min-height: 48px; }
+
+/* The Dashboard tab (Dashboard.jsx): a wide, dense table on a laptop, a card per job on a phone (the kit's .data-table does the turn). */
+.sj-page.sj-view-dashboard { display: flex; flex-direction: column; max-width: 1600px; }
+.sd { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+.sd-stats { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; }
+.sd-stat { display: inline-flex; align-items: baseline; gap: 10px; min-height: 52px; padding: 8px 18px; background: var(--surface-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card); color: var(--text-body); font: var(--weight-semibold) var(--size-body-sm)/1.2 var(--font-body); cursor: pointer; }
+.sd-stat:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+@media (hover: hover) { .sd-stat:hover { border-color: var(--accent-fg); } }
+.sd-stat-on { border-color: var(--accent-fg); box-shadow: inset 0 0 0 1px var(--accent-fg); }
+.sd-stat-n { font: var(--weight-semibold) 26px/1 var(--font-display); color: var(--text-strong); }
+.sd-stat-warn .sd-stat-n { color: #a85800; }
+.sd-stat-bad .sd-stat-n { color: var(--status-critical); }
+.sd-stat-plain { align-self: center; margin-left: auto; font: var(--type-body-sm); color: var(--text-muted); }
+.sd-stat-plain strong { color: var(--text-strong); }
+
+.sd-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px 14px; align-items: end; }
+.sd-bar .field { margin: 0; min-width: 0; }
+.sd-search { grid-column: span 2; }
+.sd-select { min-height: 44px; }
+.sd-sort-row { display: flex; gap: 8px; }
+.sd-sort-row .sd-select { flex: 1; min-width: 0; }
+.sd-stages, .sd-refresh { grid-column: 1 / -1; }
+.sd-people { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+.sd-person { min-height: 36px; }
+.sd-add-person { width: auto; min-width: 190px; max-width: 100%; }
+.sd-refresh { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+@media (max-width: 599px) { .sd-search { grid-column: 1 / -1; } }
+
+.sd-tablewrap { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.sd-table td { vertical-align: top; }
+.sd-table td:nth-child(2) { min-width: 260px; max-width: 460px; }
+.sd-job { display: block; color: inherit; text-decoration: none; }
+.sd-job:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 4px; }
+@media (hover: hover) { .sd-job:hover .sd-title { text-decoration: underline; } }
+.sd-no { font: var(--weight-semibold) 13.5px/1.3 var(--font-mono); color: var(--accent-fg); }
+.sd-title { font-weight: 600; color: var(--text-strong); overflow-wrap: anywhere; }
+.sd-flags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.sd-flags:empty { display: none; }
+.sd-read { font: var(--type-caption); color: var(--text-muted); }
+.sd-sub { display: block; margin-top: 2px; font: var(--type-caption); color: var(--text-muted); }
+.sd-techs { overflow-wrap: anywhere; }
+.sd-none { color: var(--text-muted); }
+.sd-pick { width: 36px; padding-right: 0; }
+.sd-pick input { width: 18px; height: 18px; accent-color: var(--chs-purple); }
+.sd-pick:empty { padding: 0; }
+.sd-actions { white-space: nowrap; }
+.sd-actions > * + * { margin-left: 6px; }
+
+.sd-row-look td:first-child { box-shadow: inset 4px 0 0 #e8892b; }
+.sd-row-look { background: color-mix(in srgb, var(--chs-orange-20) 45%, transparent); }
+.data-table tbody tr.sd-band td { padding: 0; background: var(--surface-subtle); border-bottom: 1px solid var(--border-subtle); }
+.sd-band-in { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 14px; font: var(--type-body-sm); color: var(--text-body); }
+.sd-band-rest .sd-band-in { justify-content: flex-start; color: var(--text-muted); }
+
+.sd-bulk { position: sticky; top: 8px; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; background: var(--chs-purple-20); border: 1px solid var(--accent-fg); border-radius: var(--radius-lg); font: var(--type-body-sm); color: var(--text-strong); }
+.sd-more { display: flex; justify-content: center; }
+.sd-foot { max-width: 80ch; }
+
+@media (max-width: 759px) {
+  .sd-table tbody tr.sd-row-look { border-left: 4px solid #e8892b; }
+  .sd-row-look td:first-child { box-shadow: none; }
+  .data-table tbody tr.sd-band { padding: 0; margin-bottom: 8px; }
+  .data-table .sd-band td::before { content: none; }
+  .data-table .sd-pick:empty { display: none; }
+  .sd-actions { flex-wrap: wrap; white-space: normal; }
+  .sd-actions::before { display: none; }
+  .sd-actions > * + * { margin-left: 0; }
+  .sd-stat-plain { margin-left: 0; flex-basis: 100%; }
+}
+
+/* The Dashboard on a phone: the checkbox sits in the card's corner, the job's flags wrap under its title, and an empty Due line is left out. */
+.sd-jobcell { min-width: 0; flex: 1 1 auto; }
+@media (max-width: 759px) {
+  .sd-table tbody tr.sd-row { position: relative; }
+  .data-table td.sd-pick { position: absolute; top: 12px; right: 12px; width: auto; padding: 0; }
+  .data-table td.sd-pick::before { content: none; }
+  .data-table td.sd-pick + td { border-top: 0; }
+  .sd-table td[data-label="Job"] { padding-right: 34px; }
+  .data-table td.sd-empty { display: none; }
+  .sd-bar { grid-template-columns: 1fr; }
+}

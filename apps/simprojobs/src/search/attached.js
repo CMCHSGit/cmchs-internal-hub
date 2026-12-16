@@ -2,7 +2,7 @@
    way: the jobs at the asset's site, then each job's sections, cost centres and attached assets (the Customer Assets tab on a job),
    looking for the asset. Read only: every call is a GET through the hub's Simpro relay, and the relay's job, section, cost-centre and
    asset reads are all it needs. Calls go 25 to a trip (bulk.js). No React and no DOM, so the tests run it. */
-import { SendError, ok } from '../../testbench/src/simpro-api.js'
+import { SendError, ok } from '../../../testbench/src/simpro-api.js'
 import { BATCH } from './bulk.js'
 import { JOB_COLUMNS, SAFE_COLUMNS, STAGES, assetFacts, assetMatchesTerm, jobsPath } from './search.js'
 

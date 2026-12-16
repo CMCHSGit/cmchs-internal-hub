@@ -2,7 +2,7 @@
    column, for building a master asset list and checking customers' own equipment lists against it.
    Read only: the company-wide /customerAssets/ list through the hub's Simpro relay, 250 to a page and 4 pages to a trip (the same
    call Asset Sync's fast read and the asset scan use), so no relay change. No React and no DOM, so the tests run it. */
-import { SendError, ok } from '../../testbench/src/simpro-api.js'
+import { SendError, ok } from '../../../testbench/src/simpro-api.js'
 
 export const PAGE = 250
 export const PAGES_AT_ONCE = 4

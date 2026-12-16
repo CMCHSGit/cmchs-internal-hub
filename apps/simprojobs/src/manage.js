@@ -1,9 +1,10 @@
 /* Simpro Jobs: finding, changing and closing a job that already exists. No React and no Firebase, so the tests run it as it is.
    `call(method, path, body)` is makeCall()'s result (apps/testbench/src/simpro-api.js).
 
-   Finding: the search is Simpro Deep Search's own (apps/simprosearch/src/search.js, reused as it is): each word is looked for in the job
-   name, site, customer, description and notes, and a job needs every word. Here the results are shown in three sections: job number and
-   title first, then jobs found only by their description, then only by their notes.
+   Finding: the search engine is search/search.js (the old Simpro Deep Search, now part of this tool): each word is looked for in the job
+   name, site, customer, description and notes, and a job needs every word. A word can also be a customer asset's serial or asset number: the
+   jobs that asset is attached to count as having it (search/attached.js, search/assetLookup.js). Results are shown in four sections: job number
+   and title first, then jobs found only by their description, then only by their notes, then only by an attached asset.
 
    Changing: the same plan, review and run as making a job (plan.js), and the relay holds each write to what this does (Code.js):
    - text is only ever ADDED to the end of a job's description or notes (never replaced: a job's description can be rich text, tables and
@@ -13,8 +14,8 @@
      note to the end of the job's notes (all three optional: whatever is left as it is isn't touched).
    A job that is Invoiced or Archived can't be changed here. */
 import { SendError, ok, simproErr } from '../../testbench/src/simpro-api.js'
-import { customerName, searchJobs, statusName, whereFound } from '../../simprosearch/src/search.js'
-import { htmlToText } from '../../simprosearch/src/html.js'
+import { customerName, searchJobs, statusName, whereFound } from './search/search.js'
+import { htmlToText } from './search/html.js'
 import { cleanText, cleanTitle, titleProblem, toHtml } from './draft.js'
 
 export const RECENT_PAGE = 30
@@ -59,12 +60,13 @@ const NAME_PLACES = ['Job number', 'Job name', 'Site', 'Customer']
  * "description": otherwise its description did; "notes": only its notes did. Each item: { row, places: where it matched, snippets }.
  */
 export function groupResults({ jobs = [], fields = [], terms = [] } = {}) {
-  const groups = { names: [], description: [], notes: [] }
-  for (const { job, found } of jobs) {
-    const where = found.some((l) => NAME_PLACES.includes(l)) ? 'names' : found.includes('Description') ? 'description' : 'notes'
+  const groups = { names: [], description: [], notes: [], assets: [] }
+  for (const { job, found, assets = [] } of jobs) {
+    const where = found.some((l) => NAME_PLACES.includes(l)) ? 'names' : found.includes('Description') ? 'description' : found.includes('Notes') ? 'notes' : 'assets'
     const label = where === 'description' ? 'Description' : 'Notes'
-    const snippets = where === 'names' ? [] : whereFound(job, terms).filter((p) => p.label === label)
-    groups[where].push({ row: jobRow(job), places: found, snippets })
+    const snippets = where === 'names' || where === 'assets' ? [] : whereFound(job, terms).filter((p) => p.label === label)
+    // `job` is Simpro's own row (for exporting); `viaAssets`: the attached assets that matched, in words.
+    groups[where].push({ row: jobRow(job), job, places: found, snippets, viaAssets: assets })
   }
   for (const g of Object.values(groups)) g.sort((a, b) => Number(b.row.id) - Number(a.row.id))
   const notSearched = fields.filter((f) => f.status !== 'ok').map((f) => f.label)
@@ -153,14 +155,14 @@ export async function loadJobsByTechnician(call, companyId, technicianId, { stag
  * to (the search's results checked against that technician's jobs). Throws SendError when Simpro answered none of the questions.
  * `technician` on the answer says how the filter was done and whether it covered everything: { via, capped, scanned }.
  */
-export async function findJobs(call, companyId, text, { stage = '', technician = null } = {}) {
-  const found = groupResults(await searchJobs(call, companyId, text, { groups: ['text', 'names'], stage }))
+export async function findJobs(call, companyId, text, { stage = '', technician = null, extra = null } = {}) {
+  const found = groupResults(await searchJobs(call, companyId, text, { groups: ['text', 'names'], stage, extra }))
   if (!technician) return found
   const t = await readTechnicianJobs(call, companyId, positiveId(technician.id), { stage, pageSize: ID_PAGE, pages: ID_PAGES })
   const ids = new Set(t.jobs.map((j) => String(j.ID)))
   const keep = (list) => list.filter((g) => ids.has(String(g.row.id)))
-  const groups = { names: keep(found.groups.names), description: keep(found.groups.description), notes: keep(found.groups.notes) }
-  return { ...found, groups, total: groups.names.length + groups.description.length + groups.notes.length, technician: { via: t.via, capped: t.capped, scanned: t.scanned } }
+  const groups = { names: keep(found.groups.names), description: keep(found.groups.description), notes: keep(found.groups.notes), assets: keep(found.groups.assets) }
+  return { ...found, groups, total: groups.names.length + groups.description.length + groups.notes.length + groups.assets.length, technician: { via: t.via, capped: t.capped, scanned: t.scanned } }
 }
 
 // ── Reading one job ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -181,6 +183,12 @@ export async function loadJobDetail(call, companyId, id) {
   if (!ok(r) || !r.data || typeof r.data !== 'object') throw new SendError(`Job ${id}: ${simproErr(r)}`, r.status >= 500 || r.status === 429)
   return normaliseJob(r.data)
 }
+
+/** A normalised job in the shape Simpro gives, for the file exporter (search/export.js reads Simpro's own field names). */
+export const exportShape = (job) => ({
+  ID: job.id, Name: job.name, Stage: job.stage, Status: job.status, DateIssued: job.issued,
+  Description: job.description, Notes: job.notes, Customer: { CompanyName: job.customer }, Site: { Name: job.site },
+})
 
 /** What a job's custom field holds (by the field's id), as text, or ''. */
 export function fieldValue(job, fieldId) {
@@ -310,6 +318,34 @@ export function buildClosePlan({ job, stage = 'Complete', statusCode = null, add
   }
   if (!plan.length) throw new Error('Nothing to change yet.')
   return plan
+}
+
+/**
+ * The plan for putting one more technician on a job (the Dashboard's Assign). People are only ever ADDED: the step reads the job just
+ * before it writes and sends everyone then on it plus this person, and the relay refuses a list that leaves anyone out (Code.js). `job` is a
+ * dashboard row (id, stage, techs: [{ id, name }]); `person` is { id, name } from Simpro's staff list. Throws Error in words.
+ */
+export function buildAssignPlan({ job, person, companyId }) {
+  if (!canEdit(job)) throw new Error(`Job ${job?.id} is ${job?.stage || 'not open'}, so its technicians can’t be changed here.`)
+  const id = Number(person?.id)
+  if (!Number.isInteger(id) || id <= 0) throw new Error('Choose a technician.')
+  if ((job.techs || []).some((t) => t.id === id)) throw new Error(`${person.name} is already on job ${job.id}.`)
+  const path = `/companies/${companyId}/jobs/${job.id}`
+  const now = (job.techs || []).map((t) => t.name || `staff ${t.id}`)
+  return [{
+    id: 'technician', title: `Put ${person.name} on the job`,
+    facts: [['Technicians', `${now.length ? now.join(', ') : 'nobody'} → ${[...now, person.name].join(', ')}`]],
+    // Read the job as it is NOW (someone may have assigned a person in Simpro since the page loaded), so nobody is dropped.
+    prepare: async (call, ctx) => {
+      const r = await call('GET', path)
+      if (!ok(r) || !r.data) throw new SendError(`Could not read the job first, so nothing was changed: ${simproErr(r)}`, false)
+      if (!EDITABLE_STAGES.includes(r.data.Stage)) throw new Error(`The job is ${r.data.Stage} now, so its technicians can’t be changed here.`)
+      if (!Object.prototype.hasOwnProperty.call(r.data, 'Technicians')) throw new Error('Simpro doesn’t show who is on this job, so a technician can’t be added without risking taking someone off.')
+      if (technicianIds(r.data).includes(id)) throw new Error(`${person.name} is already on the job.`)
+      ctx.fresh = r.data
+    },
+    request: (_s, ctx) => ({ method: 'PATCH', path, body: { Technicians: [...technicianIds(ctx.fresh), id] } }),
+  }]
 }
 
 /** The plain-words state of a change run (see plan.js runPlan): done, refused (nothing changed), unsure (no answer), or partial. */

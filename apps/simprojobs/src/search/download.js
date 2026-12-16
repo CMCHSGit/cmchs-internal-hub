@@ -1,5 +1,5 @@
 /* Saving an export on this computer: one file, or a zip when buildFiles (export.js) made several. */
-import { makeZip } from '../../testbench/src/zip.js'
+import { makeZip } from '../../../testbench/src/zip.js'
 
 function save(name, data, type) {
   const url = URL.createObjectURL(new Blob([data], { type }))
