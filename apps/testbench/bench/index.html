@@ -4884,6 +4884,7 @@ async function saveReportFiles(run, mode = 'download', change = false) {
       if (!run.imported && (run.finished || run.stopped)) DB.put('runs', Runner.storedRun(run)).catch(() => {});
     }
     const names = files.map((f) => f[0]).join(' and ');
+    if (!keep && window.parent !== window) window.parent.postMessage({ type: 'chs-bench:downloaded', names: files.map((f) => f[0]) }, location.origin);   // saved: the hub won't ask about them before closing the job
     log('in', 'RUN', keep ? `Saved to Saved reports: ${names}` : `${dir ? 'Saved' : 'Downloaded'} ${names}${dir ? ` to ${dir.name}` : ''}`);
     toast(keep ? `Saved to Saved reports: ${names}` : fell ? `${fell} of ${files.length} couldn’t be written to ${dir.name} (the browser refused) and were downloaded instead.` : `${dir ? 'Saved to ' + dir.name : 'Downloaded'}: ${names}`, 6000);
   } catch (e) { log('er', 'RUN', 'Saving the report files failed: ' + e.message); dialog({ title: keep ? 'Couldn’t save the report' : 'Couldn’t download the report', body: `<p>${esc(e.message)}</p><p class="muted">Use Print instead and choose Save as PDF.</p>` }); }
