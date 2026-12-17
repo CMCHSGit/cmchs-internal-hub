@@ -36,13 +36,16 @@ export default function TransferSend({ onSendPhoto, onSendText, onDone }) {
   const [problem, setProblem] = useState('')
   const [progress, setProgress] = useState(null) // { n, of } while sending pictures
   const [done, setDone] = useState(null) // { text } after a send
+  const [where, setWhere] = useState('pictures') // which buttons the result belongs under: 'pictures' or 'text'
   const [text, setText] = useState('')
   const [sendingText, setSendingText] = useState(false)
   const [over, setOver] = useState(false) // files are being dragged over the box
   const box = useRef(null)
+  const resultBox = useRef(null) // the result under the buttons: brought into view when it changes
   const token = useRef(0)
 
   useEffect(() => { savePref({ size, keep: keepDays }) }, [size, keepDays])
+  useEffect(() => { if (problem || done) resultBox.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }) }, [problem, done])
 
   // The pictures at the size picked, made one at a time (a phone photo or a big screen is large): the total shown is what will really be sent.
   useEffect(() => {
@@ -71,7 +74,7 @@ export default function TransferSend({ onSendPhoto, onSendText, onDone }) {
   async function add(fileList) {
     const files = [...(fileList || [])].filter(isImage)
     if (!files.length) return
-    setProblem(''); setDone(null)
+    setWhere('pictures'); setProblem(''); setDone(null)
     const room = MAX_PER_SEND - itemsRef.current.length
     if (files.length > room) setProblem(room > 0 ? `Up to ${MAX_PER_SEND} pictures at a time: the first ${room} were added.` : `Up to ${MAX_PER_SEND} pictures at a time: send these first.`)
     const added = []
@@ -107,7 +110,7 @@ export default function TransferSend({ onSendPhoto, onSendText, onDone }) {
   const until = keepsLabel(keepUntil(keepDays)).replace('Kept', 'kept')
 
   async function sendPictures() {
-    setProblem(''); setDone(null)
+    setWhere('pictures'); setProblem(''); setDone(null)
     const list = items.slice()
     let sent = 0
     try {
@@ -128,7 +131,7 @@ export default function TransferSend({ onSendPhoto, onSendText, onDone }) {
   }
 
   async function sendNote() {
-    setProblem(''); setDone(null)
+    setWhere('text'); setProblem(''); setDone(null)
     const why = textProblem(text)
     if (why) { setProblem(why); return }
     setSendingText(true)
@@ -141,6 +144,13 @@ export default function TransferSend({ onSendPhoto, onSendText, onDone }) {
   }
 
   const clean = cleanText(text)
+  // The result of a send or a check, right under the buttons that were pressed (not at the foot of the page, out of sight on a laptop).
+  const result = (w) => where === w && (problem || done) && (
+    <div className="tb-send-result" ref={resultBox}>
+      {problem && <Alert tone="warning" title="Check this">{problem}</Alert>}
+      {done && <Alert tone="success" title="Sent">{done.text}</Alert>}
+    </div>
+  )
   return (
     <section
       className={`tb-photo-send card${over ? ' is-over' : ''}`} aria-label="Send to your other devices"
@@ -205,8 +215,10 @@ export default function TransferSend({ onSendPhoto, onSendText, onDone }) {
             <Button iconLeft={<Send size={16} />} disabled={!ready || busy || !onSendPhoto} onClick={sendPictures}>{progress ? `Sending ${progress.n} of ${progress.of}…` : `Send ${items.length === 1 ? '1 picture' : `${items.length} pictures`}`}</Button>
             {!busy && <Button variant="ghost" onClick={() => { setItems([]); setProblem('') }}>Clear</Button>}
           </div>
+          {progress && <p className="tb-mac-note" role="status"><Spinner size={14} /> Sending {progress.n} of {progress.of}. Keep this page open: a slow connection can take a minute or more, and it will say here when it is done or if it did not work.</p>}
         </>
       )}
+      {result('pictures')}
 
       <h3 className="tb-transfer-sub">Text</h3>
       <label className="field"><span className="field-label">Text to send</span>
@@ -218,9 +230,8 @@ export default function TransferSend({ onSendPhoto, onSendText, onDone }) {
         {clean.length > TEXT_MAX * 0.8 && <span className="tb-mac-note">{charsLabel(clean.length)} of {TEXT_MAX.toLocaleString('en-NZ')}</span>}
         {text && !busy && <Button variant="ghost" onClick={() => setText('')}>Clear</Button>}
       </div>
+      {result('text')}
 
-      {problem && <Alert tone="warning" title="Check this">{problem}</Alert>}
-      {done && <Alert tone="success" title="Sent">{done.text}</Alert>}
       {(!onSendPhoto || !onSendText) && <p className="tb-mac-note">Sign in to the hub to send to your other devices.</p>}
     </section>
   )
