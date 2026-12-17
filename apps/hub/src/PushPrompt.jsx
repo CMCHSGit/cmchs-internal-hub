@@ -1,36 +1,50 @@
-// "Turn on notifications?" — shown on the hub home, on a phone only, until that
-// phone has notifications on. Each device registers separately, so a PC that's
-// on doesn't stop a phone being asked. It's the same opt-in as the schedule's
-// own card: one tap, the phone asks, and it's added to users/{uid}.fcmTokens.
+// The phone's notifications prompt, a card at the bottom of every page (the shell
+// renders it in App.jsx) on a phone that doesn't have them on yet:
+//   ask      "Turn on notifications?": one tap, the phone asks, and this phone is
+//            added to users/{uid}.fcmTokens. The same opt-in as Settings and the
+//            schedule's card.
+//   install  an iPhone using the hub in Safari: iOS only offers notifications to
+//            the hub added to the Home Screen and opened from there, so it says how.
+//   blocked  turned off for the hub in the phone's settings: says where to allow them.
+// It checks when the hub opens and again each time it's come back to (switched
+// back to from another app, or the screen turned back on). "Not now" hides it for
+// the rest of that day, so it asks again the next day, until that phone is on.
+// The rules are in push-prompt.js (tested).
 //
 // Never on a PC (notifications there only arrive while the browser is open).
-// Also left out when it can't help: an iPhone that hasn't added the hub to its
-// Home Screen (iOS only offers push there), notifications already blocked for
-// the site, or this phone already on. "Not now" hides it on this phone for a
-// week.
-//
-// One phone registration covers every tool: the staff schedule's reminders,
-// and the demo tracker's, which the Simpro proxy sends to these same phones
-// (backend/apps-script/proxy, "HUB PUSH"). Admin's switches decide which of
-// them a person actually gets.
+// Each device registers separately, so a PC that's on doesn't stop a phone being
+// asked. One phone registration covers every tool; the switches in Settings →
+// Your notifications (and an admin's, in Everyone's notifications) decide which
+// a person actually gets.
 import { useEffect, useState } from 'react'
 import Icon from './Icon.jsx'
+import { iosDevice, isIOS, isPhone, promptFor, snoozedToday, statusFor } from './push-prompt.js'
 
 const SNOOZE_KEY = 'hub:push_prompt_snoozed'
-const SNOOZE_MS = 7 * 24 * 60 * 60 * 1000
 // The schedule's "on for this device" flag (apps/schedule/src/utils/push.js).
 // Its checks are repeated here, not imported: that file brings the schedule's
 // whole Firebase setup with it, which the hub's first load doesn't need.
 const ENABLED_KEY = 'schedule:push_enabled'
 
-// iPads report themselves as Macs; the touch screen gives them away.
-const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
-const isPhone = () => isIOS() || /android/i.test(navigator.userAgent)
+/** This device, as push-prompt.js reads it. */
+function deviceEnv() {
+  let enabled = false
+  try { enabled = localStorage.getItem(ENABLED_KEY) === '1' } catch { /* private mode: not on */ }
+  const notification = 'Notification' in window
+  return {
+    ua: navigator.userAgent,
+    touchPoints: navigator.maxTouchPoints || 0,
+    standalone: window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true,
+    notification,
+    serviceWorker: 'serviceWorker' in navigator,
+    permission: notification ? Notification.permission : 'default',
+    enabled,
+  }
+}
 
 function canUsePush() {
-  if (!isPhone() || !('Notification' in window) || !('serviceWorker' in navigator)) return false
-  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true
-  return !(isIOS() && !standalone) // iOS: Home Screen only
+  const env = deviceEnv()
+  return isPhone(env) && env.notification && env.serviceWorker && !(isIOS(env) && !env.standalone) // iOS: Home Screen only
 }
 
 // On here already, whether turned on from this prompt, Settings or the schedule's card.
@@ -41,22 +55,23 @@ export function pushEnabledOnThisDevice() {
 /**
  * This device and notifications, for Settings: 'on', 'off' (can be turned on),
  * 'install' (an iPhone that hasn't added the hub to its Home Screen),
- * 'blocked' (turned off for the site) or 'computer' (they're for phones).
+ * 'blocked' (turned off for the hub), 'browser' (a phone browser that can't
+ * show them) or 'computer' (they're for phones). See statusFor.
  */
 export function pushStatus() {
-  if (!isPhone() || !('Notification' in window) || !('serviceWorker' in navigator)) return 'computer'
-  if (!canUsePush()) return 'install'
-  if (Notification.permission === 'denied') return 'blocked'
-  return pushEnabledOnThisDevice() ? 'on' : 'off'
+  return statusFor(deviceEnv())
 }
 
 function snoozed() {
-  try { return Date.now() - Number(localStorage.getItem(SNOOZE_KEY) || 0) < SNOOZE_MS } catch { return false }
+  try { return snoozedToday(localStorage.getItem(SNOOZE_KEY)) } catch { return false }
 }
 
 function snooze() {
   try { localStorage.setItem(SNOOZE_KEY, String(Date.now())) } catch { /* shows again next visit */ }
 }
+
+// Turned on from Settings while the card shows: the card goes.
+const ON_EVENT = 'hub:push-on'
 
 // Firestore and messaging are loaded on demand, like today.js, and only for
 // someone the cheap checks above haven't already ruled out.
@@ -66,12 +81,21 @@ async function firebaseParts() {
   return { app, fs, msg, db: (await import('../../../shared/firestore.js')).firestore(app) }
 }
 
-async function shouldAsk(uid) {
-  if (!canUsePush() || Notification.permission === 'denied' || pushEnabledOnThisDevice() || snoozed()) return false
-  const { fs, db } = await firebaseParts()
-  const snap = await fs.getDoc(fs.doc(db, 'users', uid))
-  return snap.exists()
+/** What the card should show now: 'ask', 'install', 'blocked', or null. */
+async function whatToShow(uid) {
+  const kind = promptFor(deviceEnv())
+  if (!kind || snoozed()) return null
+  if (kind !== 'ask') return kind
+  // Turning on saves this phone on the person's record, so only once there is one
+  // (read once, not on every return to the app).
+  if (recordFor !== uid) {
+    const { fs, db } = await firebaseParts()
+    if (!(await fs.getDoc(fs.doc(db, 'users', uid))).exists()) return null
+    recordFor = uid
+  }
+  return 'ask'
 }
+let recordFor = ''
 
 // Same steps as the schedule's enablePush(), against the hub's Firebase app.
 // A step that never answers shows as an error naming it, not "Turning on…" forever.
@@ -131,6 +155,7 @@ export async function enable(uid, onStep = () => {}) {
   if (!token) throw new Error('Couldn’t register this device.')
   await within(15000, 'saving', fs.updateDoc(fs.doc(db, 'users', uid), { fcmTokens: fs.arrayUnion(token) }))
   try { localStorage.setItem(ENABLED_KEY, '1') } catch { /* the schedule's card may show once more */ }
+  window.dispatchEvent(new Event(ON_EVENT))
 }
 
 /**
@@ -152,8 +177,11 @@ async function restoreRegistration(uid) {
   if (token) await fs.updateDoc(fs.doc(db, 'users', uid), { fcmTokens: fs.arrayUnion(token) })
 }
 
+// The card's states that a fresh check may replace (not one mid-way through turning on).
+const RESTING = ['hidden', 'ask', 'install', 'blocked']
+
 export default function PushPrompt({ user }) {
-  const [state, setState] = useState('hidden') // hidden | ask | busy | done | error
+  const [state, setState] = useState('hidden') // hidden | ask | install | blocked | busy | done | error
   const [error, setError] = useState('')
   const [step, setStep] = useState('')
 
@@ -161,10 +189,21 @@ export default function PushPrompt({ user }) {
     if (!user?.uid || user.uid === 'dev') return
     let live = true
     restoreRegistration(user.uid).catch(e => console.warn('[hub] could not re-check this phone for notifications', e))
-    shouldAsk(user.uid)
-      .then(ask => { if (live && ask) setState('ask') })
+    const check = () => whatToShow(user.uid)
+      .then(kind => { if (live) setState(s => (RESTING.includes(s) ? kind || 'hidden' : s)) })
       .catch(e => console.warn('[hub] notification prompt skipped', e))
-    return () => { live = false }
+    check()
+    // Coming back to the hub (from another app, or the phone woken up) checks again: so it asks the next day after a
+    // "Not now" without the app being closed, and goes once notifications were allowed in the phone's settings.
+    const onShow = () => { if (document.visibilityState === 'visible') check() }
+    const onOn = () => setState(s => (RESTING.includes(s) ? 'hidden' : s))
+    document.addEventListener('visibilitychange', onShow)
+    window.addEventListener(ON_EVENT, onOn)
+    return () => {
+      live = false
+      document.removeEventListener('visibilitychange', onShow)
+      window.removeEventListener(ON_EVENT, onOn)
+    }
   }, [user?.uid])
 
   useEffect(() => {
@@ -193,6 +232,29 @@ export default function PushPrompt({ user }) {
     setState('hidden')
   }
 
+  // Nothing to tap here: the next step is in the phone's own menus.
+  if (state === 'install' || state === 'blocked') {
+    const env = deviceEnv()
+    const ios = isIOS(env)
+    return (
+      <div className="push-prompt" role="status">
+        <Icon name="bell" size={20} />
+        <div className="push-prompt-text">
+          {state === 'install'
+            ? <><strong>Get notifications on this {iosDevice(env)}</strong>
+              <span>Add the Internal Hub to your Home Screen: tap Share <Icon name="share-ios" size={14} />, then “Add to Home Screen”. Open it from there and turn notifications on.</span></>
+            : <><strong>Notifications are blocked on this phone</strong>
+              <span>{ios
+                ? 'To get your reminders, turn them on in the iPhone’s Settings: Notifications, then Internal Hub.'
+                : 'To get your reminders, allow notifications for the Internal Hub in the phone’s settings (or the site settings in your browser).'} Then come back here.</span></>}
+        </div>
+        <div className="push-prompt-actions">
+          <button className="btn-ghost-sm" onClick={notNow}>Not now</button>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="push-prompt" role="status">
       <Icon name="bell" size={20} />
@@ -200,7 +262,7 @@ export default function PushPrompt({ user }) {
         {state === 'done' ? <strong>Notifications are on for this device.</strong>
           : state === 'error' ? <><strong>Notifications aren’t on</strong><span>{error}</span></>
           : state === 'busy' && step ? <><strong>Turning on notifications</strong><span>{ENABLE_STEPS[step]} This can take a minute just after installing.</span></>
-          : <><strong>Turn on notifications?</strong><span>So your reminders reach you on this device.</span></>}
+          : <><strong>Turn on notifications?</strong><span>So your reminders, asks and news reach you on this phone.</span></>}
       </div>
       {state !== 'done' && (
         <div className="push-prompt-actions">
