@@ -3,7 +3,7 @@
    up to date here. Import a spreadsheet (Code, Name, Group, Fits; any other column, such as a price, is left
    out), add, change or remove one, and export it to edit and import again. Sets ("ED monitoring": these
    accessories, these many of each) are made here too, or imported from a sheet with Set and Qty columns
-   (a workbook's first sheet, and a sheet called Sets); a loan's picker adds a set in one tap. An accessory
+   (a workbook's first sheet, and a sheet called Sets); not offered on loans since 17 Dec 2026. An accessory
    typed on a loan or into a set (not chosen from the list) goes on the list by itself when that's saved
    (model.js newListItems; store.jsx listTypedAccessories). Every change is one audit line, in counts. The rules are model.js's accessoryListFromRows, mergeAccessoryList,
    mergeAccessorySets and cleanAccessoryList. */
@@ -119,7 +119,7 @@ export default function ManageAccessories({ s, onDone, lib }) {
           <h3 className="eq-h3 eq-grow">Sets</h3>
           <Button size="sm" variant="secondary" disabled={!!busy || !s.accessoryListReady} onClick={() => setEditingSet({ id: '', name: '', lines: [] })}>New set</Button>
         </div>
-        <p className="eq-note">A set is the accessories that usually go together, with how many of each (an ED monitoring set, a SCBU set). The accessory picker on a loan adds a whole set in one tap. To import sets, give the sheet a <b>Set</b> and a <b>Qty</b> column, one row per accessory in a set.</p>
+        <p className="eq-note">A set is the accessories that usually go together, with how many of each (an ED monitoring set, a SCBU set). Sets aren’t offered on a loan at the moment: each loan’s accessories are different, so they’re chosen one by one (Choose a grouping narrows the list). To import sets, give the sheet a <b>Set</b> and a <b>Qty</b> column, one row per accessory in a set.</p>
         {sets.length ? (
           <ul className="eq-picklist">
             {sets.map((set) => { const n = setSize(set); return (
@@ -275,7 +275,7 @@ function EditSet({ s, set, sets, busy, onClose, onSave }) {
       <form className="eq-form" onSubmit={save}>
         <label className="field"><span className="field-label">Name</span><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. ED monitoring" autoFocus={!set.id} /></label>
         <div className="field"><span className="field-label">Accessories and how many of each</span>
-          <AccessoryEditor value={lines} onChange={setLinesNow} s={s} withSets={false} />
+          <AccessoryEditor value={lines} onChange={setLinesNow} s={s} />
         </div>
         {problem && <p className="eq-note eq-problem">{problem}</p>}
         <div className="dialog-actions">

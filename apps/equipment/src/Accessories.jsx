@@ -8,24 +8,23 @@
                     line from the list shows them as text, so nobody retypes them. Something not on the list
                     can still be added as typed (and then edited); saved with a name, it goes on the list too
                     (store.jsx listTypedAccessories), so it's there to choose next time. Quantities with − and +; "As the last ePM
-                    12M loan" adds that loan's list; a set (Manage › Accessories, e.g. "ED monitoring") is
-                    added in one tap, all its accessories with their quantities, and shows added (model.js
-                    hasSet); tapping it again takes them back off (removeSet). "Choose a grouping" narrows
-                    the list to one of its groups (Anaesthesia Accessories, ECG…; accessoryGroups), × or All
-                    groupings for the whole list again.
+                    12M loan" adds that loan's list. "Choose a grouping" narrows the list to one of its groups
+                    (Anaesthesia Accessories, ECG…; accessoryGroups), × or All groupings for the whole list
+                    again. Sets (Manage › Accessories) aren't offered here since 17 Dec 2026: each loan's
+                    accessories are different (Peter). model.js addSet / hasSet / removeSet are kept for if
+                    they come back.
    AccessoryList    the list on a loan card, read only.
    AccessoryNotesHint  under a notes box: accessories written in the notes (model.js accessoryWordsIn) belong
                     in the accessory list, so they're packed, printed and checked back; a button to go there. */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Check, ChevronDown, Minus, Plus, X } from 'lucide-react'
+import { ChevronDown, Minus, Plus, X } from 'lucide-react'
 import { Button } from '../../../shared/ui/index.jsx'
-import { accessoryCatalogue, accessoryChoices, accessoryGroups, accessoryWordsIn, addSet, cleanAccessories, hasSet, lastAccessoriesFor, listedAccessory, removeSet, setSize } from './model.js'
+import { accessoryCatalogue, accessoryChoices, accessoryGroups, accessoryWordsIn, cleanAccessories, lastAccessoriesFor, listedAccessory } from './model.js'
 
 const SHOW_MAX = 200 // options drawn at once; typing narrows the rest
 
-export function AccessoryEditor({ value = [], onChange, s, models = [], notKey = '', withSets = true }) {
+export function AccessoryEditor({ value = [], onChange, s, models = [], notKey = '' }) {
   const list = s.accessoryList || []
-  const sets = withSets ? s.accessorySets || [] : []
   const catalogue = useMemo(() => accessoryCatalogue(s.loanDocs, list), [s.loanDocs, list])
   const [q, setQ] = useState('')
   // A grouping chosen (Anaesthesia Accessories, ECG…): the list shows only it; '' for the whole list.
@@ -67,19 +66,6 @@ export function AccessoryEditor({ value = [], onChange, s, models = [], notKey =
 
   return (
     <div className="eq-acc">
-      {sets.length > 0 && (
-        <div className="eq-acc-sets" role="group" aria-label="Accessory sets">
-          <span className="eq-small eq-acc-sets-label">Add a set:</span>
-          {/* Added, a set shows ticked with an ×: tapping it again takes its accessories back off. */}
-          {sets.map((set) => { const n = setSize(set), on = hasSet(value, set); return (
-            <button key={set.id} type="button" className={`tag eq-acc-set${on ? ' tag-selected' : ''}`} aria-pressed={on}
-              onClick={() => onChange(on ? removeSet(value, set) : addSet(value, set, list))}
-              title={on ? `Take the ${set.name} accessories off` : `Add ${n.lines} accessories, ${n.pieces} pieces`}>
-              {on ? <Check size={12} aria-hidden="true" /> : <Plus size={12} aria-hidden="true" />} {set.name} ({n.pieces}){on && <X size={12} aria-hidden="true" className="eq-acc-set-x" />}
-            </button>
-          ) })}
-        </div>
-      )}
       {lastSets.length > 0 && (
         <div className="eq-acc-sets">
           {lastSets.map((x) => (
