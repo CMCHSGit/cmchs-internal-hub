@@ -25,17 +25,19 @@ export function parseNibp(b, desp, since = null) {
   return out.sort((a, b2) => a.t - b2.t)
 }
 
-/** Fields whose meaning is confirmed against Mindray's viewer. */
-const NAMED = { 35: 'Last name', 36: 'First name', 37: 'Medical ID' }
+/** Fields whose meaning is confirmed against Mindray's viewer (31: weight in kg, a 32-bit float, 56.0 on its Patient Mgt. tab, 17-Dec-2026). */
+const NAMED = { 31: 'Weight', 35: 'Last name', 36: 'First name', 37: 'Medical ID' }
 
 /**
- * The patient's details: `{ lastName, firstName, medicalId, name, other: [{ id, value }] }`. `other` lists the
- * filled-in fields not yet matched to a name on Mindray's screen, by number, so nothing is hidden or mislabelled.
+ * The patient's details: `{ lastName, firstName, medicalId, name, weight (kg) | null, other: [{ id, value }] }`. `other`
+ * lists the filled-in fields not yet matched to a name on Mindray's screen, by number, so nothing is hidden or mislabelled.
  */
 export function parseInfo(b, desp) {
   if (!b || b.length < 512 + 8) return null
   const r = readRecord(b, 512, desp)
   const lastName = r.text(35), firstName = r.text(36), medicalId = r.text(37)
+  const w = r.float(31)
+  const weight = w != null && w > 0 && w < 1000 ? Math.round(w * 10) / 10 : null
   const other = []
   for (const f of desp.fields) {
     if (NAMED[f.id] || f.size === 12 || f.size === 17 || f.size === 6) continue // dates not yet decoded, and the monitor's own network ids
@@ -44,5 +46,5 @@ export function parseInfo(b, desp) {
       if (v && /^[\x20-\x7e -￿]+$/.test(v) && !/[�]/.test(v)) other.push({ id: f.id, value: v })
     }
   }
-  return { lastName, firstName, medicalId, name: [lastName, firstName].filter(Boolean).join(' '), other }
+  return { lastName, firstName, medicalId, name: [lastName, firstName].filter(Boolean).join(' '), weight, other }
 }

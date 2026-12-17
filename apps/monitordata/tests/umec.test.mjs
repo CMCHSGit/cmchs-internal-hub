@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { parseDesp, readRecord } from '../src/umec/desp.js'
 import { parseModules, trendLayout } from '../src/umec/modules.js'
 import { trendColumns, parseTrend, combineTrends } from '../src/umec/trend.js'
-import { parseEvents, eventSnapshot, eventWaves, levelName } from '../src/umec/events.js'
+import { parseEvents, eventSnapshot, eventWaves, levelName, priorityOf, typeOf, ARR_NAMES } from '../src/umec/events.js'
 import { parseNibp, parseInfo } from '../src/umec/records.js'
 import { findPatients, openPatient, summarisePatient } from '../src/umec/export.js'
 import { paramFor } from '../src/umec/labels.js'
@@ -102,7 +102,7 @@ test('resolutions combine: the finest where it exists, coarser ones only before 
 })
 
 const ALM = desp([[1, 4], [2, 1], [3, 4], [15, 4], [16, 64], [94, 4], [96, 4], [19, 4], [20, 4], [21, 4], [22, 1], [23, 1], [24, 1]])
-const ARR = desp([[1, 4], [2, 1], [60, 4], [19, 4], [20, 4], [21, 4]])
+const ARR = desp([[1, 4], [2, 1], [60, 4], [19, 4], [20, 4], [21, 4], [133, 4]])
 const ecg = Array.from({ length: 4096 }, (_, k) => 2048 + (k % 256 < 8 ? 600 : 0))
 const pleth = Array.from({ length: 960 }, (_, k) => 100 + Math.round(40 * Math.sin(k / 10)))
 
@@ -146,6 +146,32 @@ test('arrhythmia events carry a code, not text', () => {
   assert.deepEqual(ev.nibp, [null, null, null])
 })
 
+test('levels: alarm field 2 = 3 is MED; an arrhythmia’s own priority is field 133, 6 = HIGH (ASYSTOLE)', () => {
+  const file = eventFile([
+    { seq: 1, rec: record(ARR, { 1: T0 + 5, 2: 3, 60: 1, 133: 6 }) },
+    { seq: 2, rec: record(ARR, { 1: T0 + 9, 2: 3, 60: 22, 133: 3 }) },
+  ])
+  const [asys, other] = parseEvents(file, parseDesp(ARR.file), 'arr')
+  assert.equal(asys.level, 6); assert.equal(priorityOf(asys), 'HIGH'); assert.equal(levelName(asys), 'HIGH')
+  assert.equal(ARR_NAMES[asys.code], 'ASYSTOLE')
+  assert.equal(priorityOf(other), ''); assert.equal(levelName(other), 'Level 3') // not matched on Mindray’s screen yet
+  assert.equal(levelName({ kind: 'alarm', level: 3 }), 'MED')
+  assert.equal(levelName(3), 'MED')
+  assert.equal(levelName(1), 'Level 1')
+  assert.equal(typeOf(asys), 'ARR Analysis')
+})
+
+test('an alarm’s type, as Mindray’s Alarm Type list groups them, from its message', () => {
+  const t = (text) => typeOf({ kind: 'alarm', text })
+  assert.equal(t('HR Too High'), 'ECG')
+  assert.equal(t('RR Too High'), 'RESP')
+  assert.equal(t('SpO2 Too Low'), 'SpO2')
+  assert.equal(t('NIBP-S Too High'), 'NIBP')
+  assert.equal(t('T1 Too High'), 'TEMP')
+  assert.equal(t('EtCO2 Too High'), 'CO2')
+  assert.equal(t('Something new'), 'Other')
+})
+
 const NIBPD = desp([[1, 4], [80, 4], [81, 1], [80, 4, 1], [81, 1, 1], [80, 4, 2], [81, 1, 2], [80, 4, 3], [81, 1, 3]])
 const nibpRec = (t, S, D, M, PR, dFlag = 0) => record(NIBPD, { 1: t, 80: S, '80.1': D, '81.1': dFlag, '80.2': M, '80.3': PR })
 
@@ -156,11 +182,13 @@ test('NIBP: systolic, diastolic, mean and pulse rate in that order, with alarm f
 
 const INFO = desp([[49, 4], [31, 4], [33, 12], [35, 31], [36, 31], [37, 31], [48, 17], [54, 31]])
 
-test('patient details: names and medical ID, other filled-in text listed by number', () => {
-  const p = parseInfo(fileOf(record(INFO, { 35: 'Testpatient', 36: 'Alex', 37: 'TEST-001', 54: 'Ward X' })), parseDesp(INFO.file))
+test('patient details: names, medical ID and weight (a float, kg), other filled-in text listed by number', () => {
+  const p = parseInfo(fileOf(record(INFO, { 35: 'Testpatient', 36: 'Alex', 37: 'TEST-001', 54: 'Ward X', 31: { f32: 56 } })), parseDesp(INFO.file))
   assert.equal(p.name, 'Testpatient Alex')
   assert.equal(p.medicalId, 'TEST-001')
+  assert.equal(p.weight, 56)
   assert.deepEqual(p.other, [{ id: 54, value: 'Ward X' }])
+  assert.equal(parseInfo(fileOf(record(INFO, { 35: 'Testpatient' })), parseDesp(INFO.file)).weight, null)
 })
 
 test('the NIBP module is named by place, since its ids repeat', () => {

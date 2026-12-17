@@ -34,9 +34,9 @@ export function csvCell(v) {
 export const csv = (rows) => rows.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n'
 
 /** Hands the person a file they asked for (an export of what they are looking at). */
-export function download(name, text, type = 'text/csv') {
+export function download(name, text, type = 'text/csv', bom = true) {
   // The BOM keeps Excel reading accented letters as UTF-8.
-  const blob = new Blob(['﻿', text], { type: type + ';charset=utf-8' })
+  const blob = new Blob(bom ? ['﻿', text] : [text], { type: type + ';charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url; a.download = name
