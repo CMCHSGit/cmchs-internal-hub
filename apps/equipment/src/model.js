@@ -1865,6 +1865,29 @@ export function setLines(set, list = []) {
 /** A set added to a loan's accessories: its lines put in, quantities added to any of the same already there. */
 export const addSet = (value, set, list = []) => cleanAccessories([...(value || []), ...setLines(set, list)])
 
+/** Whether a loan's accessories have a set (a grouping) in them: every line of it, at least its quantity. Its button shows it chosen. */
+export function hasSet(value, set) {
+  const lines = cleanAccessories(set?.lines)
+  if (!lines.length) return false
+  const have = new Map(cleanAccessories(value).map((a) => [accessoryKey(a), a.qty]))
+  return lines.every((l) => (have.get(accessoryKey(l)) || 0) >= l.qty)
+}
+
+/**
+ * A set (a grouping) taken back off: each of its lines' quantities taken from the same line on the loan, a line
+ * left with none dropped; what else was added stays. (From stock is never more than what's left.)
+ */
+export function removeSet(value, set) {
+  const take = new Map(cleanAccessories(set?.lines).map((l) => [accessoryKey(l), l.qty]))
+  return cleanAccessories(value).flatMap((a) => {
+    const qty = a.qty - (take.get(accessoryKey(a)) || 0)
+    if (qty === a.qty) return [a]
+    if (qty <= 0) return []
+    const { stock, ...rest } = a
+    return [{ ...rest, qty, ...(stock ? { stock: Math.min(stock, qty) } : {}) }]
+  })
+}
+
 /** How big a set is, for its button: lines and pieces. */
 export const setSize = (set) => { const lines = cleanAccessories(set?.lines); return { lines: lines.length, pieces: lines.reduce((n, l) => n + l.qty, 0) } }
 

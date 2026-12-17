@@ -463,8 +463,14 @@ textarea.eq-autotext { overflow-y: hidden; }
 
 /* A loan's accessories (Accessories.jsx): code, name and quantity. */
 .eq-acc { display: flex; flex-direction: column; gap: 8px; }
+/* Add accessories / Remove accessories (Accessories.jsx AccessoriesSwitch) in place of a tick box. */
+.eq-acc-add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.eq-acc-add .eq-small { margin: 0; }
+.eq-acc-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-bottom: 8px; }
+.eq-acc-head .eq-small { margin: 0; }
 .eq-acc-sets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .eq-acc-sets-label { display: inline; margin: 0 2px 0 0; }
+.eq-acc-set-x { margin-left: 2px; opacity: 0.85; } /* a chosen grouping: tap to take it off */
 .eq-acc-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .eq-acc-table th { text-align: left; font-weight: 600; font-size: 12px; color: var(--text-muted); padding: 4px 6px; border-bottom: 1px solid var(--border); }
 .eq-acc-table td { padding: 4px 6px; border-bottom: 1px solid var(--border); vertical-align: middle; }

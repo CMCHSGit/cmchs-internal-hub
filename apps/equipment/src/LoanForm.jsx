@@ -21,7 +21,7 @@
    (ChecklistTicks.jsx: what the loan needs, ticked on New loan or here, with
    Select all), kept on the form and printed with it as Needed. */
 import AutoText from './AutoText.jsx'
-import { AccessoryEditor, AccessoryNotesHint } from './Accessories.jsx'
+import { AccessoriesSwitch, AccessoryEditor, AccessoryNotesHint } from './Accessories.jsx'
 import ChecklistTicks from './ChecklistTicks.jsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FileText, Plus, Printer, Send, X } from 'lucide-react'
@@ -177,8 +177,9 @@ export default function LoanForm({ s, docKey, doc, info, items, finishing = null
           </Alert>
         )}
         <div className="field">
-          <label className="eq-check"><input type="checkbox" checked={withAcc} onChange={(e) => { setWithAcc(e.target.checked); setEdited(true) }} /> Accessories (cuffs, sensors, leads…) by code and quantity</label>
-          {withAcc && <AccessoryEditor value={f.accessories} onChange={(list) => { setF((x) => ({ ...x, accessories: list })); setEdited(true) }} s={s} models={models} notKey={docKey} />}
+          <AccessoriesSwitch on={withAcc} onChange={(on) => { setWithAcc(on); setEdited(true) }} title="Accessories">
+            <AccessoryEditor value={f.accessories} onChange={(list) => { setF((x) => ({ ...x, accessories: list })); setEdited(true) }} s={s} models={models} notKey={docKey} />
+          </AccessoriesSwitch>
         </div>
         <ChecklistTicks lists={lists} checks={f.checks} onChange={setChecks} />
         <div className="field"><label className="field-label" htmlFor="eq-lf-notes">Notes</label><AutoText id="eq-lf-notes" rows={2} value={f.notes} onChange={set('notes')} />

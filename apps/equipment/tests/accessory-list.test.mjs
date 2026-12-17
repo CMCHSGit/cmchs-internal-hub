@@ -93,6 +93,29 @@ test('sets: read from a sheet with Set and Qty columns; codes alone keep the lis
   assert.deepEqual(cleanAccessorySets([{ name: ' ', lines: [] }, { name: 'B', lines: [{ code: 'Q', qty: 0 }] }]).map((s) => [s.name, s.lines[0].qty]), [['B', 1]])
 })
 
+test('groupings: chosen shows as chosen; taken off again, only its quantities come off', async () => {
+  const { addSet, hasSet, removeSet } = await import('../src/model.js')
+  const ed = { id: 'set_ed', name: 'ED monitoring', lines: [{ code: '0010-30-12257', qty: 4 }, { code: '0010-10-12202', qty: 2 }] }
+  const scbu = { id: 'set_scbu', name: 'SCBU', lines: [{ code: '0010-10-12202', qty: 1 }] }
+  const typed = [{ code: '0010-30-12257', name: 'NIBP cuff', qty: 1 }, { code: '', name: 'Trolley', qty: 1 }]
+  assert.ok(!hasSet(typed, ed), 'not chosen yet')
+  const both = addSet(addSet(typed, ed, [cuff]), scbu)
+  assert.ok(hasSet(both, ed) && hasSet(both, scbu))
+  // ED taken off: its 4 cuffs and 2 leads come off; the cuff typed before, the trolley and SCBU's lead stay.
+  const off = removeSet(both, ed)
+  assert.deepEqual(off.map((l) => [l.code || l.name, l.qty]), [['0010-30-12257', 1], ['Trolley', 1], ['0010-10-12202', 1]])
+  assert.ok(!hasSet(off, ed) && hasSet(off, scbu))
+  // Chosen then taken off with nothing else there: none left.
+  assert.deepEqual(removeSet(addSet([], ed), ed), [])
+  // A quantity turned down below the grouping's no longer shows it chosen; taking it off then drops that line.
+  const fewer = addSet([], ed).map((l) => (l.code === '0010-30-12257' ? { ...l, qty: 2 } : l))
+  assert.ok(!hasSet(fewer, ed))
+  assert.deepEqual(removeSet(fewer, ed), [])
+  // From stock is never more than what's left.
+  assert.deepEqual(removeSet([{ code: '0010-30-12257', name: 'NIBP cuff', qty: 5, stock: 5 }], ed), [{ code: '0010-30-12257', name: 'NIBP cuff', qty: 1, stock: 1 }])
+  assert.ok(!hasSet([], { name: 'Empty', lines: [] }))
+})
+
 test('accessories typed on a loan go on the list: named, not there already, not on the loan before; group from the name', async () => {
   const { newListItems, accessoryGroupFor } = await import('../src/model.js')
   const list = [cuff, { code: 'CHS4050', name: 'Masimo RD SET DCI, Adult Reuseable Finger Sensor', group: 'SpO2', models: [] }]
