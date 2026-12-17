@@ -20,7 +20,7 @@ import { cutover, isLocal, loadCutover, onFirestore, read, watch, watchCutover, 
 import { changeAccessoryList as saveAccessoryList, commit as fsCommit, watchAccessoryList } from './db-firestore.js'
 import {
   activateBookings, applyImport, cleanAccessoryList, cleanAccessorySets, importRetiredRows, kitFromNewAssets, planAddAssets, teamFrom, countEquipment, itemProblem, oldDate, restoreRetired, retireEquipment, saveItemEquipment, deleteLoanEquipment, existingLoanMatch, formChanges, formDoc, formRows, loanFormHtml, planAddItems, planNewLoan, planTransfer, rowsWithAdded, rowsWithout, DEMO_TYPES, editBooking, editEquipment, extendEquipment, fmtDate, legacyLoanDocKey, loanAM, loanDocKey, memberFor, metaKey, newBatchId, newId, nzDate, nzNow,
-  checklistsFor, cleanChecklists, cleanChecks, isTeamEmail, jobNumber, readinessKey, reportKeysOf, returnEquipment, returnFollowUps, toISO, withReadiness, queuedFormEmail, formEmailSent, cleanAccessories, newListItems, formOverStored, mergeAccessories, extendedForm, extendsBooking, extendedBookings,
+  checklistsFor, cleanChecklists, cleanChecks, cleanMounts, mountQuestions, isTeamEmail, jobNumber, readinessKey, reportKeysOf, returnEquipment, returnFollowUps, toISO, withReadiness, queuedFormEmail, formEmailSent, cleanAccessories, newListItems, formOverStored, mergeAccessories, extendedForm, extendsBooking, extendedBookings,
 } from './model.js'
 
 const Store = createContext(null)
@@ -724,13 +724,17 @@ export function StoreProvider({ children }) {
     // Checklist ticks (ChecklistTicks.jsx): what the account manager ticked as needed on New loan; the loan form opens with them.
     const checks = cleanChecks(f.checks)
     if (checks.length) doc.checks = checks
+    // How each patient monitor is to be mounted (MountingQuestions.jsx), if the account manager said.
+    const mounts = cleanMounts(f.mounts)
+    if (mounts.length) doc.mounts = mounts
     try { await write('loanDocs/' + enc(batchId), doc); setState((s) => ({ ...s, loanDocs: { ...s.loanDocs, [batchId]: doc } })) } catch (e) { console.warn('[equipment] loan form not saved', e) }
     if (doc.accessories) await listTypedAccessories(doc.accessories, [], `the new loan for ${doc.loanTo}`) // typed ones go on the list too
     // Its form email, queued until the loan form sends it, so the proxy sends it if the browser never does (queuedFormEmail).
     if (!testMode && !isLocal && f.email) {
       const queued = queuedFormEmail({ loanTo: doc.loanTo, location: doc.location, startDate: doc.startDate, endDate: doc.endDate, accountManager: doc.accountManager,
         contactNumber: doc.contactNumber, rows: formRows(doc, plan.loaned, plan.equipment), notes: doc.notesCell, shipping: doc.authCell, items: plan.loaned, longTerm: doc.longTerm, accessories: doc.accessories,
-        checklists: checklistsFor(latest.current.checklists, { demoType: doc.demoType, models: plan.loaned.map((e) => e.Model) }, doc.checks) }, { to: f.email, name: f.am })
+        checklists: checklistsFor(latest.current.checklists, { demoType: doc.demoType, models: plan.loaned.map((e) => e.Model) }, doc.checks),
+        mounting: mountQuestions(plan.loaned.map((e) => e.Model), doc.mounts) }, { to: f.email, name: f.am })
       try { await patchMeta(batchId, { formEmail: queued }) } catch (e) { console.warn('[equipment] form email not queued', e) }
     }
     if (f.demoType) await addDemoType(f.demoType)

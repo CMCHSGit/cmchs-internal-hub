@@ -515,6 +515,13 @@ textarea.eq-autotext { overflow-y: hidden; }
 .eq-lf-checklist legend { padding: 0 6px; }
 .eq-lf-checklist legend .eq-small { display: inline; font-weight: 400; margin-left: 6px; }
 .eq-lf-checklist .eq-check { min-height: 36px; }
+/* Mounting (MountingQuestions.jsx): each monitor, then Roll stand / Wall mount, and GCX / Amico once wall mounted. */
+.eq-mounts { display: flex; flex-direction: column; gap: 8px; }
+.eq-mount { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 36px; }
+.eq-mount-name { min-width: 88px; }
+.eq-mount-choices { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.eq-mount-on { display: inline; margin: 0 2px; }
+.eq-lf-mounting { display: block; }
 /* Select all / Clear all on a checklist (ChecklistTicks.jsx), its own row above the items. */
 .eq-cl-all { grid-column: 1 / -1; display: flex; margin: 0 0 2px; }
 /* Manage › Checklists: the items typed or pasted, and what was read from them. */

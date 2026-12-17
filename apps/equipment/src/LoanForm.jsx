@@ -23,10 +23,11 @@
 import AutoText from './AutoText.jsx'
 import { AccessoriesSwitch, AccessoryEditor, AccessoryNotesHint } from './Accessories.jsx'
 import ChecklistTicks from './ChecklistTicks.jsx'
+import MountingQuestions from './MountingQuestions.jsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FileText, Plus, Printer, Send, X } from 'lucide-react'
 import { Alert, Button, Dialog } from '../../../shared/ui/index.jsx'
-import { checklistsFor, cleanAccessories, fmtDate, formAssetsNotOnLoan, formFromDoc, loanFormHtml, loanFormRtf, rowsWithout, toISO } from './model.js'
+import { checklistsFor, mountQuestions, cleanAccessories, fmtDate, formAssetsNotOnLoan, formFromDoc, loanFormHtml, loanFormRtf, rowsWithout, toISO } from './model.js'
 
 export default function LoanForm({ s, docKey, doc, info, items, finishing = null, onClose, onDone }) {
   const [f, setF] = useState(() => formFromDoc(doc, info, items, s.equipment, s.today))
@@ -47,7 +48,10 @@ export default function LoanForm({ s, docKey, doc, info, items, finishing = null
   // Its checklists, with what's ticked: shown here, and printed and emailed with the form.
   const lists = useMemo(() => checklistsFor(s.checklists, { demoType: info.demoType, models }, f.checks), [s.checklists, info.demoType, models, f.checks])
   const setChecks = (checks) => { setF((x) => ({ ...x, checks })); setEdited(true) }
-  const form = useMemo(() => ({ ...f, accessories: withAcc ? cleanAccessories(f.accessories) : [], checklists: lists, items, longTerm: !!info.longTerm }), [f, withAcc, lists, items, info.longTerm])
+  // How each patient monitor on it is to be mounted (MountingQuestions.jsx): shown here, printed and emailed.
+  const mountQs = useMemo(() => mountQuestions(models, f.mounts), [models, f.mounts])
+  const setMounts = (mounts) => { setF((x) => ({ ...x, mounts })); setEdited(true) }
+  const form = useMemo(() => ({ ...f, accessories: withAcc ? cleanAccessories(f.accessories) : [], checklists: lists, mounting: mountQs, items, longTerm: !!info.longTerm }), [f, withAcc, lists, mountQs, items, info.longTerm])
   const formInfo = info
   const notOnLoan = useMemo(() => formAssetsNotOnLoan(f.rows, items, s.equipment), [f.rows, items, s.equipment])
   // For leaving without Save: what's typed now, whether it's unsaved, and whether it was thrown away on purpose.
@@ -181,6 +185,12 @@ export default function LoanForm({ s, docKey, doc, info, items, finishing = null
             <AccessoryEditor value={f.accessories} onChange={(list) => { setF((x) => ({ ...x, accessories: list })); setEdited(true) }} s={s} models={models} notKey={docKey} />
           </AccessoriesSwitch>
         </div>
+        {mountQs.length > 0 && (
+          <fieldset className="eq-lf-checklist eq-lf-mounting">
+            <legend className="field-label">Mounting <span className="eq-small">roll stand, or wall mount on GCX or Amico</span></legend>
+            <MountingQuestions questions={mountQs} mounts={f.mounts} onChange={setMounts} />
+          </fieldset>
+        )}
         <ChecklistTicks lists={lists} checks={f.checks} onChange={setChecks} />
         <div className="field"><label className="field-label" htmlFor="eq-lf-notes">Notes</label><AutoText id="eq-lf-notes" rows={2} value={f.notes} onChange={set('notes')} />
           <AccessoryNotesHint text={f.notes} onUse={withAcc ? null : () => { setWithAcc(true); setEdited(true) }} /></div>
