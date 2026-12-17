@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import {
   DEFAULT_STEPS, NO_DEPARTMENT, mainOf, departmentOf, exportRows, exportHeaders, latestTick, newStepId, progressLabel, progressOf, stateOf, stepsFromText, stepsOf, tickOf, filterItems, groupByDepartment, lastSeen, parseDevices, parseStatus,
   sharedSerials, sortItems, summarise, toCsv, fileSafe, niceStamp, newDevice, findBySerial, matchScan, bestMatches, suggestName, parseManualLines, newOnly,
+  parseTaskLines, detailsOf, compactExport,
 } from '../src/model.js'
 import { NO_FILTER, normaliseView } from '../src/prefs.js'
 
@@ -418,4 +419,53 @@ test('dates and file names', () => {
   assert.equal(niceStamp('2026-10-27'), '27-Oct-2026')
   assert.equal(fileSafe('N1 software upgrade: North Shore / Oct'), 'N1-software-upgrade-North-Shore-Oct')
   assert.equal(fileSafe(''), 'checklist')
+})
+
+// ── A to-do list: plain tasks, no devices ─────────────────────────────────────────────────────────────
+
+test('tasks typed or pasted are whole lines: commas stay in the title, bullets and boxes are dropped', () => {
+  const out = parseTaskLines('Order cables, then email Bob\n- Book the van\n[ ] Print the checklist\n[x] Return the probe\n2) Call Waikato\n\n   \n* \n', { now: 1793000000000, rand: () => 0.5 })
+  assert.deepEqual(out.map((d) => d.name), ['Order cables, then email Bob', 'Book the van', 'Print the checklist', 'Return the probe', 'Call Waikato'])
+  assert.ok(out.every((d) => d.serial === '' && d.department === '' && d.status === '' && /^manual-/.test(d.id)))
+  assert.equal(new Set(out.map((d) => d.id)).size, out.length)
+  assert.deepEqual([...out.map((d) => d.id)].sort(), out.map((d) => d.id), 'the ids sort in the order they were typed')
+  assert.deepEqual(parseTaskLines(''), [])
+  assert.equal(parseTaskLines('x\n'.repeat(900)).length, 500, 'five hundred at most')
+  assert.equal(parseTaskLines('y'.repeat(500))[0].name.length, 200, 'a title is 200 characters at most')
+})
+
+test('a pasted line with tabs is still read as columns, and a title row is skipped', () => {
+  const out = parseTaskLines('Name\tSerial number\tDepartment\nBed 1 monitor\tS-100\tICU\tBay 2\nJust a task')
+  assert.deepEqual(out.map((d) => d.name), ['Bed 1 monitor', 'Just a task'])
+  assert.deepEqual([out[0].serial, out[0].department, out[0].location], ['S-100', 'ICU', 'Bay 2'])
+})
+
+test('a list of plain tasks has no device details or groups; a device or a department shows them', () => {
+  const tasks = parseTaskLines('One\nTwo')
+  assert.deepEqual(detailsOf(tasks), { device: false, groups: false })
+  assert.deepEqual(detailsOf([...tasks, { id: 'x', name: 'N1', serial: 'S-1' }]), { device: true, groups: false })
+  assert.deepEqual(detailsOf([...tasks, { id: 'y', name: 'Two', department: 'ICU' }]), { device: false, groups: true })
+  assert.deepEqual(detailsOf([]), { device: false, groups: false })
+})
+
+test('sorting by date added keeps the order tasks were typed in, even when a batch shares one server time', () => {
+  const same = { toMillis: () => 1793000000000 }
+  const mk = (id, name, addedAt) => ({ id, name, addedAt })
+  const batch = parseTaskLines('Zebra\nApple\nMango', { now: 1793000000000, rand: () => 0.5 }).map((d) => mk(d.id, d.name, same))
+  assert.deepEqual(sortItems([batch[2], batch[0], batch[1]], 'added', 1).map((i) => i.name), ['Zebra', 'Apple', 'Mango'])
+  assert.deepEqual(sortItems(batch, 'added', -1).map((i) => i.name), ['Mango', 'Apple', 'Zebra'])
+  const later = mk('found-zz', 'Later', { toMillis: () => 1793000005000 })
+  const pending = mk('found-aa', 'Just typed, not yet on the server', null)
+  assert.deepEqual(sortItems([pending, later, batch[0]], 'added', 1).map((i) => i.name), ['Zebra', 'Later', 'Just typed, not yet on the server'], 'a task still waiting to sync goes last')
+})
+
+test('an export of plain tasks leaves out the device columns nobody filled in', () => {
+  const items = parseTaskLines('Order cables\nBook the van').map((d, i) => ({ ...d, checks: i ? {} : { done: { byName: 'Ann', at: null } }, note: i ? 'By Friday' : '' }))
+  const out = compactExport(exportHeaders(DEFAULT_STEPS, 'Task'), exportRows(items, DEFAULT_STEPS), DEFAULT_STEPS)
+  assert.deepEqual(out.headers, ['Task', 'Progress', 'Done', 'Done by', 'Done at', 'Note'])
+  assert.deepEqual(out.rows[0].slice(0, 3), ['Order cables', 'Done', 'Yes'])
+  assert.equal(out.rows[1].at(-1), 'By Friday')
+  assert.ok(out.rows.every((r) => r.length === out.headers.length))
+  const withDevice = compactExport(exportHeaders(DEFAULT_STEPS), exportRows([{ ...items[0], serial: 'S-1', department: 'ICU' }], DEFAULT_STEPS), DEFAULT_STEPS)
+  assert.ok(withDevice.headers.includes('Serial number') && withDevice.headers.includes('Department') && !withDevice.headers.includes('Wired MAC'))
 })

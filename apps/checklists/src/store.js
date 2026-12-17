@@ -1,11 +1,12 @@
 /* Checklists — the data, in Firestore (rules/firestore.rules, `checklists`).
 
    A list is one document: checklists/{listId} { name, total, steps, people, teams, createdAt, createdBy,
-   createdByName, importedAt, importedByName }. `steps` are what has to be ticked on every device
+   createdByName, importedAt, importedByName }. `steps` are what has to be ticked on every item
    ([{ id, label }]; a list without any has one, "Done"). `people` (uids) and `teams` are who it is shared
    with, as an ask's are: the person who made it always sees it, and nobody else unless it is shared.
 
-   Its devices are checklists/{listId}/items/{deviceId}: what the spreadsheet said about the device (type,
+   Its items are checklists/{listId}/items/{itemId}. An item is a task (just a `name`) or, on a list made from a
+   device export, a device: what the spreadsheet said about it (type,
    serial, status, department, location, version ...) and, kept apart so a re-import never touches it, what
    people did on site: checks ({ [stepId]: { by, byName, at } }), result ('' | 'notfound', or 'done' on a
    list from before steps), doneBy, doneByName, doneAt and note.
@@ -29,6 +30,10 @@ const UNDONE = { result: '', doneBy: '', doneByName: '', doneAt: null }
 const BLANK_PROGRESS = { ...UNDONE, checks: {}, note: '', noteByName: '' }
 
 const strip = ({ id: _id, ...fields }) => fields
+
+// The fields of an item the owner may rename or move by hand, as short plain text.
+const EDITABLE = ['name', 'department', 'location', 'serial']
+const pick = (fields) => Object.fromEntries(EDITABLE.filter((k) => typeof fields[k] === 'string').map((k) => [k, fields[k].replace(/\s+/g, ' ').trim().slice(0, 200)]))
 
 // List names as the screen last saw them, so the activity log can say which list ("Rename", "Delete" only have an id).
 const listNames = new Map()
@@ -148,6 +153,11 @@ const real = {
     return deleteDoc(doc(db, COL, listId, 'items', itemId))
   },
 
+  /** Changes what an item is called and where it is (its title, group, location, serial number): the owner of the list only (rules). */
+  editItem(listId, itemId, fields) {
+    return updateDoc(doc(db, COL, listId, 'items', itemId), pick(fields))
+  },
+
   /** A device found on site and not on the list. Anyone who can see the list may add one (rules); it is theirs to remove. */
   addDevice(listId, device, { note, stepIds = [], plain = false }, by) {
     const checks = Object.fromEntries(stepIds.map((id) => [id, { ...WHO(by), at: serverTimestamp() }]))
@@ -232,6 +242,7 @@ logged(real, {
   createList: (id, _was, o) => `Made the checklist “${o.name}” with ${o.devices.length} item${o.devices.length === 1 ? '' : 's'}`,
   importInto: (r, was) => `Imported into “${was}”: ${r.added} added, ${r.updated} refreshed`,
   removeItem: (_r, was) => `Removed an item from “${was}”`,
+  editItem: (_r, was) => `Edited an item on “${was}”`,
   addDevice: (_r, was, _id, device, o) => `${o.plain ? 'Added' : 'Found on site and added'} ${device.name || device.serial || 'a device'} on “${was}”`,
   addDevices: (_r, was, _id, devices) => `Added ${devices.length} item${devices.length === 1 ? '' : 's'} to “${was}”`,
   removeList: (_r, was) => `Deleted the checklist “${was}”`,
@@ -276,6 +287,19 @@ function devStore() {
   })
   items.set('sample', seed)
 
+  // A plain to-do list too, so a list of tasks can be tried without a database.
+  const tasks = new Map()
+  ;['Order a new label printer', 'Book the van for Friday', 'Email Waikato about the loan unit', 'Print the install checklist', 'Check the spare batteries', 'Return the borrowed probe']
+    .forEach((name, i) => {
+      const id = 'manual-dev-' + String(i).padStart(3, '0')
+      tasks.set(id, { id, deviceId: '', category: '', model: '', serial: '', name, status: '', statusSince: '', location: '', department: '', deptGuessed: false, version: '', lastSeenAt: '', lastSeenIn: '', ...BLANK_PROGRESS })
+    })
+  lists.set('todo', {
+    id: 'todo', name: 'Sample to-do list (not saved)', total: tasks.size, createdAt: { toMillis: () => Date.now() + 1000, toDate: () => new Date() }, createdBy: 'dev', createdByName: 'Dev User',
+    people: ['dev'], teams: [], manual: true, steps: [{ id: 'done', label: 'Done' }],
+  })
+  items.set('todo', tasks)
+
   const item = (listId, id) => items.get(listId).get(id)
   return {
     watchLists: (me, cb) => watch(() => newestFirst([...lists.values()].filter((l) => l.createdBy === me.uid || (l.people || []).includes(me.uid) || (me.team && (l.teams || []).includes(me.team)))), cb),
@@ -306,6 +330,7 @@ function devStore() {
     async resetItem(listId, itemId) { Object.assign(item(listId, itemId), UNDONE, { checks: {} }); tell() },
     async setNote(listId, itemId, note, by) { Object.assign(item(listId, itemId), { note, noteByName: note ? by.name : '' }); tell() },
     async removeItem(listId, itemId) { items.get(listId).delete(itemId); tell() },
+    async editItem(listId, itemId, fields) { Object.assign(item(listId, itemId), pick(fields)); tell() },
     async addDevice(listId, device, { note, stepIds = [], plain = false }, by) {
       items.get(listId).set(device.id, {
         ...device, ...BLANK_PROGRESS, checks: Object.fromEntries(stepIds.map((s) => [s, { ...WHO(by), at: now() }])), note, noteByName: note ? by.name : '',
@@ -341,6 +366,7 @@ export const markLost = (...a) => impl.markLost(...a)
 export const resetItem = (...a) => impl.resetItem(...a)
 export const setNote = (...a) => impl.setNote(...a)
 export const removeItem = (...a) => impl.removeItem(...a)
+export const editItem = (...a) => impl.editItem(...a)
 export const addDevice = (...a) => impl.addDevice(...a)
 export const addDevices = (...a) => impl.addDevices(...a)
 export const removeList = (...a) => impl.removeList(...a)
