@@ -15,7 +15,7 @@ import TestReports from './TestReports.jsx'
 import { TruckDialog } from './Trucks.jsx'
 import { AccessoryEditor, AccessoryNotesHint } from './Accessories.jsx'
 import { useNarrow } from './useNarrow.js'
-import { addedText, canExtend, cleanAccessories, decodeQueue, demoTypeOptions, formItems, jobNumber, linkTarget, jobOf, loanLabel, managerEmail, matchLoan, transferTargets, loanDocKey, editProblem, extendProblem, fmtDate, fmtWhen, nzNow, nzStampAt, readinessButtons, readinessKey, returnToActiveProblem, suggestedReturnDate } from './model.js'
+import { addedText, canExtend, cleanAccessories, decodeQueue, demoTypeOptions, formItems, handoverFor, jobNumber, linkTarget, jobOf, loanLabel, managerEmail, matchLoan, transferTargets, loanDocKey, editProblem, extendProblem, fmtDate, fmtWhen, nzNow, nzStampAt, readinessButtons, readinessKey, returnToActiveProblem, suggestedReturnDate } from './model.js'
 
 const LABEL = { tested: 'tested', dispatched: 'dispatched', noTestRequired: 'no test required' }
 
@@ -30,7 +30,7 @@ export default function LoanActions({ g, s, trips = [], all = [], go, onDone, st
   const [preset, setPreset] = useState(null)
   useEffect(() => {
     if (!start?.act) return
-    if (['return', 'extend', 'transfer'].includes(start.act)) { setAsking(start.act); setPreset(start) }
+    if (['return', 'extend', 'transfer', 'handover'].includes(start.act)) { setAsking(start.act); setPreset(start) }
     onStarted?.()
   }, [start?.act]) // eslint-disable-line react-hooks/exhaustive-deps
   const rb = readinessButtons(g, { loanMeta: s.loanMeta, today: s.today })
@@ -67,6 +67,8 @@ export default function LoanActions({ g, s, trips = [], all = [], go, onDone, st
   // Every button, by name. A desktop shows them in one row; a phone shows the ones used on site as big buttons in two
   // columns, and the rest under "More" (a loan's own page is where an account manager mostly returns, extends, adds and transfers).
   const reassignNeeded = go && (g.pending || []).length > 0 && g.startDate && g.startDate <= s.today
+  // Its start has come and devices it waits on are on earlier loans: one confirm moves the ones the account manager has.
+  const ho = handoverFor(g, all, s.equipment, s.today)
   const hasItems = g.kind !== 'booking' && g.items.length > 0
   const docKey = g.kind === 'booking' ? g.batchId : loanDocKey(g)
   const accCount = cleanAccessories((s.loanDocs?.[docKey] || g.doc)?.accessories).length
@@ -84,6 +86,7 @@ export default function LoanActions({ g, s, trips = [], all = [], go, onDone, st
     reports: (s.reportKeys || []).includes(readinessKey(g))
       ? <Button key="reports" size="sm" variant="secondary" className="eq-has-reports" disabled={busy} onClick={() => setAsking('reports')}>✔ Test reports</Button>
       : <Button key="reports" size="sm" variant="secondary" disabled={busy} onClick={() => setAsking('reports')}>Test reports</Button>,
+    handover: ho.due && <Button key="handover" size="sm" disabled={busy} onClick={() => setAsking('handover')}>I have the devices ({ho.count})</Button>,
     // Still waiting on devices once its start has come: Transfer on the loan holding them, ready (old: Reassign / transfer, openStuckLoanReassign).
     reassign: reassignNeeded && (
       <Button key="reassign" size="sm" variant="secondary" disabled={busy} onClick={() => {
@@ -98,7 +101,7 @@ export default function LoanActions({ g, s, trips = [], all = [], go, onDone, st
     delete: <Button key="delete" size="sm" variant="ghost" className="eq-danger" disabled={busy} onClick={() => setAsking('delete')}>{g.kind === 'booking' ? 'Cancel booking' : 'Delete'}</Button>,
   }
   const pick = (names) => names.map((n) => btn[n]).filter(Boolean)
-  const main = pick(['reassign', 'extend', 'return', 'transfer', 'add', 'accessories', 'active', 'form'])
+  const main = pick(['handover', 'reassign', 'extend', 'return', 'transfer', 'add', 'accessories', 'active', 'form'])
   const rest = pick(['truck', 'edit', 'longTerm', 'reports', 'copy', 'job', 'delete'])
 
   return (
@@ -112,7 +115,7 @@ export default function LoanActions({ g, s, trips = [], all = [], go, onDone, st
         </>
       ) : (
         <>
-          <div className="eq-actions-row">{[...pick(['extend', 'return']), btn.form, ...pick(['add', 'accessories', 'transfer', 'truck', 'edit', 'active', 'longTerm', 'reports', 'reassign', 'copy', 'job']), btn.delete]}</div>
+          <div className="eq-actions-row">{[...pick(['handover', 'extend', 'return']), btn.form, ...pick(['add', 'accessories', 'transfer', 'truck', 'edit', 'active', 'longTerm', 'reports', 'reassign', 'copy', 'job']), btn.delete]}</div>
           {readiness}
         </>
       )}
@@ -158,6 +161,10 @@ export default function LoanActions({ g, s, trips = [], all = [], go, onDone, st
       {asking === 'add' && (
         <AddDialog g={g} s={s} busy={busy} error={error} onClose={() => { setAsking(null); setError('') }}
           onSave={(nos) => run(() => s.addItems(g, nos), (r) => addedText(g, r))} />
+      )}
+      {asking === 'handover' && (
+        <HandoverDialog g={g} groups={ho.groups} busy={busy} error={error} onClose={() => { setAsking(null); setError('') }}
+          onSave={(picks) => run(() => s.handover(g, picks), (r) => `${plural(r.moved, 'item', 'items')} moved to ${g.loanTo}, from ${r.from.join(', ')}. Anything that went back to the office: scan it in Scan, Return.`)} />
       )}
       {asking === 'transfer' && (
         <TransferDialog g={g} all={all} preset={preset} busy={busy} error={error} onClose={() => { setAsking(null); setError('') }}
@@ -431,6 +438,50 @@ function AddDialog({ g, s, busy, error, onClose, onSave }) {
         <div className="dialog-actions">
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button type="submit" disabled={busy || !picked.length}>{busy ? 'Adding…' : `Add ${plural(picked.length, 'item', 'items')}`}</Button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
+
+/**
+ * "I have the devices" (handoverFor): what a started loan still waits on, by the loan holding it, every one ticked.
+ * Confirming moves the ticked ones onto this loan in one go; an unticked one stays waiting, and so does anything that
+ * went back to the office (it's returned by scanning it, which also starts anything waiting for it).
+ */
+function HandoverDialog({ g, groups, busy, error, onClose, onSave }) {
+  const [picked, setPicked] = useState(() => new Set(groups.flatMap((x) => x.items.map((e) => e.id))))
+  const toggle = (id) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  const picks = groups.map((x) => ({ from: x.from, nos: x.items.filter((e) => picked.has(e.id)).map((e) => e.CHSAssetNo) }))
+  const n = picks.reduce((c, x) => c + x.nos.length, 0)
+  const total = groups.reduce((c, x) => c + x.items.length, 0)
+  return (
+    <Dialog title={`Do you have the devices for ${g.loanTo}?`}
+      description="They’re still listed on earlier loans. Confirm the ones you have and they move to this loan in one go. Untick anything you don’t have, or that went back to the office: scan that in Scan, Return."
+      onClose={onClose} width={560}>
+      <form className="eq-form" onSubmit={(e) => { e.preventDefault(); if (n) onSave(picks) }}>
+        <div className="eq-actions-row">
+          <Button size="sm" variant="ghost" onClick={() => setPicked(new Set(groups.flatMap((x) => x.items.map((e) => e.id))))}>All</Button>
+          <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())}>None</Button>
+        </div>
+        {groups.map((x) => (
+          <div key={x.key}>
+            <h3 className="eq-h3">From {x.from.loanTo}{x.from.location ? `, ${x.from.location}` : ''}{x.from.am ? ` · ${x.from.am}` : ''}</h3>
+            <ul className="eq-picklist">
+              {x.items.map((e) => (
+                <li key={e.id}><label className="eq-pick">
+                  <input type="checkbox" checked={picked.has(e.id)} onChange={() => toggle(e.id)} />
+                  <span><span className="eq-strong">{e.CHSAssetNo}</span> {e.Model || e.Description}</span>
+                </label></li>
+              ))}
+            </ul>
+          </div>
+        ))}
+        {n < total && <p className="eq-note">{plural(total - n, 'device stays', 'devices stay')} waiting on {g.loanTo}.</p>}
+        {error && <Alert tone="critical" title="Not moved">{error}</Alert>}
+        <div className="dialog-actions">
+          <Button variant="ghost" onClick={onClose}>Not yet</Button>
+          <Button type="submit" disabled={busy || !n}>{busy ? 'Moving…' : n === total ? `Yes, I have all ${plural(n, 'device', 'devices')}` : `Move ${plural(n, 'device', 'devices')}`}</Button>
         </div>
       </form>
     </Dialog>

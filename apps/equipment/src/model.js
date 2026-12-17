@@ -1216,6 +1216,22 @@ export function reassignGroups(g, all, equipment = [], today = nzDate()) {
   return groups
 }
 
+/**
+ * "I have the devices" (the account manager's one confirm when a loan starts): everything loan or booking `g`
+ * is still waiting on that is held by another loan, grouped by the loan holding it, each with its devices, in the
+ * order `g` lists them. A device in the office, or booked to someone from after `g` ends, isn't here (nothing
+ * to confirm: the first starts by itself, the second doesn't hold `g` up). Nothing is returned for a loan that
+ * hasn't started: its start date is when the question is asked. `due` is whether to ask now.
+ * [{ key: 'loan:…', from, items: [equipment], nos }]; `count` is the devices in all of them.
+ */
+export function handoverFor(g, all, equipment = [], today = nzDate()) {
+  const started = !!g && !!g.startDate && g.startDate <= today
+  const groups = started
+    ? reassignGroups(g, all, equipment, today).map((x) => ({ ...x, items: x.nos.map((no) => x.from.items.find((i) => i.CHSAssetNo === no)).filter(Boolean) })).filter((x) => x.items.length)
+    : []
+  return { due: groups.length > 0, groups, count: groups.reduce((n, x) => n + x.items.length, 0) }
+}
+
 /** A holder's remaining stops as the address carries them (?queue=): '[["loan:b2","100112,100374"], …]'. */
 export const encodeQueue = (groups) => (groups.length ? JSON.stringify(groups.map((x) => [x.key, x.nos.join(',')])) : undefined)
 export function decodeQueue(text) {
@@ -3255,18 +3271,27 @@ export const loanToken = (loanTo, endDate) => btoa(encodeURIComponent(loanTo + '
  * Where an address from outside lands, from its query (old links, kept
  * working): ?tab=…; ?newLoan=1&ref=…&loanTo=…&location=…&start=…&end=…&notes=…
  * (the project tracker); ?return= / ?extend= (a loan's token: that loan, its
- * Return or Extend open); ?reassign=<booking> (a booking waiting on devices:
+ * Return or Extend open); ?handover=<BatchID> (a loan or booking that has started and waits on devices:
+ * that loan, "I have the devices" open); ?reassign=<booking> (a booking waiting on devices:
  * the loan they're on, Transfer open with them ticked and the booking chosen);
  * ?open=<BatchID> (a reminder about one loan: that loan, open).
  * Returns { view, params, note } or null for nothing to do.
  */
-export function linkTarget(search, sections, upcoming = [], equipment = []) {
+export function linkTarget(search, sections, upcoming = [], equipment = [], today = nzDate()) {
   const p = new URLSearchParams(search || '')
   const all = [...sections.needsReassign, ...sections.current, ...sections.longTerm, ...sections.upcoming]
   const tabs = { loans: 'loans', database: 'equipment', scan: 'scan', calendar: 'calendar', history: 'history', retired: 'manage', import: 'manage', settings: 'manage' }
   if (p.get('newLoan') === '1') {
     const params = { ref: p.get('ref') || '', loanTo: p.get('loanTo') || '', location: p.get('location') || '', start: p.get('start') || '', end: p.get('end') || '', notes: p.get('notes') || '' }
     return { view: 'new', params: Object.fromEntries(Object.entries(params).filter(([, v]) => v)) }
+  }
+  // ?handover=<booking or loan BatchID> (the stuck-loan push, Overview): that loan, "I have the devices" open.
+  const handover = p.get('handover')
+  if (handover) {
+    const g = all.find((x) => x.batchId === handover || x.key === handover)
+    if (!g) return { view: 'loans', params: {}, note: 'That booking has gone: it may already be sorted.' }
+    if (!handoverFor(g, all, equipment, today).due) return { view: 'loans', params: { open: g.kind + ':' + g.key }, note: `Nothing is holding up ${g.loanTo} any more.` }
+    return { view: 'loans', params: { open: g.kind + ':' + g.key, act: 'handover' } }
   }
   const reassign = p.get('reassign')
   if (reassign) {
