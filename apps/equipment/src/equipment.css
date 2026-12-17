@@ -475,6 +475,12 @@ textarea.eq-autotext { overflow-y: hidden; }
 .eq-acc-group-pick { display: flex; align-items: center; gap: 4px; flex: 1 1 220px; min-width: 0; max-width: 380px; } /* the dropdown and its ×, kept together */
 .eq-acc-group-select { flex: 1 1 auto; min-width: 0; width: auto; }
 .eq-acc-group-on { border-color: var(--accent-fg); }
+/* Options within a grouping (ECG: Leads 3-lead 5-lead…, Patient Adult Neonatal…), with how many each shows. */
+.eq-acc-facets { display: grid; gap: 6px; margin: 2px 0 8px; }
+.eq-acc-facet { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.eq-acc-facet-label { min-width: 84px; margin: 0; }
+.eq-acc-facet-chip:disabled { opacity: 0.45; cursor: default; }
+.eq-acc-facet-n { opacity: 0.7; margin-left: 2px; font-variant-numeric: tabular-nums; }
 .eq-acc-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .eq-acc-table th { text-align: left; font-weight: 600; font-size: 12px; color: var(--text-muted); padding: 4px 6px; border-bottom: 1px solid var(--border); }
 .eq-acc-table td { padding: 4px 6px; border-bottom: 1px solid var(--border); vertical-align: middle; }

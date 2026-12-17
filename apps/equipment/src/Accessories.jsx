@@ -10,7 +10,9 @@
                     (store.jsx listTypedAccessories), so it's there to choose next time. Quantities with − and +; "As the last ePM
                     12M loan" adds that loan's list. "Choose a grouping" narrows the list to one of its groups
                     (Anaesthesia Accessories, ECG…; accessoryGroups), × or All groupings for the whole list
-                    again. Sets (Manage › Accessories) aren't offered here since 17 Dec 2026: each loan's
+                    again; then options within it, read from the names (ECG: 3-lead, 5-lead, 12-lead; Adult,
+                    Paediatric, Neonatal; Clip or Snap…; model.js accessoryFacets), each a tap to choose and
+                    again to take off, with how many it would show. Sets (Manage › Accessories) aren't offered here since 17 Dec 2026: each loan's
                     accessories are different (Peter). model.js addSet / hasSet / removeSet are kept for if
                     they come back.
    AccessoryList    the list on a loan card, read only.
@@ -19,7 +21,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ChevronDown, Minus, Plus, X } from 'lucide-react'
 import { Button } from '../../../shared/ui/index.jsx'
-import { accessoryCatalogue, accessoryChoices, accessoryGroups, accessoryWordsIn, cleanAccessories, lastAccessoriesFor, listedAccessory } from './model.js'
+import { accessoryCatalogue, accessoryChoices, accessoryFacets, accessoryGroups, accessoryWordsIn, chooseFacet, cleanAccessories, lastAccessoriesFor, listedAccessory } from './model.js'
 
 const SHOW_MAX = 200 // options drawn at once; typing narrows the rest
 
@@ -30,12 +32,18 @@ export function AccessoryEditor({ value = [], onChange, s, models = [], notKey =
   // A grouping chosen (Anaesthesia Accessories, ECG…): the list shows only it; '' for the whole list.
   const [group, setGroup] = useState('')
   const groups = useMemo(() => accessoryGroups(catalogue), [catalogue])
+  // Options chosen within it ({ leads: '3', patient: 'neo' }), and those it offers.
+  const [tags, setTags] = useState({})
+  const facets = useMemo(() => accessoryFacets(catalogue, group, tags), [catalogue, group, tags])
+  const chosen = facets.flatMap((f) => f.values.filter((v) => tags[f.key] === v.value).map((v) => v.label))
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
   const box = useRef(null), input = useRef(null)
   const menuId = useId()
-  const sections = useMemo(() => accessoryChoices(catalogue, q, { models, group }), [catalogue, q, models, group])
-  const chooseGroup = (g) => { setGroup(g); setActive(0); setOpen(!!g); if (g) input.current?.focus() }
+  const sections = useMemo(() => accessoryChoices(catalogue, q, { models, group, tags }), [catalogue, q, models, group, tags])
+  // The list opens on what's chosen; the box isn't focused, so a phone's keyboard doesn't cover it.
+  const chooseGroup = (g) => { setGroup(g); setTags({}); setActive(0); setOpen(!!g) }
+  const pickFacet = (key, value) => { setTags((t) => chooseFacet(t, key, value)); setActive(0); setOpen(true) }
   const flat = useMemo(() => sections.flatMap((sec) => sec.items).slice(0, SHOW_MAX), [sections])
   const total = sections.reduce((n, sec) => n + sec.items.length, 0)
   // One button a model on the loan: the accessories the newest loan with that model had.
@@ -122,10 +130,26 @@ export function AccessoryEditor({ value = [], onChange, s, models = [], notKey =
             </span>
           </div>
         )}
+        {facets.length > 0 && (
+          <div className="eq-acc-facets" role="group" aria-label={`Narrow ${group}`}>
+            {facets.map((f) => (
+              <div key={f.key} className="eq-acc-facet">
+                <span className="eq-small eq-acc-facet-label">{f.label}:</span>
+                {f.values.map((v) => { const on = tags[f.key] === v.value; return (
+                  <button key={v.value} type="button" className={`tag eq-acc-facet-chip${on ? ' tag-selected' : ''}`} aria-pressed={on}
+                    disabled={!on && !v.count} onClick={() => pickFacet(f.key, v.value)}
+                    title={on ? `Take ${v.label} off` : `${v.count} ${v.count === 1 ? 'accessory' : 'accessories'}`}>
+                    {v.label} <span className="eq-acc-facet-n">{v.count}</span>{on && <X size={12} aria-hidden="true" />}
+                  </button>
+                ) })}
+              </div>
+            ))}
+          </div>
+        )}
         <div className="eq-acc-combo">
           <input ref={input} className="input" value={q} role="combobox" aria-expanded={open} aria-controls={menuId} aria-autocomplete="list"
             aria-activedescendant={open && flat[active] ? `${menuId}-${active}` : undefined}
-            placeholder={group ? `Choose from ${group}…` : list.length ? 'Choose an accessory…' : 'Accessory code or name, e.g. cuff'} aria-label="Add an accessory"
+            placeholder={group ? `Choose from ${[group, ...chosen].join(', ')}…` : list.length ? 'Choose an accessory…' : 'Accessory code or name, e.g. cuff'} aria-label="Add an accessory"
             onFocus={() => { if (list.length) setOpen(true) }} onClick={() => setOpen(true)}
             onChange={(e) => { setQ(e.target.value); setOpen(true); setActive(0) }} onKeyDown={onKey} />
           <button type="button" className="icon-btn eq-acc-toggle" aria-label={open ? 'Close the accessory list' : 'Open the accessory list'} onClick={() => { setOpen((o) => !o); input.current?.focus() }}>
@@ -155,7 +179,7 @@ export function AccessoryEditor({ value = [], onChange, s, models = [], notKey =
               )
             })}
             {total > SHOW_MAX && <p className="eq-note eq-acc-menu-note">{total - SHOW_MAX} more: type to narrow the list.</p>}
-            {!total && <p className="eq-note eq-acc-menu-note">{list.length ? (group ? `Nothing in ${group} matches.` : 'Nothing on the list matches.') : 'There’s no accessory list yet: it’s kept in Manage, Accessories.'}</p>}
+            {!total && <p className="eq-note eq-acc-menu-note">{list.length ? (group ? `Nothing in ${[group, ...chosen].join(', ')} matches.` : 'Nothing on the list matches.') : 'There’s no accessory list yet: it’s kept in Manage, Accessories.'}</p>}
             {q.trim() && <button type="button" className="eq-acc-opt eq-acc-other" onClick={addTyped}>Not on the list: add “{q.trim()}” (it goes on the list too)</button>}
           </div>
         )}
