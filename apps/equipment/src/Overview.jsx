@@ -8,7 +8,7 @@
 import { useMemo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { Badge } from '../../../shared/ui/index.jsx'
-import { STATUSES, daysBetween, fmtDate, linkTarget, loanSections, overviewOf, roleOf, searchAll, statusOf, yoursOf } from './model.js'
+import { STATUSES, daysBetween, fmtDate, handoverFor, linkTarget, loanSections, overviewOf, roleOf, searchAll, statusOf, yoursOf } from './model.js'
 
 /** Loans, opened at one loan (Loans.jsx reads ?open=). */
 export const loanLink = (g) => '#/loans?open=' + encodeURIComponent(g.kind + ':' + g.key)
@@ -25,6 +25,9 @@ export default function Overview({ s }) {
   // booking chosen, ready to confirm (old: openStuckLoanReassign); if nothing's found, the loan it's part of.
   const all = [...sections.needsReassign, ...sections.upcoming, ...sections.current, ...sections.longTerm]
   const stuckLink = (u) => {
+    // Its start has come: one confirm ("I have the devices") on the booking's own loan, which moves them all (handoverFor).
+    const own = all.find((g) => g.batchId === u.id)
+    if (own && handoverFor(own, all, s.equipment, s.today).due) return '#/loans?' + new URLSearchParams({ open: own.kind + ':' + own.key, act: 'handover' }).toString()
     const t = linkTarget('?reassign=' + encodeURIComponent(u.id), sections, s.upcoming, s.equipment)
     if (t?.params?.act === 'transfer') return '#/' + t.view + '?' + new URLSearchParams(t.params).toString()
     return loanLink(all.find((g) => g.batchId === u.id) || { kind: 'booking', key: u.id })
@@ -133,7 +136,7 @@ function Soon({ ov, today }) {
 
 function Yours({ me, mine, today, stuckLink }) {
   const alerts = [
-    ...mine.stuck.map((u) => ({ key: 's' + u.id, tag: 'Transfer due', tone: 'purple', who: u.loanTo, what: `${devices((u.items || []).length)} to transfer today`, href: stuckLink(u) })),
+    ...mine.stuck.map((u) => ({ key: 's' + u.id, tag: 'Confirm devices', tone: 'purple', who: u.loanTo, what: `Confirm you have the ${devices((u.items || []).length)}`, href: stuckLink(u) })),
     ...mine.overdue.map((g) => ({ key: 'o' + g.kind + g.key, tag: 'Overdue', tone: 'critical', who: g.loanTo, what: 'Due ' + fmtDate(g.endDate), href: loanLink(g) })),
   ]
   const am = { am: me.name }
@@ -188,10 +191,10 @@ function Everyone({ ov, today, stuckLink, stuckAt, heading }) {
         <Tile href={loansLink()} value={ov.active.length} label="Loans active" />
         <Tile href={loansLink({ overdue: '1' })} value={ov.overdue.length} label="Overdue" tone={ov.overdue.length ? 'critical' : ''} />
         <Tile href={loansLink({ at: 'upcoming' })} value={ov.ahead.length} label="Upcoming loans" tone="brand" />
-        <Tile href={loansLink({ at: stuckAt })} value={ov.stuck.length} label="Transfers due" tone="brand" />
+        <Tile href={loansLink({ at: stuckAt })} value={ov.stuck.length} label="To confirm" tone="brand" />
       </div>
       {ov.stuck.length > 0 && (
-        <List title="Waiting on a transfer">
+        <List title="Waiting to be confirmed">
           {ov.stuck.map((u) => (
             <Row key={u.id} href={stuckLink(u)} who={u.loanTo} what={`${u.accountManager || 'Unassigned'} · waiting since ${fmtDate(u.startDate)}`}
               side={<Badge tone="critical">{devices((u.items || []).length)}</Badge>} />

@@ -850,6 +850,42 @@ export function StoreProvider({ children }) {
   }, [audit, operator, saveBookings, simpro, touch, updateData])
 
   /**
+   * "I have the devices": the account manager's one confirm when a loan starts. Every group of devices ticked
+   * (picks: [{ from, nos }], from model.js handoverFor) is moved from the loan holding it onto `g`, one holder
+   * after another by `transfer` (so each side's form, Simpro note, history and audit line are as for any
+   * Transfer), then `g`'s own booking is started for whatever is now on it (as Edit does), which clears what it
+   * was waiting for. Devices not ticked stay waiting; ones going to the office are returned by scanning them.
+   * One holder failing stops there: the ones already moved stay moved, and the error says so.
+   */
+  const handover = useCallback(async (g, picks) => {
+    let moved = 0
+    const taken = []
+    // Each transfer saves the bookings from the list in hand; let the screen take in the last save first (React renders after the await).
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 60))
+    try {
+      for (const p of picks.filter((x) => x.nos.length)) {
+        // The loan now holds what came before it, so its Simpro job and form list those too.
+        const target = g.kind === 'booking' ? g : { ...g, items: [...g.items, ...taken] }
+        const r = await transfer(p.from, p.nos, target)
+        moved += r.moved
+        taken.push(...p.from.items.filter((e) => p.nos.includes(e.CHSAssetNo)))
+        await settle()
+      }
+    } catch (e) {
+      throw new Error(moved ? `${moved} moved, then it stopped: ${e.message || e}. Open the loan to see what is left.` : (e.message || String(e)))
+    }
+    if (g.batchId) {
+      const today = nzDate(), ts = nzNow()
+      let a = null
+      await updateData((d) => { a = activateBookings(d.equipment, d.history, latest.current.upcoming || [], { today, ts, only: g.batchId, loanMeta: latest.current.loanMeta }); return { equipment: a.equipment, history: a.history } })
+      await applyBookingChanges(a.changes)
+      for (const [type, summary, detail, op] of a.audits) await audit(type, summary, detail, op)
+    }
+    await touch() // each move logged its own audit line (loan_reassigned): "N moved from A to B"
+    return { moved, from: [...new Set(picks.filter((x) => x.nos.length).map((x) => x.from.loanTo))] }
+  }, [applyBookingChanges, audit, touch, transfer, updateData])
+
+  /**
    * Count an item (old: submitCount, submitCountKeepLoan). Counted and
    * returned: its loan cleared, any booking now able to start takes it (in
    * the same save), and a loan left with nothing out has its Simpro job
@@ -1221,11 +1257,11 @@ export function StoreProvider({ children }) {
     // What this person may do (step 5A, shared/can.js): in place of the admin password and the two test-mode names.
     profile: people.profile, isAdmin: can(people.profile, 'equipment.admin'), canTestMode: can(people.profile, 'equipment.testMode'),
     updateData, setReadiness, extendLoan, returnItems, makeLongTerm, returnToActive, editLoan, deleteLoan,
-    createLoan, saveForm, submitJob, emailForm, addItems, transfer, countItem, loadAudit,
+    createLoan, saveForm, submitJob, emailForm, addItems, transfer, handover, countItem, loadAudit,
     saveItem, addAssets, deleteItem, deleteItems, retireItem, restoreItems, editRetired, importRetired, deleteRetired, importItems, changeKits, changeAccessoryList, changeAccessoryDoc, changeChecklists, saveAccessories, setJobCreation, loadJobConfig, listReports, uploadReport, reportFile, deleteReport,
     setJobNumber, removeFromLoan, removeFromBooking, deleteHistory, testPush, reloadTeam, hubUsers: people.users, audit,
   }), [state, team, people, load, user, me, operator, updateData, setReadiness, extendLoan, returnItems, makeLongTerm, returnToActive, editLoan, deleteLoan,
-    createLoan, saveForm, submitJob, emailForm, addItems, transfer, countItem, loadAudit,
+    createLoan, saveForm, submitJob, emailForm, addItems, transfer, handover, countItem, loadAudit,
     testMode, setTestMode, saveItem, addAssets, deleteItem, deleteItems, retireItem, restoreItems, editRetired, importRetired, deleteRetired, importItems, changeKits, changeAccessoryList, changeAccessoryDoc, changeChecklists, saveAccessories, setJobCreation, loadJobConfig, listReports, uploadReport, reportFile, deleteReport,
     setJobNumber, removeFromLoan, removeFromBooking, deleteHistory, testPush, reloadTeam, audit])
   return <Store.Provider value={value}>{children}</Store.Provider>

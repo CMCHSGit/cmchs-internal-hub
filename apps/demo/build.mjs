@@ -15,7 +15,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 // The query names linkTarget reads, for the test that keeps the two in step.
-export const OLD_LINK_KEYS = ['return', 'extend', 'reassign', 'newLoan', 'open', 'tab']
+export const OLD_LINK_KEYS = ['return', 'extend', 'reassign', 'handover', 'newLoan', 'open', 'tab']
 
 export const FORWARD_SCRIPT = `location.replace('/equipment/' + location.search + location.hash)`
 
