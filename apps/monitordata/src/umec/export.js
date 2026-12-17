@@ -33,13 +33,30 @@ export function findPatients(items) {
 
 const sizeOf = (it) => it.file ? it.file.size : it.bytes.length
 
-/** The patient list's line: name, medical ID and the time the data spans, from small reads only. */
+/** When the export's files were written (the info file's date on this computer), for "Export date". */
+export const exportedAt = (p) => p.files.get('info')?.file?.lastModified ?? null
+
+/** The admit time the monitor keeps in the alarm and arrhythmia files' headers (seconds at 0x20), or null. */
+async function admitTime(p, read) {
+  for (const name of ['alarm', 'arr']) {
+    const it = p.files.get(name)
+    if (!it || sizeOf(it) < 0x24) continue
+    const h = await read(it, 0, 0x24)
+    if (!isMindray(h)) continue
+    const t = u32(h, 0x20)
+    if (looksLikeTime(t)) return t * 1000
+  }
+  return null
+}
+
+/** The patient list's line: name, medical ID, weight, the time the data spans, admit and export dates, from small reads only. */
 export async function summarisePatient(p, read) {
-  const out = { name: '', medicalId: '', from: null, to: null, error: '' }
+  const out = { name: '', medicalId: '', weight: null, from: null, to: null, admit: null, exported: exportedAt(p), error: '' }
   try {
     const info = parseInfo(await read(p.files.get('info')), parseDesp(await read(p.files.get('infodesp'))))
-    out.name = info?.name || ''; out.medicalId = info?.medicalId || ''
+    out.name = info?.name || ''; out.medicalId = info?.medicalId || ''; out.weight = info?.weight ?? null
   } catch (e) { out.error = 'Patient details could not be read' }
+  out.admit = await admitTime(p, read).catch(() => null)
   for (const [name] of TREND_FILES) {
     const it = p.files.get(name.toLowerCase())
     if (!it || sizeOf(it) < 36) continue
@@ -102,7 +119,7 @@ export async function openPatient(p, read, onStep = () => {}) {
     waves: p.files.get('wave') ? Math.max(0, sizeOf(p.files.get('wave')) - 520) : 0,
   }
   return {
-    folder: p.folder, dir: p.dir, info, mods, columns,
+    folder: p.folder, dir: p.dir, info, mods, columns, exported: exportedAt(p),
     trends, combined: combineTrends(trends), trendErrors,
     alarms, arr, nibp, admit: admit ? admit * 1000 : null,
     bytes: { alarm: alarmBytes, arr: arrBytes }, has,

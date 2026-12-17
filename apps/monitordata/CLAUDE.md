@@ -34,12 +34,43 @@ menu, no service worker, nothing else from the hub**. Asked for 08-Dec-2026.
   `apps/hub/`, Firebase, sign-in, the activity log or the service worker, and checks the build entries stay in place.
 
 Opens a **Mindray uMec** monitor's patient data export (the `PAT` folder it writes to USB; Mindray's PC program
-"Patient Data Management and Review" keeps the same folders in `DATA\PAT`) and reviews it: patient details, trends over
+"Patient Data Management and Review" (PDMR) keeps the same folders in `DATA\PAT`) and reviews it: patient details, trends over
 any time range (Mindray's viewer only draws a fixed 12-hour window), a trend table, NIBP, alarms and arrhythmia events
 with their waveform clips. Built 02-Dec-2026 to do everything Mindray's viewer does plus the adjustable trend range.
 
+**Matched to PDMR tab by tab (17-Dec-2026)**, from the owner's screenshots and PDMR's own manual: All patients with
+PDMR's search (name, medical ID, export date; More options: doctor, office, comment, admit date; a date range with only
+a start or only an end works as PDMR's), every Patient Mgt. field editable (BSA worked out, DuBois), Trend Review's
+resolutions (5/15/30/60 min made from the finest kept, `src/resample.js`), cursor buttons and parameter order, Alarm
+Review's type and level tick boxes, sortable columns, row colours, n/N counter, Rename (arrhythmia events only) and
+Delete, Setup (units, colours, hospital and office names on printouts), and Print, Print preview and Save as (CSV,
+Excel, web page) on every tab. Still to come: Wave Review (full disclosure) and 12-lead, which need test data
+(folders `0000000019` and `1000000019` of the test patients have full disclosure; no export has had 12-lead).
+
+## Edited details: kept only where the person saves them
+
+Everything a person changes (patient fields, alarms renamed or deleted, a patient deleted from the list) is kept
+**only if they choose Save details**, in `edited-details.json` in that patient's folder on their own computer
+(`src/patient.js`, `src/save.js`). It holds only what differs from the export, plus which export it belongs to (folder
+and medical ID; `belongsTo`). When the folder is opened again the file is read and the edits come back. **The
+monitor's export is never changed**: Delete only hides. Saving goes, in order: straight into the folder (Chrome and
+Edge, when the folder came from "Open folder" or a drop: `showDirectoryPicker` / `getAsFileSystemHandle`, the browser
+asks once), else a Save As dialog, else a download the person moves into the folder; "Open saved details…" on the
+Patient tab loads one by hand. **Chrome won't hand over folders under Program Files** (PDMR's own `DATA\PAT`), so
+there the classic file chooser is used and saving falls back to Save As. Unsaved changes are flagged, and Close,
+opening another folder or leaving the page asks first.
+
+PDMR itself keeps its edits in Windows' VirtualStore copy of its folder
+(`%LOCALAPPDATA%\VirtualStore\Program Files (x86)\Patient Data Management and Review\Data\PAT\<id>\`: `_info` with
+encrypted fields, `_alarm`, `_arr`, and rewritten `alarm` / `arr` / `nibp` / `trend_1m`). This tool does not read or
+write that copy: what someone deleted in PDMR still shows here from the export.
+
+**Setup** (units, colours, hospital and office names, trend order) is a preference, not patient data, so it is kept in
+this browser's localStorage (`umec12_setup`, `src/setup.js`). Nothing about a patient ever goes there.
+
 **This is patient information (QP33).** It never leaves the tab: no upload, no Firestore, no localStorage / IndexedDB /
-cache, no activity-log line naming a patient. Never commit an export, not even a test patient's: the tests build
+cache, no activity-log line naming a patient. The one thing written is the details file, on the person's own computer,
+where they choose. Never commit an export, not even a test patient's: the tests build
 made-up files in code (`tests/fixture.mjs`). Never paste real exports into an AI tool; work from a test patient
 (the person must say it is one).
 
@@ -55,12 +86,14 @@ Times are seconds on **the monitor's clock**, shown with UTC getters (no time zo
 | `trend_1s/_5s/_1m/_10m` | 36-byte header (record size 0x10, seconds 0x14), records oldest first: seq, time, 1 spare byte, then **the first instance of each module**: a status byte, then each parameter as int16 + status byte (type 2 = int32 + status). Status 3 = alarming. Ends 4 bytes before the record end: if it doesn't, the trend is refused, not guessed. | `umec/trend.js` |
 | `alarm` / `arr` | Slot files (index rows 0x08, slot size 0x0C, first slot 0x18, admit time 0x20 in newer files): seq, record, snapshot (-3 block: [-1, slot] / [index, int32, status], ends -2), waveforms (-2 block: channels of slot, wave index, 12-byte label, rate, version-sized settings, sample bytes, int16 samples padded 0x5555 / 0xCDCD; 16 s centred on the event). Stale slots from an earlier patient are older than admit and dropped. | `umec/events.js` |
 | `nibp` | Slot size 0x10, first slot 0x1C; record fields 80[0..3] = SYS, DIA, MEAN, PR; 81[n] = alarm flags. | `umec/records.js` |
-| `info` | Record at 512: 35 last name, 36 first name, 37 medical ID. Other filled fields are shown by number until matched. | `umec/records.js` |
+| `info` | Record at 512: 35 last name, 36 first name, 37 medical ID, 31 weight (32-bit float, kg). 33 and 34 (12 bytes) are dates, empty in every test patient. 28, 49, 53, 54 (text), 55 not matched yet. Other filled fields are shown by number (staff only) until matched. | `umec/records.js` |
 | `ecg12`, `wave`/`waveidx`, `OxyEvent` | **Not decoded yet** (no test data had them): the page says when an export holds them. | `umec/export.js` |
 
 Names (`umec/labels.js`) were matched to Mindray's screens for: HR, PVCs, RR, SpO2, PR, T1, T2, Td, NIBP S/M/D, CO2,
-INS, AwRR. ST leads and PI are inferred (marked `*` on the page). Alarm priority 3 = MED is confirmed; others print as
-"Level n". Arrhythmia events are a code (1, 22, 23 seen) until matched. **Never give a parameter a guessed name:** an
+INS, AwRR. ST leads and PI are inferred (marked `*` on the page). Alarm priority (field 2) 3 = MED is confirmed. An
+arrhythmia event's field 2 is always 3; its priority is **field 133** (6 = HIGH, seen on ASYSTOLE). Other values print
+as "Level n". Arrhythmia code 1 = ASYSTOLE is confirmed; 22 and 23 (field 133 = 3) are not yet matched, and PDMR did
+not list a code-22 event the owner's test patient had (17-Dec-2026): ask for a PDMR screenshot before naming them. **Never give a parameter a guessed name:** an
 unnamed one shows by number behind "Show values not yet named". To add a name, compare a test patient here with
 Mindray's viewer (installed on a service team PC).
 
@@ -68,11 +101,17 @@ Mindray's viewer (installed on a service team PC).
 
 | File | What it does |
 |---|---|
-| `src/App.jsx` | Open a folder (button or drop), the patient list, tabs, Patient and "not decoded yet" tabs. |
-| `src/TrendView.jsx` | Trend charts: range (From/To to the second, spans, zoom, pan, drag to zoom), resolution, per-chart scale, alarm marks, CSV. |
-| `src/Tables.jsx` | NIBP list, trend table, patient list. |
-| `src/AlarmsView.jsx` | Alarm / arrhythmia list with filters, waveform clip, readings at that moment. |
+| `src/App.jsx` | Open a folder (button, drop, or files handed over by the Log Viewer), each patient's edits and saving them, tabs, Setup, the unsaved-changes guard. |
+| `src/PatientForm.jsx`, `src/patient.js`, `src/save.js` | The Patient tab (PDMR's Patient Mgt.): every field, BSA, the details file (format, checks, reading back) and where it is saved. |
+| `src/TrendView.jsx`, `src/resample.js` | Trend charts: range (From/To to the second, spans, zoom, pan, drag to zoom), resolution (with PDMR's 5/15/30/60 min made from the finest kept), per-chart scale, cursor (click, or « ‹ › »), parameter order, alarm marks, print and Save as. |
+| `src/Tables.jsx` | NIBP list, trend table (follows the trend cursor), All patients with PDMR's search. |
+| `src/AlarmsView.jsx` | Alarm / arrhythmia list: type and level tick boxes, sorting, row colours, Rename, Delete, waveform clip, readings at that moment, print and Save as for the list and each event. |
+| `src/setup.js`, `src/SetupDialog.jsx` | Setup: units (converted for display; recorded values are never changed), colours, names on printouts, trend order. |
+| `src/printdoc.js`, `src/Output.jsx`, `src/xlsx.js` | Every printout and saved page is one self-contained HTML page (A4, page numbers, hospital and office names), printed from a hidden frame; Print preview shows it first. Excel is a one-sheet .xlsx written without a library. |
 | `src/WaveformsView.jsx`, `src/waveclip.js` | The **Waveforms** tab (3 Dec 2026): the clips saved with events as a viewer: channel ticks, time window (all / 8 / 4 / 2 / 1 s) with a slider, amplitude fit or zoom, grid, hover cursor reading every channel, two clicks to measure a time (shown as a rate), print, CSV. `waveclip.js` is the tested arithmetic. Only what the monitor saved with the event: **an event clip holds just the channels that were on the monitor's screen (3 in the test patient, II, Pleth, Resp) although the module file declares many more**; the test exports had no continuous (full-disclosure) wave data: `wave` was 520 bytes or missing, only `wavdesp` / `wavinfodesp`. The Full disclosure tab stays "not decoded yet" until an export with that data exists. |
 | `src/files.js`, `src/format.js` | Reading chosen or dropped files; times, CSV, axis ticks. |
 
-Tests: `npm test --prefix apps/monitordata`. Checked in the dev server with Mindray's test patients (made-up names).
+Tests: `npm test --prefix apps/monitordata` (`patient.test.mjs`: the details file, search, BSA; `setup.test.mjs`: units,
+resolutions, Excel). Checked in the dev server with Mindray's test patients (made-up names). Vite won't serve files
+from under Program Files, so to feed PDMR's test folder to a dev page serve it on `127.0.0.1` with a static server
+and build `File`s (and, to test saving, a stand-in folder handle) in the page; never copy an export into the repo.

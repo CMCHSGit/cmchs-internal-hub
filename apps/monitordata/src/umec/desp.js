@@ -4,7 +4,7 @@
    file's records are those fields packed one after another, so a record is read
    with its own descriptor and never with offsets written into this code: monitor
    software versions add and move fields. */
-import { isMindray, num, text, u32 } from './bin.js'
+import { f32, isMindray, num, text, u32 } from './bin.js'
 
 export function parseDesp(b) {
   if (!isMindray(b)) throw new Error('not a Mindray descriptor file')
@@ -27,6 +27,7 @@ export function readRecord(b, start, desp) {
     num(id, idx = 0) { const f = find(id, idx); return fits(f) ? num(b, start + f.off, f.size) : null },
     unsigned(id, idx = 0) { const f = find(id, idx); return fits(f) && f.size === 4 ? u32(b, start + f.off) : null },
     text(id, idx = 0) { const f = find(id, idx); return fits(f) ? text(b, start + f.off, f.size) : '' },
+    float(id, idx = 0) { const f = find(id, idx); return fits(f) && f.size === 4 ? f32(b, start + f.off) : null },
     fields: desp.fields,
   }
 }

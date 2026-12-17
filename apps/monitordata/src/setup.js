@@ -1,0 +1,86 @@
+/* Setup, as Mindray's Setup menu has it: units, parameter colours, the hospital and office names printed on every
+   printout and saved page, and the order of the trend parameters. These are the person's preferences for this
+   browser, not patient data, so they are kept in this browser (localStorage) on this computer; nothing about a
+   patient is ever stored there. Plain functions, tested in tests/setup.test.mjs. */
+import { createContext, useContext } from 'react'
+
+const KEY = 'umec12_setup'
+
+/** Unit choices, Mindray's first. Values are recorded in the first and converted for display. */
+export const UNIT_CHOICES = {
+  height: { label: 'Height', choices: ['cm', 'inch'] },
+  weight: { label: 'Weight', choices: ['kg', 'lb'] },
+  nibp: { label: 'NIBP', choices: ['mmHg', 'kPa'] },
+  temp: { label: 'Temperature', choices: ['°C', '°F'] },
+  co2: { label: 'CO2', choices: ['mmHg', 'kPa', '%'] },
+}
+
+/** Colours for each module, by the class the charts use (TrendView GROUP_CLASS). */
+export const COLOUR_GROUPS = [['ecg', 'ECG'], ['st', 'ST'], ['resp', 'RESP'], ['spo2', 'SpO2 and PR'], ['nibp', 'NIBP'], ['temp', 'TEMP'], ['co2', 'CO2']]
+
+export const DEFAULT_SETUP = {
+  units: { height: 'cm', weight: 'kg', nibp: 'mmHg', temp: '°C', co2: 'mmHg' },
+  atm: 760, // mmHg, for CO2 as a percentage (Mindray's "Atmospheric")
+  colours: {}, // class → #rrggbb; missing = the page's own colour for the light or dark theme
+  hospital: '',
+  office: '',
+  order: [], // trend parameter keys in the person's order; missing ones follow in module order
+}
+
+/** A setup read back from storage, with anything unknown or out of range replaced by the default. */
+export function cleanSetup(s) {
+  const d = DEFAULT_SETUP, units = {}
+  for (const [k, { choices }] of Object.entries(UNIT_CHOICES)) units[k] = choices.includes(s?.units?.[k]) ? s.units[k] : d.units[k]
+  const colours = {}
+  for (const [k] of COLOUR_GROUPS) if (/^#[0-9a-f]{6}$/i.test(s?.colours?.[k] || '')) colours[k] = s.colours[k]
+  const atm = Number(s?.atm)
+  return {
+    units, colours,
+    atm: atm >= 400 && atm <= 900 ? Math.round(atm) : d.atm,
+    hospital: typeof s?.hospital === 'string' ? s.hospital.slice(0, 120) : '',
+    office: typeof s?.office === 'string' ? s.office.slice(0, 120) : '',
+    order: Array.isArray(s?.order) ? s.order.filter(k => typeof k === 'string').slice(0, 200) : [],
+  }
+}
+
+export function loadSetup() {
+  try { return cleanSetup(JSON.parse(localStorage.getItem(KEY) || 'null')) } catch { return cleanSetup(null) }
+}
+export function storeSetup(s) {
+  try { localStorage.setItem(KEY, JSON.stringify(cleanSetup(s))) } catch { /* private mode: it lasts this visit */ }
+}
+
+export const SetupContext = createContext({ setup: DEFAULT_SETUP, setSetup: () => {} })
+export const useSetup = () => useContext(SetupContext)
+
+const KPA = 0.133322 // kPa per mmHg
+const same = (unit, digits) => ({ unit, f: (v) => v, back: (v) => v, digits, changed: false })
+
+/**
+ * How to show a value the monitor recorded in `unit` for a parameter of `group`, in the units chosen in Setup:
+ * `{ unit, f (recorded → shown), back (shown → recorded), digits, changed }`. Only the conversions Mindray's Setup
+ * offers; anything else is shown as recorded.
+ */
+export function converter(unit, group, setup, digits = 0) {
+  const u = setup?.units || DEFAULT_SETUP.units
+  if (unit === '°C' && u.temp === '°F') return { unit: '°F', f: (v) => v * 9 / 5 + 32, back: (v) => (v - 32) * 5 / 9, digits: Math.max(1, digits), changed: true }
+  if (unit === 'mmHg' && group === 'NIBP' && u.nibp === 'kPa') return { unit: 'kPa', f: (v) => v * KPA, back: (v) => v / KPA, digits: 1, changed: true }
+  if (unit === 'mmHg' && group === 'CO2' && u.co2 === 'kPa') return { unit: 'kPa', f: (v) => v * KPA, back: (v) => v / KPA, digits: 1, changed: true }
+  if (unit === 'mmHg' && group === 'CO2' && u.co2 === '%') { const atm = setup?.atm || 760; return { unit: '%', f: (v) => (v / atm) * 100, back: (v) => (v * atm) / 100, digits: 1, changed: true } }
+  return same(unit, digits)
+}
+
+/** Height and weight as the form shows them: stored metric (cm, kg), shown in the chosen unit. */
+export function bodyUnit(kind, setup) {
+  const u = setup?.units || DEFAULT_SETUP.units
+  if (kind === 'height' && u.height === 'inch') return { unit: 'inch', f: (v) => v / 2.54, back: (v) => v * 2.54, digits: 1 }
+  if (kind === 'weight' && u.weight === 'lb') return { unit: 'lb', f: (v) => v / 0.45359237, back: (v) => v * 0.45359237, digits: 1 }
+  return { unit: kind === 'height' ? 'cm' : 'kg', f: (v) => v, back: (v) => v, digits: 1 }
+}
+
+/** Items in the person's order (keys in `order` first, as listed), then the rest as they came. */
+export function inOrder(items, order) {
+  if (!order?.length) return items
+  const at = new Map(order.map((k, i) => [k, i]))
+  return items.map((it, i) => [it, at.has(it.key) ? at.get(it.key) : order.length + i]).sort((a, b) => a[1] - b[1]).map(([it]) => it)
+}

@@ -9,6 +9,9 @@ export const i16 = (b, o) => { const v = u16(b, o); return v & 0x8000 ? v - 0x10
 export const i32 = (b, o) => (b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]
 export const u32 = (b, o) => i32(b, o) >>> 0
 
+/** A 32-bit float (IEEE 754, big-endian). */
+export const f32 = (b, o) => new DataView(b.buffer, b.byteOffset + o, 4).getFloat32(0, false)
+
 /** Signed number of 1, 2 or 4 bytes (a 1-byte field is unsigned, as the monitor writes flags). */
 export function num(b, o, size) {
   if (size === 4) return i32(b, o)

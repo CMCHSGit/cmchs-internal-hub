@@ -20,9 +20,31 @@ import { readRecord } from './desp.js'
 import { paramFor, digitsFor } from './labels.js'
 
 const PAD = new Set([0x5555, 0xcdcd]) // unused sample space: 0x5555 in older software, 0xCDCD in newer
-const LEVELS = { 3: 'MED' } // the only priority Mindray's viewer has shown us yet; others print as their number
 
-export const levelName = (n) => LEVELS[n] || (n == null ? '' : `Level ${n}`)
+/* Priority, as Mindray's viewer names it. A parameter alarm keeps it in field 2 (3 = MED); an arrhythmia event's
+   field 2 is always 3, and its priority is field 133 (6 = HIGH: ASYSTOLE, 17-Dec-2026). Only values seen on
+   Mindray's screen are named; any other prints as its number. */
+const LEVELS = { alarm: { 3: 'MED' }, arr: { 6: 'HIGH' } }
+/** HIGH / MED / LOW for an event, or '' when its number has not been matched yet. */
+export const priorityOf = (e) => (e && LEVELS[e.kind]?.[e.level]) || ''
+/** The priority's name, or "Level n" for one not matched yet. `e` is an event (or, as before, a parameter alarm's number). */
+export function levelName(e) {
+  const ev = typeof e === 'object' && e ? e : { kind: 'alarm', level: e }
+  return priorityOf(ev) || (ev.level == null ? '' : `Level ${ev.level}`)
+}
+
+/** Arrhythmia names matched against Mindray's Alarm Review (code 1 = ASYSTOLE, 17-Dec-2026); others show their code. */
+export const ARR_NAMES = { 1: 'ASYSTOLE' }
+
+/* An alarm's type, as Mindray's "Alarm Type Select" groups them: the module of the parameter its message starts
+   with ("HR Too High" → ECG, "RR Too Low" → RESP, "NIBP-Dia Too High" → NIBP); arrhythmia events are "ARR Analysis". */
+const TYPE_OF = { HR: 'ECG', PVCs: 'ECG', ST: 'ECG', RR: 'RESP', Apnea: 'RESP', SpO2: 'SpO2', PR: 'SpO2', PI: 'SpO2', NIBP: 'NIBP', T1: 'TEMP', T2: 'TEMP', TD: 'TEMP', Td: 'TEMP', CO2: 'CO2', EtCO2: 'CO2', FiCO2: 'CO2', INS: 'CO2', AwRR: 'CO2' }
+export function typeOf(e) {
+  if (!e) return 'Other'
+  if (e.kind === 'arr') return 'ARR Analysis'
+  const head = (e.text || '').split(/[\s-]/)[0]
+  return TYPE_OF[head] || TYPE_OF[head.replace(/\d+$/, '')] || 'Other'
+}
 
 function slots(b, desp) {
   const size = i32(b, 0x0c), start = i32(b, 0x18)
@@ -55,7 +77,7 @@ export function parseEvents(b, desp, kind) {
       kind, seq, t: t * 1000,
       text: kind === 'alarm' ? r.text(16) : '',
       code: kind === 'arr' ? r.num(60) : r.num(15),
-      level: r.num(2),
+      level: kind === 'arr' && r.has(133) ? r.num(133) : r.num(2),
       limit: kind === 'alarm' ? r.num(94) : null,
       direction: kind === 'alarm' ? ({ 1: 'high', 2: 'low' })[r.num(96)] || '' : '',
       nibp, nibpFlags: [22, 23, 24].map(id => r.num(id) || 0),
@@ -88,7 +110,7 @@ export function eventSnapshot(b, ev, mods) {
     const known = paramFor(mod.type, param.id, pos)
     if (!known || known.nibp) continue
     if (value === param.init || value === -100 || value === -1000 || value === -32768) continue
-    values.push({ key: known.key, label: known.label, unit: known.unit, value: value / param.scale, digits: digitsFor(param.scale), flag, inferred: !!known.inferred })
+    values.push({ key: known.key, label: known.label, unit: known.unit, group: known.group, value: value / param.scale, digits: digitsFor(param.scale), flag, inferred: !!known.inferred })
   }
   return { values, end: end <= b.length ? end : null }
 }

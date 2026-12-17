@@ -1,0 +1,86 @@
+// The patient's edited details and the details file kept beside the export (src/patient.js). Made-up values only.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { DETAILS_FILE, FIELDS, belongsTo, bsa, detailsFileText, diffDetails, emptyEdits, fmtDay, fmtStamp, fromExport, matchesSearch, mergeDetails, readDetailsFile, sameEdits, showValue, whoOf } from '../src/patient.js'
+
+const exported = fromExport({ name: 'Testpatient Alex', medicalId: 'TEST-001', weight: 56 })
+
+test('the form starts from what the export says, and keeps only what was changed', () => {
+  assert.deepEqual(exported, { name: 'Testpatient Alex', medicalId: 'TEST-001', weight: '56.0', admitDate: '' })
+  assert.equal(fromExport({}, Date.UTC(2031, 2, 4, 23, 30)).admitDate, '2031-03-04') // the monitor's clock, no time zone
+  const merged = mergeDetails(exported, { office: 'ICU', weight: '57.5' })
+  assert.equal(merged.name, 'Testpatient Alex')
+  assert.equal(merged.office, 'ICU')
+  assert.equal(merged.weight, '57.5')
+  assert.equal(merged.comment, '')
+  assert.deepEqual(Object.keys(merged), FIELDS.map(f => f.key))
+  assert.deepEqual(diffDetails(exported, merged), { office: 'ICU', weight: '57.5' })
+  // typing the export's value back takes the change away; clearing a field the export filled is a change
+  assert.deepEqual(diffDetails(exported, { ...merged, weight: '56.0', office: '' }), {})
+  assert.deepEqual(diffDetails(exported, { ...merged, name: '' }), { office: 'ICU', weight: '57.5', name: '' })
+})
+
+test('BSA by DuBois, only when both height and weight are given', () => {
+  assert.equal(bsa('170', '70'), '1.81')
+  assert.equal(bsa(180, 80), '2.00')
+  assert.equal(bsa('', '70'), '')
+  assert.equal(bsa('170', '0'), '')
+})
+
+test('names, dates and choices read as people write them', () => {
+  assert.equal(whoOf({ name: ' ', medicalId: 'TEST-001' }, '0000000006'), 'TEST-001')
+  assert.equal(whoOf({ name: '', medicalId: '' }, '0000000006'), 'Patient 0000000006')
+  assert.equal(fmtDay('2031-03-04'), '04-Mar-2031')
+  assert.equal(fmtDay('4/3/2031'), '')
+  assert.equal(fmtStamp('2031-03-04T09:05:07'), '04-Mar-2031 09:05')
+  const gender = FIELDS.find(f => f.key === 'gender')
+  assert.equal(showValue(gender, 'female'), 'Female')
+  assert.equal(showValue(FIELDS.find(f => f.key === 'birthday'), '1990-12-25'), '25-Dec-1990')
+})
+
+test('the details file holds the edits and which export they belong to, and reads back the same', () => {
+  const edits = { details: { office: 'CCU', comment: 'Line one\nLine two' }, hidden: ['alarm:3:1957000000000'], names: { 'arr:2:1957000001000': 'Artefact' }, gone: false }
+  const text = detailsFileText(edits, { folder: '0000000006', name: 'Testpatient Alex', medicalId: 'TEST-001' }, new Date(2031, 2, 4, 9, 5, 7))
+  const j = JSON.parse(text)
+  assert.equal(j.format, 'umec12-edited-details')
+  assert.equal(j.saved, '2031-03-04T09:05:07')
+  const back = readDetailsFile('﻿' + text)
+  assert.ok(sameEdits(back.edits, edits))
+  assert.deepEqual(back.about, { folder: '0000000006', name: 'Testpatient Alex', medicalId: 'TEST-001' })
+  assert.equal(DETAILS_FILE, 'edited-details.json')
+  assert.ok(sameEdits(emptyEdits(), { details: {}, hidden: [], names: {}, gone: false }))
+  assert.ok(!sameEdits(emptyEdits(), { ...emptyEdits(), gone: true }))
+})
+
+test('a file that is not ours, or from a newer page, is refused; odd contents are dropped', () => {
+  assert.throws(() => readDetailsFile('not json'), /could not be read/)
+  assert.throws(() => readDetailsFile('{"format":"something-else","version":1}'), /not a saved details file/)
+  assert.throws(() => readDetailsFile('{"format":"umec12-edited-details","version":9}'), /newer version/)
+  const r = readDetailsFile(JSON.stringify({ format: 'umec12-edited-details', version: 1, details: { office: 'ICU', script: '<b>x</b>', weight: 70, comment: 'x'.repeat(9000) }, alarms: { deleted: ['a', 5], names: { k: ' ', j: 'Named' } } }))
+  assert.deepEqual(Object.keys(r.edits.details), ['office', 'comment'])
+  assert.equal(r.edits.details.comment.length, 4000)
+  assert.deepEqual(r.edits.hidden, ['a'])
+  assert.deepEqual(r.edits.names, { j: 'Named' })
+})
+
+test('a details file is used only with its own export: the folder or the medical ID must match', () => {
+  const here = { folder: '0000000006', medicalId: 'TEST-001' }
+  assert.ok(belongsTo({ folder: '0000000006', medicalId: '' }, here))
+  assert.ok(belongsTo({ folder: 'renamed', medicalId: 'TEST-001' }, here))
+  assert.ok(!belongsTo({ folder: '0000000002', medicalId: 'TEST-002' }, here))
+  assert.ok(belongsTo({ folder: '', medicalId: '' }, here))
+})
+
+test('All patients search: text anywhere ignoring case and spaces; dates as Mindray reads a range', () => {
+  const row = { name: 'Testpatient Alex', medicalId: 'TEST-001', office: 'ICU', doctor: 'Dr Who', comment: 'Bed by the window', exported: new Date(2031, 2, 4, 15, 0).getTime(), admit: '2031-03-01' }
+  assert.ok(matchesSearch(row, {}))
+  assert.ok(matchesSearch(row, { name: 'patienta' }))
+  assert.ok(matchesSearch(row, { medicalId: 'test-0', doctor: 'drwho', comment: 'WINDOW' }))
+  assert.ok(!matchesSearch(row, { office: 'CCU' }))
+  assert.ok(matchesSearch(row, { exportFrom: '2031-03-04', exportTo: '2031-03-04' }))
+  assert.ok(matchesSearch(row, { exportFrom: '2031-03-01' }))
+  assert.ok(!matchesSearch(row, { exportFrom: '2031-03-05' }))
+  assert.ok(matchesSearch(row, { exportTo: '2031-03-04' }))
+  assert.ok(!matchesSearch(row, { admitTo: '2031-02-28' }))
+  assert.ok(!matchesSearch({ ...row, admit: '' }, { admitFrom: '2031-01-01' }))
+})

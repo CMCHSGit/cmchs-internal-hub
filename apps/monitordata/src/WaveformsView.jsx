@@ -7,12 +7,15 @@
    These are only the channels the monitor saved with the event (what was on its screen then), about
    8 seconds either side. Samples are in the monitor's own units; no scale or unit is applied. */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Download, Printer } from 'lucide-react'
+import { Download } from 'lucide-react'
 import { Button } from '../../../shared/ui/index.jsx'
 import { eventSnapshot, eventWaves, levelName } from './umec/events.js'
 import { eventTitle, keyOf, waveColour } from './AlarmsView.jsx'
 import { csv, download, fileName, fmtTime } from './format.js'
 import { clipExtent, measure, rangeOf, windowOf, yRange } from './waveclip.js'
+import { useSetup } from './setup.js'
+import { PRINT_COLOURS, esc, printDoc, printHtml, waveSvg } from './printdoc.js'
+import { PrintButtons, PrintPreview, usePrint } from './Output.jsx'
 
 const STRIP_H = 118
 const SPANS = [0, 8, 4, 2, 1] // 0 = the whole clip
@@ -20,7 +23,9 @@ const ZOOMS = [['clip', 'Fit clip'], ['window', 'Fit window'], ['2', 'Zoom ×2']
 
 const secLabel = (t) => `${t > 0 ? '+' : ''}${+t.toFixed(2)}s`
 
-export default function WaveformsView({ x, who, picked, setPicked }) {
+export default function WaveformsView({ x, who, picked, setPicked, names }) {
+  const { setup } = useSetup()
+  const pr = usePrint({})
   const [type, setType] = useState('all')
   const [hidden, setHidden] = useState(() => new Set())
   const [span, setSpan] = useState(0)
@@ -75,6 +80,13 @@ export default function WaveformsView({ x, who, picked, setPicked }) {
     download(fileName(who, `waveforms ${fmtTime(cur.t).replace(/[:]/g, '.')}`), csv(rows))
   }
 
+  /** The channels shown, over the window shown, as a printed page. */
+  const page = () => {
+    const cut = (w) => { const a = Math.max(0, Math.floor((w0 - w.start) * w.rate)), z = Math.min(w.samples.length, Math.ceil((w1 - w.start) * w.rate)); return { ...w, samples: w.samples.subarray(a, z), start: w.start + a / w.rate } }
+    const svgs = shown.map(w => waveSvg({ ...cut(w), colour: setup.colours[waveColour(w.label)] || PRINT_COLOURS[waveColour(w.label)], grid })).join('')
+    return printDoc({ title: 'Waveforms', who, setup, landscape: true, sub: `${eventTitle(cur, names)} · ${fmtTime(cur.t)} · ${levelName(cur)}`, body: `${svgs || '<p>No channel chosen.</p>'}<p class="fine">${esc(`${secLabel(w0)} to ${secLabel(w1)} from the event (the dashed line). The clip the monitor saved with the event; values in the monitor's own units.`)}</p>` })
+  }
+
   if (!all.length) return <p className="md-empty">No alarms or arrhythmia events in this export, so there are no saved waveform clips.</p>
 
   const m = measure(marks)
@@ -102,7 +114,7 @@ export default function WaveformsView({ x, who, picked, setPicked }) {
             <tbody>
               {list.map(e => (
                 <tr key={keyOf(e)} aria-selected={cur === e} className={cur === e ? 'on' : ''} tabIndex={0} onClick={() => setPicked(keyOf(e))} onKeyDown={ev => ev.key === 'Enter' && setPicked(keyOf(e))}>
-                  <td>{fmtTime(e.t)}</td><td>{eventTitle(e)}</td><td>{levelName(e.level)}</td>
+                  <td>{fmtTime(e.t)}</td><td>{eventTitle(e, names)}</td><td>{levelName(e)}</td>
                 </tr>
               ))}
             </tbody>
@@ -114,13 +126,12 @@ export default function WaveformsView({ x, who, picked, setPicked }) {
       {cur && (
         <section className="md-adetail md-wf">
           <div className="md-bar md-noprint">
-            <h3 className="md-ahead">{eventTitle(cur)}</h3>
-            <span className="md-fine">{fmtTime(cur.t)} · {levelName(cur.level)}</span>
+            <h3 className="md-ahead">{eventTitle(cur, names)}</h3>
+            <span className="md-fine">{fmtTime(cur.t)} · {levelName(cur)}</span>
             <span className="md-spacer" />
             <Button variant="ghost" size="sm" iconLeft={<Download size={15} />} onClick={exportCsv} disabled={!shown.length}>Save as CSV</Button>
-            <Button variant="ghost" size="sm" iconLeft={<Printer size={15} />} onClick={() => window.print()}>Print</Button>
+            <PrintButtons onPrint={() => printHtml(page())} onPreview={pr.open} disabled={!shown.length} />
           </div>
-          <p className="md-print-only">{who} · {eventTitle(cur)} · {fmtTime(cur.t)} · {levelName(cur.level)}</p>
 
           {!waves.length ? <p className="md-empty">No waveforms were saved with this event.</p> : (
             <>
@@ -196,11 +207,12 @@ export default function WaveformsView({ x, who, picked, setPicked }) {
                   {hover != null && <text x={Math.min(Math.max(xOf(hover), 24), width - 24)} y={13} className="md-wf-hovertick">{secLabel(hover)}</text>}
                 </svg>
               </div>
-              <p className="md-fine md-noprint">Only the channels the monitor saved with this event are here: what was on its screen at the time. Values are in the monitor’s own units.</p>
+              <p className="md-fine md-noprint">Only the channels the monitor saved with this event are here: what was on its screen at the time. Values are in the monitor’s own units. Print and Print preview give the channels and time window shown.</p>
             </>
           )}
         </section>
       )}
+      {pr.preview && cur && <PrintPreview title="Waveforms" who={who} landscape build={page} value={pr.opts} onChange={pr.setOpts} onClose={pr.close} />}
     </div>
   )
 }
