@@ -1562,6 +1562,9 @@ export function formDoc(form, stored = {}, info = {}) {
   // Checklist ticks (checklistsFor): the same way.
   const checks = cleanChecks(form.checks !== undefined ? form.checks : stored?.checks)
   if (checks.length) doc.checks = checks
+  // Mounting (mountQuestions): the same way.
+  const mounts = cleanMounts(form.mounts !== undefined ? form.mounts : stored?.mounts)
+  if (mounts.length) doc.mounts = mounts
   if (job != null) doc.simproJobId = job
   if (stored?.simproClosedAt) doc.simproClosedAt = stored.simproClosedAt
   return doc
@@ -1569,7 +1572,7 @@ export function formDoc(form, stored = {}, info = {}) {
 
 /**
  * What a loan form save changed, as words for the audit and activity logs (never the text itself):
- * customer, address, dates, account manager, contact number, device rows, accessories, checklist, notes, shipping details.
+ * customer, address, dates, account manager, contact number, device rows, accessories, checklist, mounting, notes, shipping details.
  * `before` is the stored form. Its device rows are compared only once it has saved rows: a new loan's first save
  * (finishing it) writes them from its devices for the first time, which isn't a change anyone made.
  */
@@ -1586,6 +1589,7 @@ export function formChanges(before, after) {
   if (Array.isArray(b.savedRows) && rowsOf(b) !== rowsOf(a)) out.push('device rows')
   if (JSON.stringify(cleanAccessories(b.accessories)) !== JSON.stringify(cleanAccessories(a.accessories))) out.push('accessories')
   if (JSON.stringify(cleanChecks(b.checks)) !== JSON.stringify(cleanChecks(a.checks))) out.push('checklist')
+  if (JSON.stringify(cleanMounts(b.mounts)) !== JSON.stringify(cleanMounts(a.mounts))) out.push('mounting')
   if (!same(b.notesCell ?? b.notes, a.notesCell ?? a.notes)) out.push('notes')
   if (!same(b.authCell, a.authCell)) out.push('shipping details')
   return out
@@ -1601,10 +1605,10 @@ export function formFromDoc(doc, info = {}, items = [], equipment = [], today = 
     startDate: doc?.startDate || info.startDate || today, endDate: info.longTerm ? '' : (doc?.endDate || info.endDate || ''),
     accountManager: doc?.accountManager || info.accountManager || '', contactNumber: doc?.contactNumber || info.contactNumber || '',
     rows: formRows(doc, items, equipment), notes: doc?.notesCell || doc?.notes || '', shipping: doc?.authCell || '', accessories: cleanAccessories(doc?.accessories),
-    checks: cleanChecks(doc?.checks),
+    checks: cleanChecks(doc?.checks), mounts: cleanMounts(doc?.mounts),
   }
 }
-const FORM_FIELDS = ['loanTo', 'location', 'startDate', 'endDate', 'accountManager', 'contactNumber', 'rows', 'notes', 'shipping', 'checks']
+const FORM_FIELDS = ['loanTo', 'location', 'startDate', 'endDate', 'accountManager', 'contactNumber', 'rows', 'notes', 'shipping', 'checks', 'mounts']
 const sameValue = (a, b) => JSON.stringify(a ?? '') === JSON.stringify(b ?? '')
 
 /**
@@ -2152,6 +2156,49 @@ export function checklistsFor(checklists, { demoType = '', models = [] } = {}, c
   return out
 }
 
+/* ── Mounting (New loan and the loan form): how each patient monitor on a loan is to be set up, so the right
+   stand or wall mounts go out with it: on a roll stand, or wall mounted, on GCX or Amico. Asked once per monitor
+   model on the loan ("N17", "ePM 12M"), and optional. Kept on the form as mounts: [{ family, how }], printed,
+   emailed and in the RTF. ── */
+
+/** What each answer says. 'wall' is wall mounted with GCX or Amico not said yet. */
+export const MOUNTS = { roll: 'Roll stand', wall: 'Wall mount', gcx: 'Wall mount, GCX', amico: 'Wall mount, Amico' }
+
+/**
+ * The monitor a model asks about, or '': the N-series bedside monitors once whatever the part ("N22 Screen" and
+ * "N22 CPU" are both N22; "BeneVision N12" is N12), ePM, iPM and uMEC monitors, VS vital signs monitors and the
+ * vet monitors (ePM 12M Vet, Vetal 3). Not the N1 transport module or its dock, chargers or modules.
+ */
+export function mountFamily(model) {
+  const m = String(model || '').trim().replace(/\s+/g, ' ')
+  const n = /^(?:BeneVision )?N(\d{1,2})(?=\s|$)/i.exec(m)
+  if (n) return Number(n[1]) > 1 ? 'N' + Number(n[1]) : ''
+  if (/^(?:ePM|iPM|uMEC) ?\d{1,2}[a-z]{0,2}(?: Vet)?$/i.test(m) || /^VS ?\d{1,4}$/i.test(m) || /^Vetal ?\d{1,2}$/i.test(m)) return cut(m, 40)
+  return ''
+}
+
+/** Mounting answers tidied: [{ family, how }], each monitor once, by name. */
+export function cleanMounts(list) {
+  const by = new Map()
+  for (const x of Array.isArray(list) ? list : []) {
+    const family = cut(x?.family, 40), how = String(x?.how || '')
+    if (family && MOUNTS[how]) by.set(family, { family, how })
+  }
+  return [...by.values()].sort((a, b) => a.family.localeCompare(b.family)).slice(0, 50)
+}
+
+/** The mounting questions for a loan's devices: each monitor once, with what's been said ('' for nothing). [{ family, value }] */
+export function mountQuestions(models = [], mounts = []) {
+  const said = new Map(cleanMounts(mounts).map((x) => [x.family, x.how]))
+  return [...new Set(models.map(mountFamily).filter(Boolean))].sort((a, b) => a.localeCompare(b)).map((family) => ({ family, value: said.get(family) || '' }))
+}
+
+/** One monitor's answer changed ('' takes it off), the others kept. */
+export const setMount = (mounts, family, how) => cleanMounts([...cleanMounts(mounts).filter((x) => x.family !== family), ...(how ? [{ family, how }] : [])])
+
+/** The answers a loan keeps: only for the monitors on it, so one for a monitor taken off New loan is dropped. */
+export const shownMounts = (questions) => cleanMounts((questions || []).filter((q) => q.value).map((q) => ({ family: q.family, how: q.value })))
+
 /**
  * The loan form as an RTF file to open in Word (old: exportLoanRTF): the header, the device rows
  * as fixed columns, the notes, and the ESC reminder. (The old one escaped its own bold marks, so
@@ -2178,6 +2225,12 @@ export function loanFormRtf(doc) {
     const fromStock = acc.some((a) => a.stock) // how many of each line came out of stock (Stock tab, stockOnLoan)
     rtf += gap + line(b('ACCESSORIES')) + rule + line(b('CODE'.padEnd(18) + '  ' + 'ACCESSORY'.padEnd(40) + '  ' + (fromStock ? 'QTY'.padEnd(5) + '  FROM STOCK' : 'QTY'))) + rule
     for (const a of acc) rtf += line(esc(String(a.code).padEnd(18) + '  ' + String(a.name).padEnd(40) + '  ' + (fromStock ? String(a.qty).padEnd(5) + '  ' + (a.stock || '') : a.qty)))
+    rtf += rule
+  }
+  // Mounting (mountQuestions): each monitor on the loan and how it's to be set up.
+  if ((doc.mounting || []).length) {
+    rtf += gap + line(b('MOUNTING')) + rule
+    for (const q of doc.mounting) rtf += line(esc(q.family + ':  ' + (MOUNTS[q.value] || 'Not said')))
     rtf += rule
   }
   for (const c of doc.checklists || []) {
@@ -2208,6 +2261,8 @@ export function loanFormHtml(doc, { logo = 'https://internal.chsnz.co.nz/brand/l
   // since), Packed and Back left to tick by hand, as the accessories are.
   const ticked = '<td style="border:1px solid #ccc;text-align:center"><div style="width:12px;height:12px;border:1.5px solid #333;margin:0 auto;font-size:11px;line-height:12px;font-weight:700">&#10003;</div></td>'
   const lists = (doc.checklists || []).map((c) => `<table style="width:100%;border-collapse:collapse;margin-top:10px"><tr>${th(c.name)}${th('For', 'width:16%')}${th('Needed', 'text-align:center;width:9%')}${th('Packed', 'text-align:center;width:9%')}${th('Back', 'text-align:center;width:9%')}</tr>${c.items.map((i) => `<tr>${td(i.text)}${td((i.models || []).join(', '))}${i.ticked ? ticked : box}${box}${box}</tr>`).join('')}</table>`).join('')
+  // Mounting (mountQuestions): each monitor on the loan and how it's to be set up, so the right stand or mounts go out.
+  const mounting = (doc.mounting || []).length ? `<table style="width:100%;border-collapse:collapse;margin-top:10px"><tr>${th('Monitor')}${th('Mounting')}</tr>${doc.mounting.map((q) => `<tr>${td(q.family, 'width:30%')}${td(MOUNTS[q.value] || 'Not said')}</tr>`).join('')}</table>` : ''
   return `<div style="font-family:Arial,sans-serif;max-width:760px;margin:0 auto;color:#1a1917">
 <table style="width:100%;border-collapse:collapse;margin-bottom:10px"><tr>
 <td style="font-size:26px;font-weight:700;line-height:1.1">CMCHS Demo Equipment Loan Form</td>
@@ -2216,7 +2271,7 @@ export function loanFormHtml(doc, { logo = 'https://internal.chsnz.co.nz/brand/l
 <table style="width:100%;border-collapse:collapse"><tr>${th('Event and/or Customer Name')}${th('Customer Address')}${th('Loan Date')}${th('Loan Ends Date' + (doc.longTerm ? ' — long term' : ''))}${th('Account Manager')}${th('Contact Number')}</tr>
 <tr>${td(doc.loanTo)}${td(doc.location)}${td(oldDate(doc.startDate))}${td(doc.longTerm ? '' : oldDate(doc.endDate))}${td(doc.accountManager)}${td(doc.contactNumber)}</tr></table>
 <table style="width:100%;border-collapse:collapse;margin-top:10px"><tr>${th('CHS Asset #')}${th('Model')}${th('Description')}${th('Serial/Part #')}${th('Notes/Additional Info')}${th('Data cleared on return', 'text-align:center')}</tr>${rows}</table>
-${acc.length ? `<table style="width:100%;border-collapse:collapse;margin-top:10px"><tr>${th('Accessory code')}${th('Accessory')}${th('Qty', 'text-align:right;width:8%')}${fromStock ? th('From stock', 'text-align:right;width:10%') : ''}${th('Packed', 'text-align:center;width:9%')}${th('Back', 'text-align:center;width:9%')}</tr>${acc.map((x) => `<tr>${td(x.code)}${td(x.name)}${td(x.qty, 'text-align:right')}${fromStock ? td(x.stock || '', 'text-align:right') : ''}${box}${box}</tr>`).join('')}</table>` : ''}${lists}
+${acc.length ? `<table style="width:100%;border-collapse:collapse;margin-top:10px"><tr>${th('Accessory code')}${th('Accessory')}${th('Qty', 'text-align:right;width:8%')}${fromStock ? th('From stock', 'text-align:right;width:10%') : ''}${th('Packed', 'text-align:center;width:9%')}${th('Back', 'text-align:center;width:9%')}</tr>${acc.map((x) => `<tr>${td(x.code)}${td(x.name)}${td(x.qty, 'text-align:right')}${fromStock ? td(x.stock || '', 'text-align:right') : ''}${box}${box}</tr>`).join('')}</table>` : ''}${mounting}${lists}
 <table style="width:100%;border-collapse:collapse"><tr><td style="border:1px solid #ccc;padding:2px 6px;font-size:11px;font-weight:700;width:14%;text-align:right">Notes:</td><td style="border:1px solid #ccc;padding:4px 6px;font-size:12px">${pre(doc.notes)}</td></tr>
 <tr><td style="border:1px solid #ccc;padding:2px 6px;font-size:11px;font-weight:700;text-align:right">Shipping Details:</td><td style="border:1px solid #ccc;padding:4px 6px;font-size:12px">${pre(doc.shipping)}</td></tr></table>
 <table style="width:100%;border-collapse:collapse"><tr>

@@ -3,7 +3,9 @@
    island, notes, shipping details, the devices, and the checklists for
    them (Manage › Checklists: picking an anaesthetic machine shows the
    anaesthetic machine checklist, ticked for what the loan needs, with
-   Select all; ChecklistTicks.jsx). Making it opens its
+   Select all; ChecklistTicks.jsx), and for a patient monitor, how it's
+   mounted (roll stand, or wall mount on GCX or Amico; optional;
+   MountingQuestions.jsx). Making it opens its
    loan form to finish (LoanForm.jsx): that saves the form, emails it and
    makes the Simpro job, as closing the old form did.
 
@@ -25,7 +27,8 @@ import LoanForm from './LoanForm.jsx'
 import { AccessoriesSwitch, AccessoryEditor, AccessoryNotesHint } from './Accessories.jsx'
 import { TruckFields, askForTrucks } from './Trucks.jsx'
 import ChecklistTicks from './ChecklistTicks.jsx'
-import { ISLANDS, JOB_TYPES, assetStatus, checklistsFor, cleanAccessories, cleanChecks, demoTypeOptions, findAsset, loanSections, managerEmail, newLoanProblem, roleOf, shownChecks } from './model.js'
+import MountingQuestions from './MountingQuestions.jsx'
+import { ISLANDS, JOB_TYPES, assetStatus, checklistsFor, cleanAccessories, cleanChecks, cleanMounts, demoTypeOptions, findAsset, loanSections, managerEmail, mountQuestions, newLoanProblem, roleOf, shownChecks, shownMounts } from './model.js'
 
 const blank = (today) => ({ loanTo: '', location: '', startDate: today, endDate: '', longTerm: false, am: '', contact: '', jobType: 'Demo', demoType: '', island: '', notes: '', shipping: '' })
 
@@ -56,6 +59,9 @@ export default function NewLoan({ s, params, go, onDone }) {
   // picked): the account manager ticks what the loan needs. A copied loan brings its ticks, as its accessories.
   const [checks, setChecks] = useState(() => (params.copy && source?.doc?.checks ? cleanChecks(source.doc.checks) : []))
   const lists = useMemo(() => checklistsFor(s.checklists, { demoType: f.demoType, models }, checks), [s.checklists, f.demoType, models, checks])
+  // How each patient monitor picked is to be mounted (optional). A copied loan brings its answers.
+  const [mounts, setMounts] = useState(() => (params.copy && source?.doc?.mounts ? cleanMounts(source.doc.mounts) : []))
+  const mountQs = useMemo(() => mountQuestions(models, mounts), [models, mounts])
   // An account manager books as themselves (old phone: mpResetBookWizard): their name filled in, once the team has loaded.
   useEffect(() => {
     const me = s.me
@@ -87,7 +93,7 @@ export default function NewLoan({ s, params, go, onDone }) {
     }))) return
     setBusy(true); setError('')
     try {
-      const r = await s.createLoan({ ...form, endDate: f.longTerm ? '' : f.endDate, accessories: withAcc ? cleanAccessories(accessories) : [], checks: shownChecks(lists) }, picked, params.move && source ? { from: { key: source.batchId || source.key, loanTo: source.loanTo, items: source.items } } : {})
+      const r = await s.createLoan({ ...form, endDate: f.longTerm ? '' : f.endDate, accessories: withAcc ? cleanAccessories(accessories) : [], checks: shownChecks(lists), mounts: shownMounts(mountQs) }, picked, params.move && source ? { from: { key: source.batchId || source.key, loanTo: source.loanTo, items: source.items } } : {})
       if (truck.deliver || truck.collect) {
         try {
           const n = await askForTrucks(s, { batchId: r.batchId, loanTo: f.loanTo, location: f.location, startDate: f.startDate, endDate: f.endDate, longTerm: f.longTerm, am: f.am, email: amEmail,
@@ -190,6 +196,13 @@ export default function NewLoan({ s, params, go, onDone }) {
           <h2 className="eq-section-title">{lists.length === 1 ? 'Checklist' : 'Checklists'}</h2>
           <p className="eq-note">Tick what this loan needs. It goes on the loan form, printed and emailed with it.</p>
           <ChecklistTicks lists={lists} checks={checks} onChange={setChecks} disabled={busy} />
+        </section>
+      )}
+      {mountQs.length > 0 && (
+        <section className="card eq-newloan-part">
+          <h2 className="eq-section-title">Mounting</h2>
+          <p className="eq-note">Roll stand or wall mount, and if wall mounted, GCX or Amico? So the right stand or mounts go with {mountQs.length === 1 ? 'it' : 'them'}. It goes on the loan form.</p>
+          <MountingQuestions questions={mountQs} mounts={mounts} onChange={setMounts} disabled={busy} />
         </section>
       )}
       <section className="card eq-newloan-part" id="eq-nl-acc">
