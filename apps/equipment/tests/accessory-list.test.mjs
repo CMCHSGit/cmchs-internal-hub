@@ -93,7 +93,26 @@ test('sets: read from a sheet with Set and Qty columns; codes alone keep the lis
   assert.deepEqual(cleanAccessorySets([{ name: ' ', lines: [] }, { name: 'B', lines: [{ code: 'Q', qty: 0 }] }]).map((s) => [s.name, s.lines[0].qty]), [['B', 1]])
 })
 
-test('groupings: chosen shows as chosen; taken off again, only its quantities come off', async () => {
+test('choose a grouping: the list narrowed to one group, typing searches within it; the groups each once with counts', async () => {
+  const { accessoryCatalogue, accessoryChoices, accessoryGroups } = await import('../src/model.js')
+  const list = [
+    { code: 'ANA-1', name: 'Air-Q mask size 3', group: 'Anaesthesia Accessories', models: [] },
+    { code: 'ANA-2', name: 'Breathing circuit, adult', group: 'anaesthesia accessories', models: ['A7'] },
+    { code: 'ECG-1', name: 'ECG 3-lead set', group: 'ECG', models: [] },
+    { code: 'OTH-1', name: 'Velcro strap', group: '', models: [] },
+  ]
+  const cat = accessoryCatalogue({ batch_1: { startDate: '2026-11-01', accessories: [{ code: 'LOAN-ONLY', name: 'Typed on a loan', qty: 1 }] } }, list)
+  assert.deepEqual(accessoryGroups(cat), [{ group: 'Anaesthesia Accessories', count: 2 }, { group: 'ECG', count: 1 }, { group: 'Other', count: 1 }], 'case aside, no group is Other (last); loan-only codes left out')
+  const ana = accessoryChoices(cat, '', { group: 'Anaesthesia Accessories', models: ['A7'] })
+  assert.deepEqual(ana.map((sec) => [sec.title, sec.items.map((a) => a.code)]), [['Fits the A7', ['ANA-2']], ['Anaesthesia Accessories', ['ANA-1']]], 'what fits the loan first, still only the group')
+  assert.deepEqual(accessoryChoices(cat, 'mask', { group: 'Anaesthesia Accessories' }).flatMap((sec) => sec.items.map((a) => a.code)), ['ANA-1'])
+  assert.deepEqual(accessoryChoices(cat, 'ecg', { group: 'Anaesthesia Accessories' }), [], 'typing searches only within the group')
+  assert.deepEqual(accessoryChoices(cat, '', { group: 'Other' }).flatMap((sec) => sec.items.map((a) => a.code)), ['OTH-1'])
+  // No grouping: the whole list, loan-only codes too.
+  assert.equal(accessoryChoices(cat, '').flatMap((sec) => sec.items).length, 5)
+})
+
+test('sets: added shows as added; taken off again, only its quantities come off', async () => {
   const { addSet, hasSet, removeSet } = await import('../src/model.js')
   const ed = { id: 'set_ed', name: 'ED monitoring', lines: [{ code: '0010-30-12257', qty: 4 }, { code: '0010-10-12202', qty: 2 }] }
   const scbu = { id: 'set_scbu', name: 'SCBU', lines: [{ code: '0010-10-12202', qty: 1 }] }
