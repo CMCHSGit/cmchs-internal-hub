@@ -2011,8 +2011,10 @@ export function lastAccessoriesFor(model, loanDocs = {}, { not = '' } = {}) {
 /* ── Checklists on the loan form (Manage › Checklists): what's packed and checked for a kind of loan, such
    as the anaesthetic machine checklist for a clinical trial. Kept beside the accessory list in its document,
    settings/equipmentAccessories.checklists: [{ id, name, demoType, items: [{ id, text, models }] }]. A loan's
-   ticks are on its form: checks ['<checklist id>/<item id>', …]. An item's models are as the team writes
-   them ("A9", "A3-A7"); one with none fits every loan the checklist is for. ── */
+   ticks are on its form: checks ['<checklist id>/<item id>', …], what the loan needs, ticked by the account
+   manager on New loan as soon as a machine a checklist is for is picked (or later on the loan form), and
+   printed as Needed. An item's models are as the team writes them ("A9", "A3-A7"); one with none fits every
+   loan the checklist is for. ── */
 
 export const CHECKLISTS_MAX = 30
 const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)
@@ -2082,6 +2084,19 @@ export function cleanChecklists(list) {
 /** A loan's ticks tidied: '<checklist id>/<item id>', each once. */
 export const cleanChecks = (checks) => [...new Set((Array.isArray(checks) ? checks : []).map((k) => cut(k, 100)).filter((k) => k.includes('/')))].sort().slice(0, 500)
 
+/** One item ticked or not ('<checklist id>/<item id>'), the rest kept. */
+export const tickCheck = (checks, key, on) => cleanChecks(on ? [...cleanChecks(checks), key] : cleanChecks(checks).filter((k) => k !== key))
+
+/** Select all (or clear) one checklist as a loan shows it (checklistsFor): every item it shows, the other checklists' ticks kept. */
+export function tickAll(checks, list, on) {
+  const keys = new Set((list?.items || []).map((i) => list.id + '/' + i.id))
+  const rest = cleanChecks(checks).filter((k) => !keys.has(k))
+  return cleanChecks(on ? [...rest, ...keys] : rest)
+}
+
+/** The ticks a loan keeps: only those for items its checklists show (checklistsFor), so one for a machine taken off New loan is dropped. */
+export const shownChecks = (lists) => cleanChecks((lists || []).flatMap((c) => c.items.filter((i) => i.ticked).map((i) => c.id + '/' + i.id)))
+
 /** Whether a device's model is one an item names: the same model ("A9" and "A9 Anaesthesia" too), or in a range ("A3-A7" has A5). */
 export function checklistModelFits(word, model) {
   const m = String(model || '').trim()
@@ -2143,7 +2158,7 @@ export function loanFormRtf(doc) {
     rtf += rule
   }
   for (const c of doc.checklists || []) {
-    rtf += gap + line(b(String(c.name).toUpperCase())) + rule
+    rtf += gap + line(b(String(c.name).toUpperCase()), '   ', esc('[x] = needed')) + rule
     for (const i of c.items) rtf += line(esc((i.ticked ? '[x] ' : '[  ] ') + i.text + (i.models?.length ? '  (' + i.models.join(', ') + ')' : '')))
     rtf += rule
   }
@@ -2166,9 +2181,10 @@ export function loanFormHtml(doc, { logo = 'https://internal.chsnz.co.nz/brand/l
   const pre = (v) => escHtml(v).replace(/\n/g, '<br>')
   const acc = cleanAccessories(doc.accessories) // optional: only a loan that has some gets the table
   const fromStock = acc.some((a) => a.stock)
-  // A checklist (checklistsFor): Packed ticked as on the form, Back left to tick by hand on return.
+  // A checklist (checklistsFor): Needed ticked as on the form (what the account manager ticked on New loan, or
+  // since), Packed and Back left to tick by hand, as the accessories are.
   const ticked = '<td style="border:1px solid #ccc;text-align:center"><div style="width:12px;height:12px;border:1.5px solid #333;margin:0 auto;font-size:11px;line-height:12px;font-weight:700">&#10003;</div></td>'
-  const lists = (doc.checklists || []).map((c) => `<table style="width:100%;border-collapse:collapse;margin-top:10px"><tr>${th(c.name)}${th('For', 'width:16%')}${th('Packed', 'text-align:center;width:9%')}${th('Back', 'text-align:center;width:9%')}</tr>${c.items.map((i) => `<tr>${td(i.text)}${td((i.models || []).join(', '))}${i.ticked ? ticked : box}${box}</tr>`).join('')}</table>`).join('')
+  const lists = (doc.checklists || []).map((c) => `<table style="width:100%;border-collapse:collapse;margin-top:10px"><tr>${th(c.name)}${th('For', 'width:16%')}${th('Needed', 'text-align:center;width:9%')}${th('Packed', 'text-align:center;width:9%')}${th('Back', 'text-align:center;width:9%')}</tr>${c.items.map((i) => `<tr>${td(i.text)}${td((i.models || []).join(', '))}${i.ticked ? ticked : box}${box}${box}</tr>`).join('')}</table>`).join('')
   return `<div style="font-family:Arial,sans-serif;max-width:760px;margin:0 auto;color:#1a1917">
 <table style="width:100%;border-collapse:collapse;margin-bottom:10px"><tr>
 <td style="font-size:26px;font-weight:700;line-height:1.1">CMCHS Demo Equipment Loan Form</td>

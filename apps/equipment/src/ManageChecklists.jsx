@@ -1,5 +1,6 @@
-/* Manage › Checklists: what's packed and checked for a kind of loan, shown on its loan form as tick boxes
-   and printed with it, such as the anaesthetic machine checklist for a clinical trial. A checklist is for a
+/* Manage › Checklists: what's needed and checked for a kind of loan, shown as tick boxes on New loan once a
+   device it's for is picked (ticked by the account manager, with Select all) and on its loan form, printed
+   with it, such as the anaesthetic machine checklist. A checklist is for a
    demo type (or every loan), and each item names the models it's for in brackets: "Suction (A3, A7)", "Nitrous
    bottle holder (A3-A7)"; one with none is for any. A loan's form shows the items for the machines on it, and
    an anaesthetic checklist stays off a monitoring trial. The items can be pasted straight from a spreadsheet.
@@ -37,7 +38,7 @@ export default function ManageChecklists({ s, onDone }) {
         <h3 className="eq-h3 eq-grow">Loan form checklists</h3>
         <Button size="sm" variant="secondary" disabled={!!busy || !s.accessoryListReady} onClick={() => setEditing({ id: '', name: '', demoType: 'Clinical Trial', items: [] })}>New checklist</Button>
       </div>
-      <p className="eq-note">A checklist shows on the loan form as tick boxes, and is printed and emailed with it, for loans of its demo type. Each item can say which models it’s for in brackets, as in “Suction (A3, A7)”: a loan shows the items for the machines on it, and a checklist whose items all name models only shows when one of them is on the loan.</p>
+      <p className="eq-note">A checklist shows as tick boxes on New loan, as soon as a device it’s for is picked, for the account manager to tick what the loan needs (or Select all). It’s on the loan form too, printed and emailed with it with those ticked as Needed, for loans of its demo type. Each item can say which models it’s for in brackets, as in “Suction (A3, A7)”: a loan shows the items for the machines on it, and a checklist whose items all name models only shows when one of them is on the loan, so “Every loan” suits one for a kind of machine.</p>
       {error && <Alert tone="critical" title="That didn’t work">{error}</Alert>}
       {!s.accessoryListReady ? <p className="eq-note">Loading…</p> : lists.length ? (
         <ul className="eq-picklist">

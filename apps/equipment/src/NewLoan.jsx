@@ -1,6 +1,9 @@
 /* A new loan (old: the Scan / Loan tab's batch loan form, submitBatchLoan).
    Who, where, when, the account manager, job and demo type, shipping
-   island, notes, shipping details, and the devices. Making it opens its
+   island, notes, shipping details, the devices, and the checklists for
+   them (Manage › Checklists: picking an anaesthetic machine shows the
+   anaesthetic machine checklist, ticked for what the loan needs, with
+   Select all; ChecklistTicks.jsx). Making it opens its
    loan form to finish (LoanForm.jsx): that saves the form, emails it and
    makes the Simpro job, as closing the old form did.
 
@@ -21,7 +24,8 @@ import AssetPicker from './AssetPicker.jsx'
 import LoanForm from './LoanForm.jsx'
 import { AccessoryEditor, AccessoryNotesHint } from './Accessories.jsx'
 import { TruckFields, askForTrucks } from './Trucks.jsx'
-import { ISLANDS, JOB_TYPES, assetStatus, cleanAccessories, demoTypeOptions, findAsset, loanSections, managerEmail, newLoanProblem, roleOf } from './model.js'
+import ChecklistTicks from './ChecklistTicks.jsx'
+import { ISLANDS, JOB_TYPES, assetStatus, checklistsFor, cleanAccessories, cleanChecks, demoTypeOptions, findAsset, loanSections, managerEmail, newLoanProblem, roleOf, shownChecks } from './model.js'
 
 const blank = (today) => ({ loanTo: '', location: '', startDate: today, endDate: '', longTerm: false, am: '', contact: '', jobType: 'Demo', demoType: '', island: '', notes: '', shipping: '' })
 
@@ -48,6 +52,10 @@ export default function NewLoan({ s, params, go, onDone }) {
   const [truck, setTruck] = useState({ deliver: false, collect: false, customerContact: '' })
   const [truckNote, setTruckNote] = useState('')
   const models = useMemo(() => [...new Set(picked.map((no) => findAsset(s.equipment, no)?.Model).filter(Boolean))], [picked, s.equipment])
+  // The checklists for the devices picked and the demo type (e.g. the anaesthetic machine checklist once an A7 is
+  // picked): the account manager ticks what the loan needs. A copied loan brings its ticks, as its accessories.
+  const [checks, setChecks] = useState(() => (params.copy && source?.doc?.checks ? cleanChecks(source.doc.checks) : []))
+  const lists = useMemo(() => checklistsFor(s.checklists, { demoType: f.demoType, models }, checks), [s.checklists, f.demoType, models, checks])
   // An account manager books as themselves (old phone: mpResetBookWizard): their name filled in, once the team has loaded.
   useEffect(() => {
     const me = s.me
@@ -79,7 +87,7 @@ export default function NewLoan({ s, params, go, onDone }) {
     }))) return
     setBusy(true); setError('')
     try {
-      const r = await s.createLoan({ ...form, endDate: f.longTerm ? '' : f.endDate, accessories: withAcc ? cleanAccessories(accessories) : [] }, picked, params.move && source ? { from: { key: source.batchId || source.key, loanTo: source.loanTo, items: source.items } } : {})
+      const r = await s.createLoan({ ...form, endDate: f.longTerm ? '' : f.endDate, accessories: withAcc ? cleanAccessories(accessories) : [], checks: shownChecks(lists) }, picked, params.move && source ? { from: { key: source.batchId || source.key, loanTo: source.loanTo, items: source.items } } : {})
       if (truck.deliver || truck.collect) {
         try {
           const n = await askForTrucks(s, { batchId: r.batchId, loanTo: f.loanTo, location: f.location, startDate: f.startDate, endDate: f.endDate, longTerm: f.longTerm, am: f.am, email: amEmail,
@@ -114,7 +122,7 @@ export default function NewLoan({ s, params, go, onDone }) {
 
   return (
     // data-working holds off the app's update reload while a loan is being filled in (shared/updateGuard.js)
-    <form className="eq-newloan" onSubmit={submit} data-working={busy || picked.length || accessories.length || f.loanTo || f.location || f.notes || f.shipping ? '' : undefined}>
+    <form className="eq-newloan" onSubmit={submit} data-working={busy || picked.length || accessories.length || checks.length || f.loanTo || f.location || f.notes || f.shipping ? '' : undefined}>
       {params.ref && <Alert tone="info" title="A loan for the project tracker">Filled in from the job. Pick the devices, then make the loan: the project tracker hears about it.</Alert>}
       {source && (
         <Alert tone="info" title={params.move ? `Moving ${picked.length} from ${source.loanTo} to a new loan` : `Copying ${source.loanTo}’s devices`}>
@@ -177,6 +185,13 @@ export default function NewLoan({ s, params, go, onDone }) {
         <h2 className="eq-section-title">Devices</h2>
         <AssetPicker s={s} picked={picked} onChange={setPicked} when={when} />
       </section>
+      {lists.length > 0 && (
+        <section className="card eq-newloan-part">
+          <h2 className="eq-section-title">{lists.length === 1 ? 'Checklist' : 'Checklists'}</h2>
+          <p className="eq-note">Tick what this loan needs. It goes on the loan form, printed and emailed with it.</p>
+          <ChecklistTicks lists={lists} checks={checks} onChange={setChecks} disabled={busy} />
+        </section>
+      )}
       <section className="card eq-newloan-part" id="eq-nl-acc">
         <h2 className="eq-section-title">Accessories</h2>
         <label className="eq-check"><input type="checkbox" checked={withAcc} onChange={(e) => setWithAcc(e.target.checked)} /> Add accessories (cuffs, sensors, leads…) by code and quantity</label>
