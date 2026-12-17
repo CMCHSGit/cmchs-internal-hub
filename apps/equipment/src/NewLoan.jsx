@@ -22,7 +22,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Alert, Button, useConfirm } from '../../../shared/ui/index.jsx'
 import AssetPicker from './AssetPicker.jsx'
 import LoanForm from './LoanForm.jsx'
-import { AccessoryEditor, AccessoryNotesHint } from './Accessories.jsx'
+import { AccessoriesSwitch, AccessoryEditor, AccessoryNotesHint } from './Accessories.jsx'
 import { TruckFields, askForTrucks } from './Trucks.jsx'
 import ChecklistTicks from './ChecklistTicks.jsx'
 import { ISLANDS, JOB_TYPES, assetStatus, checklistsFor, cleanAccessories, cleanChecks, demoTypeOptions, findAsset, loanSections, managerEmail, newLoanProblem, roleOf, shownChecks } from './model.js'
@@ -194,8 +194,9 @@ export default function NewLoan({ s, params, go, onDone }) {
       )}
       <section className="card eq-newloan-part" id="eq-nl-acc">
         <h2 className="eq-section-title">Accessories</h2>
-        <label className="eq-check"><input type="checkbox" checked={withAcc} onChange={(e) => setWithAcc(e.target.checked)} /> Add accessories (cuffs, sensors, leads…) by code and quantity</label>
-        {withAcc && <AccessoryEditor value={accessories} onChange={setAccessories} s={s} models={models} />}
+        <AccessoriesSwitch on={withAcc} onChange={setWithAcc}>
+          <AccessoryEditor value={accessories} onChange={setAccessories} s={s} models={models} />
+        </AccessoriesSwitch>
       </section>
       {error && <Alert tone="critical" title="Not made yet">{error}</Alert>}
       <div className="eq-actions-row">

@@ -1,6 +1,6 @@
 /* A loan's accessories (cuffs, sensors, lead sets…) by code and quantity, in place of typing them into the
-   notes. Optional: New loan and the loan form show this only once "Add accessories" is ticked, and a loan
-   with none shows nothing anywhere.
+   notes. Optional: New loan and the loan form show an Add accessories button (AccessoriesSwitch), and the
+   list only once it's pressed; Remove accessories takes them off again. A loan with none shows nothing anywhere.
 
    AccessoryEditor  the list being made or changed. "Choose an accessory" opens the accessory list (Manage ›
                     Accessories, s.accessoryList; model.js accessoryChoices): those that fit the loan's
@@ -8,14 +8,16 @@
                     line from the list shows them as text, so nobody retypes them. Something not on the list
                     can still be added as typed (and then edited); saved with a name, it goes on the list too
                     (store.jsx listTypedAccessories), so it's there to choose next time. Quantities with − and +; "As the last ePM
-                    12M loan" adds that loan's list; a set (Manage › Accessories, e.g. "ED monitoring") adds all
-                    its accessories with their quantities in one tap.
+                    12M loan" adds that loan's list; a grouping (a set in Manage › Accessories, e.g. "ED
+                    monitoring") is chosen in one tap, adding all its accessories with their quantities, and
+                    shows chosen (model.js hasSet); tapping it again takes them back off (removeSet).
    AccessoryList    the list on a loan card, read only.
    AccessoryNotesHint  under a notes box: accessories written in the notes (model.js accessoryWordsIn) belong
                     in the accessory list, so they're packed, printed and checked back; a button to go there. */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { ChevronDown, Minus, Plus, X } from 'lucide-react'
-import { accessoryCatalogue, accessoryChoices, accessoryWordsIn, addSet, cleanAccessories, lastAccessoriesFor, listedAccessory, setSize } from './model.js'
+import { Check, ChevronDown, Minus, Plus, X } from 'lucide-react'
+import { Button } from '../../../shared/ui/index.jsx'
+import { accessoryCatalogue, accessoryChoices, accessoryWordsIn, addSet, cleanAccessories, hasSet, lastAccessoriesFor, listedAccessory, removeSet, setSize } from './model.js'
 
 const SHOW_MAX = 200 // options drawn at once; typing narrows the rest
 
@@ -60,11 +62,14 @@ export function AccessoryEditor({ value = [], onChange, s, models = [], notKey =
   return (
     <div className="eq-acc">
       {sets.length > 0 && (
-        <div className="eq-acc-sets" role="group" aria-label="Accessory sets">
-          <span className="eq-small eq-acc-sets-label">Add a set:</span>
-          {sets.map((set) => { const n = setSize(set); return (
-            <button key={set.id} type="button" className="tag eq-acc-set" onClick={() => onChange(addSet(value, set, list))} title={`${n.lines} accessories, ${n.pieces} pieces`}>
-              <Plus size={12} aria-hidden="true" /> {set.name} ({n.pieces})
+        <div className="eq-acc-sets" role="group" aria-label="Accessory groupings">
+          <span className="eq-small eq-acc-sets-label">Choose a grouping:</span>
+          {/* Chosen, a grouping shows ticked with an ×: tapping it again takes its accessories back off. */}
+          {sets.map((set) => { const n = setSize(set), on = hasSet(value, set); return (
+            <button key={set.id} type="button" className={`tag eq-acc-set${on ? ' tag-selected' : ''}`} aria-pressed={on}
+              onClick={() => onChange(on ? removeSet(value, set) : addSet(value, set, list))}
+              title={on ? `Take the ${set.name} accessories off` : `Add ${n.lines} accessories, ${n.pieces} pieces`}>
+              {on ? <Check size={12} aria-hidden="true" /> : <Plus size={12} aria-hidden="true" />} {set.name} ({n.pieces}){on && <X size={12} aria-hidden="true" className="eq-acc-set-x" />}
             </button>
           ) })}
         </div>
@@ -164,6 +169,31 @@ export function AccessoryList({ list = [] }) {
       <thead><tr><th>Accessory code</th><th>Accessory</th><th className="eq-acc-qty">Qty</th>{fromStock && <th className="eq-acc-qty" title="How many of the Qty were taken out of stock">From stock</th>}</tr></thead>
       <tbody>{acc.map((a, i) => <tr key={i}><td className="eq-mono">{a.code}</td><td>{a.name}</td><td className="eq-acc-qty">{a.qty}</td>{fromStock && <td className="eq-acc-qty">{a.stock || ''}</td>}</tr>)}</tbody>
     </table>
+  )
+}
+
+/**
+ * Accessories are optional: an Add accessories button until they're wanted, then the list (children) with a
+ * Remove accessories button. Removing leaves what was added in the box's state, so Add brings it back; the
+ * loan saves none while they're off. `title` is shown above the list where nothing else names it (the loan form).
+ */
+export function AccessoriesSwitch({ on, onChange, title = '', children }) {
+  if (!on) {
+    return (
+      <div className="eq-acc-add">
+        <Button variant="secondary" size="sm" iconLeft={<Plus size={16} aria-hidden="true" />} onClick={() => onChange(true)}>Add accessories</Button>
+        <span className="eq-small">Cuffs, sensors, leads… by code and quantity</span>
+      </div>
+    )
+  }
+  return (
+    <>
+      <div className="eq-acc-head">
+        {title ? <span className="field-label">{title}</span> : <span className="eq-small">Cuffs, sensors, leads… by code and quantity</span>}
+        <Button variant="ghost" size="sm" iconLeft={<X size={14} aria-hidden="true" />} onClick={() => onChange(false)}>Remove accessories</Button>
+      </div>
+      {children}
+    </>
   )
 }
 
