@@ -106,8 +106,11 @@ Apps Script script properties (proxy: `SIMPRO_API_KEY`, `FCM_SERVICE_ACCOUNT_KEY
 - **Two turn-on implementations, four buttons.** `enable()` in `apps/hub/src/PushPrompt.jsx` (the shell's banner, and Settings →
   Your notifications) is **phones only** (iPhones only once added to the Home Screen; on a PC Settings says "open this page on your
   phone"). `enablePush()` in `apps/schedule/src/utils/push.js` (My week's card, Asks' My asks card) **also registers PCs**. Both set
-  localStorage `schedule:push_enabled`. The banner shows on every page (it is rendered by the shell in `App.jsx`), "Not now" hides it
-  for a week, and it never shows on a PC, so **nobody tells a PC-only person to set up their phone**.
+  localStorage `schedule:push_enabled`. The banner shows on every page (it is rendered by the shell in `App.jsx`) on a phone that
+  isn't on: "Turn on"; on an iPhone in Safari, how to add the hub to the Home Screen; if blocked, where to allow them. It checks on
+  opening and on every return to the app (`visibilitychange`), "Not now" hides it for the rest of that day, and when it shows is
+  `apps/hub/src/push-prompt.js` (`promptFor`, `statusFor`, tested). It never shows on a PC, so **nobody tells a PC-only person to
+  set up their phone**.
 - **Kept alive:** `restoreRegistration` (PushPrompt) puts a turned-on phone's current token back once per visit. **Pruned:**
   `.github/workflows/prune-devices.yml` (Mondays) dry-runs every token and removes dead ones; `remind.mjs` and `summary.mjs` prune
   as they send; the proxy never prunes.
@@ -177,7 +180,8 @@ Power Automate flow) into `newsInbox`, which Manage → News offers to posters a
 
 ## Known gaps (20 Nov 2026)
 
-1. **No reminder for a PC-only person** to turn a phone on; and the Asks and My week cards register a PC instead.
+1. **No reminder for a PC-only person** to turn a phone on; and the Asks and My week cards register a PC instead. (Phones that
+   aren't on are asked again each day since 17 Dec 2026, iPhones in Safari included.)
 2. **No off switch** for ask pushes and emails, news posts and comments, tool requests, new sign-ins, checklist shares, loan emails.
    Only three switches exist.
 3. The Thursday reminder **emails everyone due as well as pushing**, against its own header comment ("email is the fallback").
