@@ -1931,12 +1931,15 @@ export function accessoryCatalogue(loanDocs = {}, list = []) {
  * word in its name, group or models), in sections: those that fit the monitors on the loan first, then each
  * group A–Z (Other last), then codes only used on earlier loans. [{ title, items }]
  */
-export function accessoryChoices(catalogue, q = '', { models = [] } = {}) {
+export function accessoryChoices(catalogue, q = '', { models = [], group = '' } = {}) {
   const text = String(q || '').trim().toLowerCase(), words = text.split(/\s+/).filter(Boolean), key = accKey(text)
   const fits = (a) => (a.models || []).some((m) => models.some((x) => modelKey(x) === modelKey(m)))
   const match = (a) => !text || (key && accessoryCodes(a).some((c) => accKey(c).includes(key))) || words.every((w) => `${a.name} ${a.group} ${(a.models || []).join(' ')}`.toLowerCase().includes(w))
   const byName = (a, b) => (a.name || a.code).localeCompare(b.name || b.code)
-  const shown = catalogue.filter(match)
+  // A grouping chosen (accessoryGroups): only the list's accessories in it.
+  const g = String(group || '').trim().toLowerCase()
+  const inGroup = (a) => !g || (a.listed && (a.group || 'Other').toLowerCase() === g)
+  const shown = catalogue.filter((a) => inGroup(a) && match(a))
   const sections = []
   const fitting = shown.filter((a) => a.listed && fits(a)).sort(byName)
   if (fitting.length) sections.push({ title: `Fits the ${[...new Set(models.filter(Boolean))].join(', ')}`, items: fitting })
@@ -1946,6 +1949,24 @@ export function accessoryChoices(catalogue, q = '', { models = [] } = {}) {
   const earlier = shown.filter((a) => !a.listed).sort((a, b) => (b.uses || 0) - (a.uses || 0) || byName(a, b))
   if (earlier.length) sections.push({ title: 'Used on earlier loans (not in the list)', items: earlier })
   return sections
+}
+
+/**
+ * The groupings the picker can be narrowed to: each group on the accessory list once (case aside, named as
+ * most of its items spell it, a capital first when even), with how many, by name ('Other' last).
+ */
+export function accessoryGroups(catalogue) {
+  const by = new Map()
+  for (const a of catalogue || []) {
+    if (!a.listed) continue
+    const g = a.group || 'Other', k = g.toLowerCase()
+    const x = by.get(k) || { count: 0, spellings: new Map() }
+    x.count++; x.spellings.set(g, (x.spellings.get(g) || 0) + 1); by.set(k, x)
+  }
+  const capital = (t) => (/^[A-Z]/.test(t) ? 1 : 0)
+  const name = (sp) => [...sp].sort((a, b) => b[1] - a[1] || capital(b[0]) - capital(a[0]))[0][0]
+  return [...by.values()].map((x) => ({ group: name(x.spellings), count: x.count }))
+    .sort((a, b) => (a.group === 'Other') - (b.group === 'Other') || a.group.localeCompare(b.group))
 }
 
 /**
