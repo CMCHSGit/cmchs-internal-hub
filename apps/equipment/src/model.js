@@ -1869,7 +1869,10 @@ export function setLines(set, list = []) {
 /** A set added to a loan's accessories: its lines put in, quantities added to any of the same already there. */
 export const addSet = (value, set, list = []) => cleanAccessories([...(value || []), ...setLines(set, list)])
 
-/** Whether a loan's accessories have a set (a grouping) in them: every line of it, at least its quantity. Its button shows it chosen. */
+/* addSet, hasSet, removeSet: a set's chip on a loan's accessories, not shown since 17 Dec 2026 (each loan's are
+   different); kept, with their tests, for if it comes back. */
+
+/** Whether a loan's accessories have a set in them: every line of it, at least its quantity. Its chip showed it added. */
 export function hasSet(value, set) {
   const lines = cleanAccessories(set?.lines)
   if (!lines.length) return false
@@ -1878,7 +1881,7 @@ export function hasSet(value, set) {
 }
 
 /**
- * A set (a grouping) taken back off: each of its lines' quantities taken from the same line on the loan, a line
+ * A set taken back off: each of its lines' quantities taken from the same line on the loan, a line
  * left with none dropped; what else was added stays. (From stock is never more than what's left.)
  */
 export function removeSet(value, set) {

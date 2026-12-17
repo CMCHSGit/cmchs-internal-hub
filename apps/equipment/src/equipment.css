@@ -470,7 +470,6 @@ textarea.eq-autotext { overflow-y: hidden; }
 .eq-acc-head .eq-small { margin: 0; }
 .eq-acc-sets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .eq-acc-sets-label { display: inline; margin: 0 2px 0 0; }
-.eq-acc-set-x { margin-left: 2px; opacity: 0.85; } /* a set added: tap to take it off */
 /* Choose a grouping: the accessory list narrowed to one of its groups (Anaesthesia Accessories, ECG…). */
 .eq-acc-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 6px; }
 .eq-acc-group-pick { display: flex; align-items: center; gap: 4px; flex: 1 1 220px; min-width: 0; max-width: 380px; } /* the dropdown and its ×, kept together */
