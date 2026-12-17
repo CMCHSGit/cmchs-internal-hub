@@ -9,7 +9,7 @@ import { Alert, Badge, Button, Dialog } from '../../../shared/ui/index.jsx'
 import { closeOcr, readPhoto, toCanvas } from '../../../shared/ocr.js'
 import { readRows, readScreenText } from '../../../shared/macRead.js'
 import Scanner from './Scanner.jsx'
-import { ADD_FIELDS, FIELDS, RETIRE_REASONS, networkFill, scanFill } from './model.js'
+import { ADD_FIELDS, FIELDS, RETIRE_REASONS, isSale, networkFill, nzDate, retireProblem, scanFill } from './model.js'
 
 const DATES = new Set(['MfgDate', 'PurchaseDate', 'LoanStartDate', 'LoanEndDate'])
 const NUMBERS = new Set(['USPrice', 'NZPrice'])
@@ -326,18 +326,37 @@ export function AdminDialog({ s, title, message, confirmLabel, danger = false, c
   )
 }
 
-/** Retire an item: why, and any notes (old: the retire modal). */
+/**
+ * Retire an item (old: the retire modal): why, the date (today unless changed)
+ * and, for a sale, who bought it and the invoice number, all needed (18 Dec
+ * 2026, model.js retireProblem), and any notes.
+ */
 export function RetireDialog({ s, item, onClose, onDone }) {
-  const [reason, setReason] = useState('')
-  const [notes, setNotes] = useState('')
+  const today = s.today || nzDate()
+  const [f, setF] = useState({ reason: '', date: today, soldTo: '', invoice: '', notes: '' })
+  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
+  const sale = isSale(f.reason)
   return (
     <AdminDialog s={s} title={`Retire ${item.CHSAssetNo}${item.Model ? ' · ' + item.Model : ''}`} confirmLabel="Retire it" onClose={onClose}
       message="It moves to Sold / Retired, off the equipment list. It can be brought back from there."
-      onConfirm={async () => { await s.retireItem(item.id, { reason, notes }); onDone(`${item.CHSAssetNo} moved to Sold / Retired.`) }}>
+      onConfirm={async () => {
+        const problem = retireProblem(f, { today })
+        if (problem) throw new Error(problem)
+        await s.retireItem(item.id, f)
+        onDone(`${item.CHSAssetNo} moved to Sold / Retired.`)
+      }}>
       <label className="field"><span className="field-label">Why</span>
-        <select value={reason} onChange={(e) => setReason(e.target.value)}><option value="">Optional…</option>{RETIRE_REASONS.map((r) => <option key={r}>{r}</option>)}</select>
+        <select value={f.reason} onChange={set('reason')} required><option value="">Choose…</option>{RETIRE_REASONS.map((r) => <option key={r}>{r}</option>)}</select>
       </label>
-      <label className="field"><span className="field-label">Notes</span><AutoText rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
+      <div className="eq-form-row">
+        <label className="field"><span className="field-label">{sale ? 'Date sold' : 'Date retired'}</span>
+          <input className="input" type="date" value={f.date} max={today} onChange={set('date')} required /></label>
+        {sale && <label className="field"><span className="field-label">Invoice no.</span>
+          <input className="input" value={f.invoice} onChange={set('invoice')} required autoComplete="off" placeholder="As on the invoice" /></label>}
+      </div>
+      {sale && <label className="field"><span className="field-label">Sold to</span>
+        <input className="input" value={f.soldTo} onChange={set('soldTo')} required placeholder="The customer" /></label>}
+      <label className="field"><span className="field-label">Notes</span><AutoText rows={2} value={f.notes} onChange={set('notes')} /></label>
     </AdminDialog>
   )
 }

@@ -2648,17 +2648,45 @@ export function saveItemEquipment(equipment, history, obj, { editingId = null, t
 
 export const RETIRE_REASONS = ['Sold', 'Retired / End of life', 'Lost', 'Damaged / Written off', 'Returned to manufacturer', 'Other']
 
-/** An item out of the equipment list and onto the retired list (old: confirmRetire). */
-export function retireEquipment(equipment, id, { reason = '', notes = '', today = nzDate() } = {}) {
+/** A sale is the reason that asks who bought it and the invoice number. */
+export const isSale = (reason) => String(reason || '').trim().toLowerCase() === 'sold'
+
+/**
+ * What a retired item's record is missing, or '' (18 Dec 2026, Peter: until
+ * then only "why" was asked, optional, and the date was always the day it was
+ * done, so a sale's buyer and invoice went in the notes). Retiring needs why
+ * and the date (not after today) and, for a sale, who it was sold to and the
+ * invoice number. `editing` (a record already retired, many from before these
+ * were asked) needs only a good date.
+ */
+export function retireProblem({ reason = '', date = '', soldTo = '', invoice = '' } = {}, { today = nzDate(), editing = false } = {}) {
+  if (!editing && !String(reason).trim()) return 'Choose why it’s being retired.'
+  const d = String(date || '').trim()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d))) return isSale(reason) ? 'Give the date it was sold.' : 'Give the date it was retired.'
+  if (d > today) return 'The date can’t be after today.'
+  if (!editing && isSale(reason)) {
+    if (!String(soldTo).trim()) return 'Say who it was sold to.'
+    if (!String(invoice).trim()) return 'Give the invoice number.'
+  }
+  return ''
+}
+
+/**
+ * An item out of the equipment list and onto the retired list (old: confirmRetire),
+ * dated as given (today if not), with who bought it and the invoice for a sale.
+ */
+export function retireEquipment(equipment, id, { reason = '', notes = '', date = '', soldTo = '', invoice = '', today = nzDate() } = {}) {
   const item = equipment.find((e) => e && e.id === id)
   if (!item) throw new Error('That item has gone: someone may have deleted it.')
-  return { equipment: equipment.filter((e) => e && e.id !== id), retired: { ...item, RetiredDate: today, RetiredReason: reason, RetiredNotes: notes } }
+  const sale = isSale(reason) ? { RetiredSoldTo: String(soldTo).trim(), RetiredInvoice: String(invoice).trim() } : {}
+  return { equipment: equipment.filter((e) => e && e.id !== id),
+    retired: { ...item, RetiredDate: String(date || '').trim() || today, RetiredReason: reason, ...sale, RetiredNotes: String(notes).trim() } }
 }
 
 /** Retired items back into the equipment list, without their retired details (old: restoreFromRetiredSelection). */
 export function restoreRetired(retired, ids) {
   const want = new Set(ids)
-  const back = retired.filter((r) => want.has(r.id)).map(({ RetiredDate, RetiredReason, RetiredNotes, ...rest }) => rest)
+  const back = retired.filter((r) => want.has(r.id)).map(({ RetiredDate, RetiredReason, RetiredNotes, RetiredSoldTo, RetiredInvoice, ...rest }) => rest)
   return { retired: retired.filter((r) => !want.has(r.id)), back }
 }
 
@@ -2674,7 +2702,8 @@ const RETIRED_IMPORT = {
   'chs asset no.': 'CHSAssetNo', 'chs asset no': 'CHSAssetNo', 'chs asset number': 'CHSAssetNo', model: 'Model', description: 'Description',
   'serial number': 'SerialNo', 'serial no.': 'SerialNo', 'serial no': 'SerialNo', 'part number': 'PartNo', 'part no.': 'PartNo',
   'nz$ price': 'NZPrice', 'nz price': 'NZPrice', 'retired date': 'RetiredDate', date: 'RetiredDate', reason: 'RetiredReason', 'retired reason': 'RetiredReason',
-  'retired notes': 'RetiredNotes', notes: 'Notes', 'manufacture date': 'MfgDate', 'purchase date': 'PurchaseDate', 'us$ price': 'USPrice',
+  'retired notes': 'RetiredNotes', notes: 'Notes', 'sold to': 'RetiredSoldTo', 'invoice': 'RetiredInvoice', 'invoice no.': 'RetiredInvoice',
+  'invoice no': 'RetiredInvoice', 'invoice number': 'RetiredInvoice', 'invoice #': 'RetiredInvoice', 'inv#': 'RetiredInvoice', 'inv #': 'RetiredInvoice', 'inv no.': 'RetiredInvoice', 'inv no': 'RetiredInvoice', 'manufacture date': 'MfgDate', 'purchase date': 'PurchaseDate', 'us$ price': 'USPrice',
   'shelf location': 'ShelfLocation', 'tile no.': 'TileNo', 'tile no': 'TileNo', 'device id': 'DeviceID', 'lan mac': 'LanMAC', 'wlan mac': 'WlanMAC',
   'old chs #': 'OldCHS', 'tile type': 'TileType',
 }
@@ -2691,7 +2720,7 @@ export function importRetiredRows(retired, rows, { today = nzDate(), makeId = ne
     for (const [k, v] of Object.entries(row || {})) { const f = RETIRED_IMPORT[String(k).toLowerCase().trim()]; if (f) m[f] = v }
     if (!m.CHSAssetNo && !m.Model) continue
     m.CHSAssetNo = String(m.CHSAssetNo || '').trim()
-    m.RetiredDate = m.RetiredDate || today
+    m.RetiredDate = importDate(m.RetiredDate) || today // DD/MM/YYYY or a day number from a sheet, as YYYY-MM-DD
     m.RetiredReason = m.RetiredReason || 'Imported'
     const i = m.CHSAssetNo ? list.findIndex((e) => e && e.CHSAssetNo && e.CHSAssetNo.toLowerCase() === m.CHSAssetNo.toLowerCase()) : -1
     if (i >= 0) { list[i] = { ...list[i], ...m }; updated++ } else { list = [{ id: makeId(), ...m }, ...list]; added++ }
@@ -2707,7 +2736,7 @@ export const EXPORT_COLUMNS = [['Model', 'Model'], ['Description', 'Description'
   ['Notes', 'Notes'], ['DeviceID', 'Device ID'], ['LanMAC', 'LAN MAC'], ['WlanMAC', 'WLAN MAC'], ['OldCHS', 'Old CHS #'], ['TileType', 'Tile Type']]
 export const HISTORY_COLUMNS = [['ts', 'Date/Time'], ['chsAssetNo', 'CHS Asset No.'], ['model', 'Model'], ['action', 'Action'], ['loanTo', 'On Loan To'], ['location', 'Location'], ['loanStart', 'Loan Start'], ['loanEnd', 'Loan End'], ['notes', 'Notes']]
 export const RETIRED_COLUMNS = [['CHSAssetNo', 'CHS Asset No.'], ['Model', 'Model'], ['Description', 'Description'], ['SerialNo', 'Serial Number'], ['PartNo', 'Part Number'], ['NZPrice', 'NZ$ Price'],
-  ['RetiredDate', 'Retired Date'], ['RetiredReason', 'Reason'], ['RetiredNotes', 'Retired Notes'], ['Notes', 'Notes'], ['MfgDate', 'Manufacture Date'], ['PurchaseDate', 'Purchase Date'],
+  ['RetiredDate', 'Retired Date'], ['RetiredReason', 'Reason'], ['RetiredSoldTo', 'Sold To'], ['RetiredInvoice', 'Invoice No.'], ['RetiredNotes', 'Retired Notes'], ['Notes', 'Notes'], ['MfgDate', 'Manufacture Date'], ['PurchaseDate', 'Purchase Date'],
   ['USPrice', 'US$ Price'], ['ShelfLocation', 'Shelf Location'], ['TileNo', 'Tile No.'], ['DeviceID', 'Device ID'], ['LanMAC', 'LAN MAC'], ['WlanMAC', 'WLAN MAC'], ['OldCHS', 'Old CHS #'], ['TileType', 'Tile Type']]
 
 /**

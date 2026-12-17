@@ -19,7 +19,7 @@ import { can } from '../../../shared/can.js'
 import { cutover, isLocal, loadCutover, onFirestore, read, watch, watchCutover, write } from './db.js'
 import { changeAccessoryList as saveAccessoryList, commit as fsCommit, watchAccessoryList } from './db-firestore.js'
 import {
-  activateBookings, applyImport, cleanAccessoryList, cleanAccessorySets, importRetiredRows, kitFromNewAssets, planAddAssets, teamFrom, countEquipment, itemProblem, oldDate, restoreRetired, retireEquipment, saveItemEquipment, deleteLoanEquipment, existingLoanMatch, formChanges, formDoc, formRows, loanFormHtml, planAddItems, planNewLoan, planTransfer, rowsWithAdded, rowsWithout, DEMO_TYPES, editBooking, editEquipment, extendEquipment, fmtDate, legacyLoanDocKey, loanAM, loanDocKey, memberFor, metaKey, newBatchId, newId, nzDate, nzNow,
+  activateBookings, applyImport, cleanAccessoryList, cleanAccessorySets, importRetiredRows, kitFromNewAssets, planAddAssets, teamFrom, countEquipment, itemProblem, oldDate, restoreRetired, retireEquipment, retireProblem, saveItemEquipment, deleteLoanEquipment, existingLoanMatch, formChanges, formDoc, formRows, loanFormHtml, planAddItems, planNewLoan, planTransfer, rowsWithAdded, rowsWithout, DEMO_TYPES, editBooking, editEquipment, extendEquipment, fmtDate, legacyLoanDocKey, loanAM, loanDocKey, memberFor, metaKey, newBatchId, newId, nzDate, nzNow,
   checklistsFor, cleanChecklists, cleanChecks, cleanMounts, mountQuestions, isTeamEmail, jobNumber, readinessKey, reportKeysOf, returnEquipment, returnFollowUps, toISO, withReadiness, queuedFormEmail, formEmailSent, cleanAccessories, newListItems, formOverStored, mergeAccessories, extendedForm, extendsBooking, extendedBookings,
 } from './model.js'
 
@@ -963,13 +963,16 @@ export function StoreProvider({ children }) {
     setState((s) => ({ ...s, retired: next }))
   }, [])
 
-  /** Retire an item (old: confirmRetire): off the equipment list, onto the retired list with why. */
-  const retireItem = useCallback(async (id, { reason = '', notes = '' } = {}) => {
+  /** Retire an item (old: confirmRetire): off the equipment list, onto the retired list with why, the date and, for a sale, buyer and invoice. */
+  const retireItem = useCallback(async (id, { reason = '', notes = '', date = '', soldTo = '', invoice = '' } = {}) => {
+    const problem = retireProblem({ reason, date, soldTo, invoice }, { today: nzDate() })
+    if (problem) throw new Error(problem)
     let r = null
-    await updateData((d) => { r = retireEquipment(d.equipment, id, { reason, notes, today: nzDate() }); return { ...d, equipment: r.equipment } })
+    await updateData((d) => { r = retireEquipment(d.equipment, id, { reason, notes, date, soldTo, invoice, today: nzDate() }); return { ...d, equipment: r.equipment } })
     await changeRetired((l) => [r.retired, ...l])
     const it = r.retired
-    await audit('asset_retired', `${it.CHSAssetNo || 'Item'}${it.Model ? ' — ' + it.Model : ''} retired${reason ? ` (${reason})` : ''}`, { assetNo: it.CHSAssetNo, model: it.Model, reason, notes })
+    await audit('asset_retired', `${it.CHSAssetNo || 'Item'}${it.Model ? ' — ' + it.Model : ''} retired${reason ? ` (${reason})` : ''}`,
+      { assetNo: it.CHSAssetNo, model: it.Model, reason, date: it.RetiredDate, soldTo: it.RetiredSoldTo || '', invoice: it.RetiredInvoice || '', notes: it.RetiredNotes })
     await touch()
   }, [audit, changeRetired, touch, updateData])
 
@@ -982,11 +985,15 @@ export function StoreProvider({ children }) {
     return back.length
   }, [changeRetired, touch, updateData])
 
-  /** A retired item's why and notes changed (old: saveRetiredEdit). */
-  const editRetired = useCallback(async (id, { reason = '', retiredNotes = '', notes = '' }) => {
+  /** A retired item's why, date, buyer, invoice and notes changed (old: saveRetiredEdit). */
+  const editRetired = useCallback(async (id, { reason = '', date = '', soldTo = '', invoice = '', retiredNotes = '', notes = '' }) => {
+    const problem = retireProblem({ reason, date }, { today: nzDate(), editing: true })
+    if (problem) throw new Error(problem)
     let it = null
-    await changeRetired((l) => l.map((r) => (r.id === id ? (it = { ...r, RetiredReason: reason, RetiredNotes: retiredNotes.trim(), Notes: notes.trim() }) : r)))
-    if (it) await audit('asset_edited', `${it.CHSAssetNo || 'Item'} — retired record updated`, { assetNo: it.CHSAssetNo, reason, retiredNotes: it.RetiredNotes })
+    // Buyer and invoice only on a record that has or had them, so editing an older one's notes adds no empty fields.
+    const sale = (r) => Object.fromEntries([['RetiredSoldTo', soldTo], ['RetiredInvoice', invoice]].filter(([k, v]) => v.trim() || k in r).map(([k, v]) => [k, v.trim()]))
+    await changeRetired((l) => l.map((r) => (r.id === id ? (it = { ...r, RetiredReason: reason, RetiredDate: date.trim(), ...sale(r), RetiredNotes: retiredNotes.trim(), Notes: notes.trim() }) : r)))
+    if (it) await audit('asset_edited', `${it.CHSAssetNo || 'Item'} — retired record updated`, { assetNo: it.CHSAssetNo, reason, date: it.RetiredDate, soldTo: it.RetiredSoldTo, invoice: it.RetiredInvoice, retiredNotes: it.RetiredNotes })
     await touch()
   }, [audit, changeRetired, touch])
 

@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { applyImport, filterRetired, importDate, importRow,itemProblem, kitFor, loansMissingJobs, restoreRetired, retireEquipment, saveItemEquipment, toCsv } from '../src/model.js'
+import { RETIRED_COLUMNS, applyImport, filterRetired, importDate, importRetiredRows, importRow, isSale, itemProblem, kitFor, loansMissingJobs, restoreRetired, retireEquipment, retireProblem, saveItemEquipment, toCsv } from '../src/model.js'
 
 const item = (id, o) => ({ id, CHSAssetNo: 'A' + id, Model: 'M', Returned: 'Yes', OnLoanTo: '', ...o })
 
@@ -24,6 +24,39 @@ test('retire and bring back', () => {
   const b = restoreRetired([r.retired, item('9', { RetiredDate: 'x' })], ['1'])
   assert.deepEqual([b.retired.length, b.back[0].CHSAssetNo, 'RetiredDate' in b.back[0]], [1, 'A1', false])
   assert.deepEqual(filterRetired([item('1', { RetiredDate: '2026-01-01' }), item('2', { RetiredDate: '2026-05-01' })]).map((x) => x.id), ['2', '1'])
+})
+
+test('retiring needs why and the date, and a sale who bought it and the invoice (18 Dec 2026)', () => {
+  const today = '2026-12-18'
+  const sale = { reason: 'Sold', date: '2026-12-10', soldTo: 'Hutt Day Surgery', invoice: 'INV 101' }
+  assert.equal(retireProblem(sale, { today }), '')
+  assert.match(retireProblem({ ...sale, reason: '' }, { today }), /why/)
+  assert.match(retireProblem({ ...sale, date: '' }, { today }), /date it was sold/)
+  assert.match(retireProblem({ reason: 'Lost', date: '' }, { today }), /date it was retired/)
+  assert.match(retireProblem({ ...sale, date: '10/12/2026' }, { today }), /date/, 'only YYYY-MM-DD, as a date box gives')
+  assert.match(retireProblem({ ...sale, date: '2026-12-19' }, { today }), /after today/)
+  assert.match(retireProblem({ ...sale, soldTo: ' ' }, { today }), /sold to/)
+  assert.match(retireProblem({ ...sale, invoice: '' }, { today }), /invoice/)
+  assert.equal(retireProblem({ reason: 'Lost', date: today }, { today }), '', 'no buyer or invoice for anything but a sale')
+  assert.equal(retireProblem({ reason: 'sold ', date: today, soldTo: 'X', invoice: '1' }, { today }), '', 'Sold however it is spelt')
+  assert.equal(isSale(' SOLD'), true)
+  // Editing an older record: only a good date is needed.
+  assert.equal(retireProblem({ reason: 'Sold', date: '2026-04-02' }, { today, editing: true }), '')
+  assert.equal(retireProblem({ reason: '', date: '2026-04-02' }, { today, editing: true }), '')
+  assert.match(retireProblem({ reason: 'Sold', date: '' }, { today, editing: true }), /date/)
+})
+
+test('a retired item keeps the date given, and buyer and invoice only for a sale; bringing it back drops them', () => {
+  const r = retireEquipment([item('1')], '1', { reason: 'Sold', date: '2026-12-10', soldTo: ' Hutt Day Surgery ', invoice: ' INV 101 ', notes: ' n ', today: '2026-12-18' })
+  assert.deepEqual([r.retired.RetiredDate, r.retired.RetiredSoldTo, r.retired.RetiredInvoice, r.retired.RetiredNotes], ['2026-12-10', 'Hutt Day Surgery', 'INV 101', 'n'])
+  const lost = retireEquipment([item('1')], '1', { reason: 'Lost', soldTo: 'typed then changed', invoice: '9', today: '2026-12-18' })
+  assert.deepEqual([lost.retired.RetiredDate, 'RetiredSoldTo' in lost.retired, 'RetiredInvoice' in lost.retired], ['2026-12-18', false, false], 'no date given is today')
+  const b = restoreRetired([r.retired], ['1'])
+  assert.deepEqual(Object.keys(b.back[0]).filter((k) => k.startsWith('Retired')), [])
+  // Export has them; an import reads them, and a sheet's DD/MM/YYYY date as YYYY-MM-DD.
+  assert.deepEqual(RETIRED_COLUMNS.map(([k]) => k).filter((k) => /SoldTo|Invoice/.test(k)), ['RetiredSoldTo', 'RetiredInvoice'])
+  const im = importRetiredRows([], [{ 'CHS Asset No.': 'A5', Reason: 'Sold', 'Sold to': 'Hutt', 'Invoice No.': '101', 'Retired Date': '2/4/2026' }, { 'CHS Asset No.': 'A6', 'INV#': '102' }], { today: '2026-12-18', makeId: () => 'x' })
+  assert.deepEqual(im.retired.map((e) => [e.CHSAssetNo, e.RetiredSoldTo || '', e.RetiredInvoice, e.RetiredDate]), [['A6', '', '102', '2026-12-18'], ['A5', 'Hutt', '101', '2026-04-02']])
 })
 
 test('import: column names, dates, update or add; export as quoted CSV', () => {

@@ -11,7 +11,7 @@ import ManageChecklists from './ManageChecklists.jsx'
 import { setCutover } from './db.js'
 import { TRACKER_ROLES, removeMember, setMemberRole } from '../../admin/src/tracker.js'
 import {
-  EXPORT_COLUMNS, HISTORY_COLUMNS, RETIRED_COLUMNS, RETIRE_REASONS, filterRetired, fmtDate, importRow, kitAudit, kitDeviceChoices, kitHas, kitMatchesInKit, loanSections, loansMissingJobs, newId, roleOf, stampMs, toCsv, unitsOfModel,
+  EXPORT_COLUMNS, HISTORY_COLUMNS, RETIRED_COLUMNS, RETIRE_REASONS, filterRetired, fmtDate, importDate, importRow, isSale, nzDate, retireProblem, kitAudit, kitDeviceChoices, kitHas, kitMatchesInKit, loanSections, loansMissingJobs, newId, roleOf, stampMs, toCsv, unitsOfModel,
 } from './model.js'
 import { save } from './download.js'
 
@@ -60,7 +60,7 @@ export default function Manage({ s, params, setParams, onDone }) {
 }
 
 // The old Sold / Retired table's columns, each sortable (old: sortRetired); newest retired first to start.
-const RETIRED_TABLE = [['CHSAssetNo', 'Asset no.'], ['Model', 'Model'], ['Description', 'Description'], ['SerialNo', 'Serial no.'], ['RetiredNotes', 'Notes'], ['RetiredDate', 'Retired'], ['RetiredReason', 'Why'], ['PartNo', 'Part no.'], ['NZPrice', 'NZ$']]
+const RETIRED_TABLE = [['CHSAssetNo', 'Asset no.'], ['Model', 'Model'], ['Description', 'Description'], ['SerialNo', 'Serial no.'], ['RetiredNotes', 'Notes'], ['RetiredDate', 'Retired'], ['RetiredReason', 'Why'], ['RetiredSoldTo', 'Sold to'], ['RetiredInvoice', 'Invoice'], ['PartNo', 'Part no.'], ['NZPrice', 'NZ$']]
 const nz = (v) => (v ? '$' + Number(v).toLocaleString('en-NZ', { minimumFractionDigits: 2 }) : '—')
 
 function Retired({ s, onDone }) {
@@ -137,6 +137,8 @@ function Retired({ s, onDone }) {
                 <td data-label="Notes" className="eq-history-notes">{e.RetiredNotes || e.Notes}</td>
                 <td data-label="Retired" className="eq-nowrap">{fmtDate(e.RetiredDate)}</td>
                 <td data-label="Why">{e.RetiredReason && <Badge tone="orange">{e.RetiredReason}</Badge>}</td>
+                <td data-label="Sold to">{e.RetiredSoldTo}</td>
+                <td data-label="Invoice" className="eq-nowrap">{e.RetiredInvoice}</td>
                 <td data-label="Part no." className="eq-mono">{e.PartNo}</td>
                 <td data-label="NZ$" className="eq-nowrap">{nz(e.NZPrice)}</td>
               </tr>
@@ -152,9 +154,9 @@ function Retired({ s, onDone }) {
       {item && !editing && asking !== 'deleteOne' && (
         <Dialog title={item.CHSAssetNo || 'Retired item'} description={[item.Model, item.Description].filter(Boolean).join(' · ')} onClose={() => setOpen(null)} width={640}>
           <Badge tone="orange">{item.RetiredReason || 'Sold / Retired'}</Badge>
-          <p className="eq-note">Retired {fmtDate(item.RetiredDate) || '—'}{item.RetiredNotes ? ` · ${item.RetiredNotes}` : ''}</p>
+          <p className="eq-note">{isSale(item.RetiredReason) ? 'Sold' : 'Retired'} {fmtDate(item.RetiredDate) || '—'}{item.RetiredNotes ? ` · ${item.RetiredNotes}` : ''}</p>
           <dl className="eq-fields">
-            {[['CHSAssetNo', 'CHS asset no.'], ['Model', 'Model'], ['Description', 'Description'], ['SerialNo', 'Serial no.'], ['BatterySerialNo', 'Battery serial no.'], ['PartNo', 'Part no.'],
+            {[['RetiredSoldTo', 'Sold to'], ['RetiredInvoice', 'Invoice no.'], ['CHSAssetNo', 'CHS asset no.'], ['Model', 'Model'], ['Description', 'Description'], ['SerialNo', 'Serial no.'], ['BatterySerialNo', 'Battery serial no.'], ['PartNo', 'Part no.'],
               ['MfgDate', 'Manufactured'], ['PurchaseDate', 'Purchased'], ['USPrice', 'US$'], ['NZPrice', 'NZ$'], ['TileNo', 'Tile no.'], ['ShelfLocation', 'Shelf'], ['Notes', 'Notes']]
               .filter(([k]) => item[k]).map(([k, label]) => (
                 <div key={k}><dt>{label}</dt><dd className={/SerialNo/.test(k) ? 'eq-mono' : ''}>{/Date$/.test(k) ? fmtDate(item[k]) : k === 'NZPrice' ? nz(item[k]) : k === 'USPrice' ? '$' + Number(item[k]).toLocaleString() : item[k]}</dd></div>
@@ -177,17 +179,42 @@ function Retired({ s, onDone }) {
   )
 }
 
-/** A retired item's why and notes (old: the retired edit modal). */
+/**
+ * A retired item's record (old: the retired edit modal): why, the date, who
+ * bought it and the invoice (shown for a sale, or when it has them) and notes.
+ * Only the date is needed here, as many were retired before the rest was asked.
+ */
 function RetiredEdit({ s, item, onClose, onDone }) {
-  const [f, setF] = useState({ reason: item.RetiredReason || '', retiredNotes: item.RetiredNotes || '', notes: item.Notes || '' })
+  const [f, setF] = useState({ reason: item.RetiredReason || '', date: importDate(item.RetiredDate), soldTo: item.RetiredSoldTo || '', invoice: item.RetiredInvoice || '',
+    retiredNotes: item.RetiredNotes || '', notes: item.Notes || '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
   const reasons = [...new Set([...RETIRE_REASONS, ...(f.reason ? [f.reason] : [])])]
+  const today = s.today || nzDate()
+  const sale = isSale(f.reason) || item.RetiredSoldTo || item.RetiredInvoice
+  async function go(e) {
+    e.preventDefault(); setBusy(true); setError('')
+    try {
+      const problem = retireProblem(f, { today, editing: true })
+      if (problem) throw new Error(problem)
+      await s.editRetired(item.id, f); onDone(`${item.CHSAssetNo || 'Item'} updated.`)
+    } catch (err) { setError(err.message || String(err)) } finally { setBusy(false) }
+  }
   return (
     <Dialog title={`Edit ${item.CHSAssetNo || ''}${item.Model ? ' — ' + item.Model : ''}`} onClose={onClose} width={480}>
-      <form className="eq-form" onSubmit={async (e) => { e.preventDefault(); setBusy(true); setError(''); try { await s.editRetired(item.id, f); onDone(`${item.CHSAssetNo || 'Item'} updated.`) } catch (err) { setError(err.message || String(err)) } finally { setBusy(false) } }}>
-        <label className="field"><span className="field-label">Why</span><select value={f.reason} onChange={set('reason')}><option value="">—</option>{reasons.map((r) => <option key={r}>{r}</option>)}</select></label>
+      <form className="eq-form" onSubmit={go}>
+        <div className="eq-form-row">
+          <label className="field"><span className="field-label">Why</span><select value={f.reason} onChange={set('reason')}><option value="">—</option>{reasons.map((r) => <option key={r}>{r}</option>)}</select></label>
+          <label className="field"><span className="field-label">{isSale(f.reason) ? 'Date sold' : 'Date retired'}</span>
+            <input className="input" type="date" value={f.date} max={today} onChange={set('date')} required /></label>
+        </div>
+        {sale && (
+          <div className="eq-form-row">
+            <label className="field"><span className="field-label">Sold to</span><input className="input" value={f.soldTo} onChange={set('soldTo')} placeholder="The customer" /></label>
+            <label className="field"><span className="field-label">Invoice no.</span><input className="input" value={f.invoice} onChange={set('invoice')} autoComplete="off" placeholder="As on the invoice" /></label>
+          </div>
+        )}
         <label className="field"><span className="field-label">Retired notes</span><AutoText rows={2} value={f.retiredNotes} onChange={set('retiredNotes')} /></label>
         <label className="field"><span className="field-label">Notes</span><AutoText rows={2} value={f.notes} onChange={set('notes')} /></label>
         {error && <Alert tone="critical" title="Not saved">{error}</Alert>}
