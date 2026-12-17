@@ -112,6 +112,50 @@ test('choose a grouping: the list narrowed to one group, typing searches within 
   assert.equal(accessoryChoices(cat, '').flatMap((sec) => sec.items).length, 5)
 })
 
+test('options within a grouping: read from the names (leads, patient, use, ends, site, mounting)', async () => {
+  const { accessoryTags } = await import('../src/model.js')
+  const tags = (name) => accessoryTags({ name })
+  assert.deepEqual(tags('ECG Electrode+cable+wires: 3-lead, Neo, Clip, Defib-proof, AHA'), { leads: ['3'], patient: ['neo'], ends: ['clip'], colour: ['aha'] })
+  assert.deepEqual(tags('ECG trunk cable: 3/5-lead, Adu/Ped, 12 Pin, Defib-Proof, AHA/IEC'), { leads: ['3', '5'], patient: ['adult', 'paed'], colour: ['aha', 'iec'] }, 'a name saying two says both; 12 Pin is not 12-lead')
+  assert.deepEqual(tags('3-Lead ECG wires, Clip, Adu, TPU, AHA For 3/5L ECG Trunk Cable').leads, ['3'], 'what it fits (after "for") is not its lead count')
+  assert.deepEqual(tags('ECG trunk cable 3 - lead Ped/Neo 12 pin, 3m'), { leads: ['3'], patient: ['paed', 'neo'] })
+  assert.deepEqual(tags('Vetal 3-3 Lead AHA ECG Cable').leads, ['3'])
+  assert.deepEqual(tags('Reusable NMT handadapter for adult/pediatric'), { patient: ['adult', 'paed'], use: ['reusable'] }, 'the patient after "for" still counts')
+  assert.deepEqual(tags('CM1205 RESUABLE NIBP CUFF,Thigh 46-66cm GREY'), { patient: ['adult'], use: ['reusable'] }, 'typos of reusable; a thigh cuff is adult')
+  assert.deepEqual(tags('521I Infant, Adhesive, Single patient use, 3 to 20kg, 20 pcs/box'), { patient: ['infant'], use: ['disposable'] })
+  assert.deepEqual(tags('NIBP Accessory Kit (CMA01 Vet~CMA05Vet)').patient, ['vet'])
+  assert.deepEqual(tags('M02D sidestream CO2 Accessory Kit,Small animial').patient, ['vet'])
+  assert.deepEqual(tags('512G SpO2 reusable sensor, Ped, Finger, with soft cover'), { patient: ['paed'], use: ['reusable'], site: ['finger'] })
+  assert.deepEqual(tags('Down pole for Amico arm'), { system: ['amico'], kind: ['arm', 'pole'] })
+  assert.deepEqual(tags('ECG Thermal recording paper 80mm x 20m'), {}, 'says none: shown only with no option chosen')
+})
+
+test('options within a grouping: only facets that split it, counts given the others; chosen narrows the list', async () => {
+  const { accessoryCatalogue, accessoryChoices, accessoryFacets, chooseFacet } = await import('../src/model.js')
+  const ecg = [
+    ['E1', 'ECG cable+wires: Adu, 3-lead, Clip, AHA'], ['E2', 'ECG cable+wires: Ped, 3-lead, Clip, AHA'], ['E3', 'ECG cable+wires: 3-lead, Neo, Clip, AHA'],
+    ['E4', '5-Lead ECG wires, Adu, Snap, AHA'], ['E5', 'ECG Electrode+cable+wires: 12-lead, Adu, Clip, AHA'], ['E6', 'ECG Thermal paper 80mm'],
+  ].map(([code, name]) => ({ code, name, group: 'ECG', models: [] }))
+  const list = [...ecg, { code: 'C1', name: 'Cuff, Adu, reusable', group: 'NIBP Cuffs' }, { code: 'C2', name: 'Cuff, Neo, disposable', group: 'NIBP Cuffs' }]
+  const cat = accessoryCatalogue({}, list)
+  const facets = accessoryFacets(cat, 'ECG')
+  assert.deepEqual(facets.map((f) => [f.key, f.values.map((v) => `${v.label} ${v.count}`)]), [
+    ['leads', ['3-lead 3', '5-lead 1', '12-lead 1']],
+    ['patient', ['Adult 3', 'Paediatric 1', 'Neonatal 1']],
+    ['ends', ['Clip 4', 'Snap 1']],
+  ], 'AHA alone does not split it; Use is said by none')
+  assert.deepEqual(accessoryFacets(cat, ''), [], 'no grouping, no options')
+  assert.deepEqual(accessoryFacets(cat, 'NIBP Cuffs'), [], 'a grouping of two needs no narrowing')
+  let tags = chooseFacet({}, 'leads', '3')
+  assert.deepEqual(accessoryFacets(cat, 'ECG', tags).find((f) => f.key === 'patient').values.map((v) => v.count), [1, 1, 1], 'counts given 3-lead')
+  assert.deepEqual(accessoryFacets(cat, 'ECG', tags).find((f) => f.key === 'leads').values.map((v) => v.count), [3, 1, 1], 'its own facet counts without itself')
+  assert.deepEqual(accessoryChoices(cat, '', { group: 'ECG', tags }).flatMap((sec) => sec.items.map((a) => a.code)), ['E3', 'E1', 'E2'], 'by name')
+  tags = chooseFacet(tags, 'patient', 'adult')
+  assert.deepEqual(accessoryChoices(cat, '', { group: 'ECG', tags }).flatMap((sec) => sec.items.map((a) => a.code)), ['E1'])
+  assert.deepEqual(chooseFacet(tags, 'patient', 'adult'), { leads: '3' }, 'the same option tapped again comes off')
+  assert.deepEqual(chooseFacet(tags, 'patient', 'neo'), { leads: '3', patient: 'neo' }, 'another in the same facet replaces it')
+})
+
 test('sets: added shows as added; taken off again, only its quantities come off', async () => {
   const { addSet, hasSet, removeSet } = await import('../src/model.js')
   const ed = { id: 'set_ed', name: 'ED monitoring', lines: [{ code: '0010-30-12257', qty: 4 }, { code: '0010-10-12202', qty: 2 }] }

@@ -1934,7 +1934,7 @@ export function accessoryCatalogue(loanDocs = {}, list = []) {
  * word in its name, group or models), in sections: those that fit the monitors on the loan first, then each
  * group A–Z (Other last), then codes only used on earlier loans. [{ title, items }]
  */
-export function accessoryChoices(catalogue, q = '', { models = [], group = '' } = {}) {
+export function accessoryChoices(catalogue, q = '', { models = [], group = '', tags = {} } = {}) {
   const text = String(q || '').trim().toLowerCase(), words = text.split(/\s+/).filter(Boolean), key = accKey(text)
   const fits = (a) => (a.models || []).some((m) => models.some((x) => modelKey(x) === modelKey(m)))
   const match = (a) => !text || (key && accessoryCodes(a).some((c) => accKey(c).includes(key))) || words.every((w) => `${a.name} ${a.group} ${(a.models || []).join(' ')}`.toLowerCase().includes(w))
@@ -1942,7 +1942,8 @@ export function accessoryChoices(catalogue, q = '', { models = [], group = '' } 
   // A grouping chosen (accessoryGroups): only the list's accessories in it.
   const g = String(group || '').trim().toLowerCase()
   const inGroup = (a) => !g || (a.listed && (a.group || 'Other').toLowerCase() === g)
-  const shown = catalogue.filter((a) => inGroup(a) && match(a))
+  // Options chosen within it (3-lead, Neonatal…; accessoryFacets): only accessories whose names say so.
+  const shown = catalogue.filter((a) => inGroup(a) && hasTags(a, tags) && match(a))
   const sections = []
   const fitting = shown.filter((a) => a.listed && fits(a)).sort(byName)
   if (fitting.length) sections.push({ title: `Fits the ${[...new Set(models.filter(Boolean))].join(', ')}`, items: fitting })
@@ -1953,6 +1954,91 @@ export function accessoryChoices(catalogue, q = '', { models = [], group = '' } 
   if (earlier.length) sections.push({ title: 'Used on earlier loans (not in the list)', items: earlier })
   return sections
 }
+
+/*
+ * Options within a grouping (17 Dec 2026, Peter): once ECG is chosen, 3-lead, 5-lead or 12-lead, Adult,
+ * Paediatric or Neonatal, Reusable or Disposable, Clip or Snap; Mounting by GCX, Amico or VESA and arm,
+ * bracket, shelf…; SpO2 and temperature by site. Read from the accessories' names, as the list has no field
+ * for them ("ECG Electrode+cable+wires: 3-lead, Neo, Clip, Defib-proof, AHA"). A name can say more than one
+ * ("Adu/Ped", "3/5 Lead"). For the lead count, what a name says after " for " is what it fits, not what it
+ * is ("…, AHA For 3/5L ECG Trunk Cable"), so it's left out. `only`: the groups a facet is offered in.
+ */
+const LEAD_COUNTS = ['3', '4', '5', '6', '10', '12']
+const word = (w) => new RegExp(`(?<![a-z])(?:${w})(?![a-z])`, 'i') // a whole word, digits either side allowed ("CMA05Vet")
+export const ACCESSORY_FACETS = [
+  { key: 'leads', label: 'Leads', values: LEAD_COUNTS.map((n) => ({ value: n, label: `${n}-lead` })),
+    read: (name) => [...name.split(/\s+for\s+/i)[0].matchAll(/\b(\d{1,2}(?:\s*\/\s*\d{1,2})*)\s*-?\s*lead/gi)].flatMap((m) => m[1].split('/').map((x) => String(Number(x)))).filter((n) => LEAD_COUNTS.includes(n)) },
+  { key: 'patient', label: 'Patient', values: [
+    { value: 'adult', label: 'Adult', re: word('adu|adult|adults|thigh') },
+    { value: 'paed', label: 'Paediatric', re: word('ped|paed|pd|pediatric|paediatric|child|children') },
+    { value: 'infant', label: 'Infant', re: word('inf|infant') },
+    { value: 'neo', label: 'Neonatal', re: word('neo|neonate|neonatal|neonates') },
+    { value: 'vet', label: 'Vet', re: word('vet|veterinary|vetal|veta|animals?|animial') }] },
+  { key: 'use', label: 'Use', values: [
+    { value: 'reusable', label: 'Reusable', re: word('re-?usable|reuseable|resusable|resuable') },
+    { value: 'disposable', label: 'Disposable', re: word('disposable|single[- ]patient|single[- ]use') }] },
+  { key: 'site', label: 'Site', only: /spo2|masimo|nellcor|temp/i, values: [
+    { value: 'finger', label: 'Finger', re: word('finger|digit') },
+    { value: 'foot', label: 'Foot or toe', re: word('foot|toe') },
+    { value: 'ear', label: 'Ear', re: word('ear|tymp|truetymp') },
+    { value: 'skin', label: 'Skin', re: word('skin|patch') },
+    { value: 'oral', label: 'Oral or axillary', re: word('oral|axill?ary') },
+    { value: 'rectal', label: 'Rectal or oesophageal', re: word('rectal|eso|esophageal|oesophageal') }] },
+  { key: 'ends', label: 'Lead ends', only: /ecg|telemetry/i, values: [
+    { value: 'clip', label: 'Clip', re: word('clips?') },
+    { value: 'snap', label: 'Snap', re: word('snaps?') }] },
+  { key: 'colour', label: 'Colour code', only: /ecg|telemetry/i, values: [
+    { value: 'aha', label: 'AHA', re: word('aha') },
+    { value: 'iec', label: 'IEC', re: word('iec') }] },
+  { key: 'system', label: 'System', only: /mount/i, values: [
+    { value: 'gcx', label: 'GCX', re: word('gcx') },
+    { value: 'amico', label: 'Amico', re: word('amico') },
+    { value: 'vesa', label: 'VESA', re: word('vesa') }] },
+  { key: 'kind', label: 'Kind', only: /mount/i, values: [
+    { value: 'arm', label: 'Arm', re: word('arms?') },
+    { value: 'bracket', label: 'Bracket', re: word('brackets?') },
+    { value: 'shelf', label: 'Shelf', re: word('shelf|shelves') },
+    { value: 'basket', label: 'Basket or bin', re: word('baskets?|bins?') },
+    { value: 'channel', label: 'Channel', re: word('channels?') },
+    { value: 'bedrail', label: 'Bedrail', re: word('bed ?rail') },
+    { value: 'pole', label: 'Pole or clamp', re: word('poles?|crosslock|cross lock|pole clamp') },
+    { value: 'adapter', label: 'Adapter or plate', re: word('adapters?|adaptors?|plates?') }] },
+]
+/** What an accessory's name says it is: { leads: ['3'], patient: ['adult', 'paed'], … }, only facets it says. */
+export function accessoryTags(a) {
+  const name = String(a?.name || ''), out = {}
+  for (const f of ACCESSORY_FACETS) {
+    const got = f.read ? [...new Set(f.read(name))] : f.values.filter((v) => v.re.test(name)).map((v) => v.value)
+    if (got.length) out[f.key] = got
+  }
+  return out
+}
+const hasTags = (a, tags = {}) => Object.entries(tags || {}).every(([k, v]) => !v || (accessoryTags(a)[k] || []).includes(v))
+
+/**
+ * The options offered within a grouping: each facet whose values split it (two or more of them said by its
+ * accessories), with how many each would show given the other options chosen (`tags`). [] with no grouping,
+ * or one too small to need narrowing (under FACET_MIN accessories).
+ */
+const FACET_MIN = 6
+export function accessoryFacets(catalogue, group = '', tags = {}) {
+  const g = String(group || '').trim().toLowerCase()
+  if (!g) return []
+  const items = (catalogue || []).filter((a) => a.listed && (a.group || 'Other').toLowerCase() === g).map((a) => ({ a, t: accessoryTags(a) }))
+  if (items.length < FACET_MIN) return []
+  const out = []
+  for (const f of ACCESSORY_FACETS) {
+    if (f.only && !f.only.test(g)) continue
+    const present = f.values.filter((v) => items.some((x) => (x.t[f.key] || []).includes(v.value)))
+    if (present.length < 2 && !tags?.[f.key]) continue
+    const others = Object.fromEntries(Object.entries(tags || {}).filter(([k]) => k !== f.key))
+    const pool = items.filter((x) => Object.entries(others).every(([k, v]) => !v || (x.t[k] || []).includes(v)))
+    out.push({ key: f.key, label: f.label, values: present.map((v) => ({ value: v.value, label: v.label, count: pool.filter((x) => (x.t[f.key] || []).includes(v.value)).length })) })
+  }
+  return out
+}
+/** An option chosen within a grouping, or taken off again (the same one tapped twice). */
+export const chooseFacet = (tags, key, value) => { const next = { ...(tags || {}) }; if (!value || next[key] === value) delete next[key]; else next[key] = value; return next }
 
 /**
  * The groupings the picker can be narrowed to: each group on the accessory list once (case aside, named as
