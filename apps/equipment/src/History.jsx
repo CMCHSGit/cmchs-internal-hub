@@ -9,7 +9,7 @@ import { Alert, Badge, Loading } from '../../../shared/ui/index.jsx'
 import LoanForm from './LoanForm.jsx'
 import PastLoanForm from './PastLoanForm.jsx'
 import { AdminDialog } from './Items.jsx'
-import { AUDIT_LABELS, auditDetailLine, auditTone, filterAudit, filterHistory, fmtDate, fmtWhen, metaKey } from './model.js'
+import { AUDIT_LABELS, auditDetailLine, auditTone, filterAudit, filterHistory, fmtDate, fmtWhen, historyFormKey, metaKey } from './model.js'
 
 const ACTIONS = [['', 'Everything'], ['Loan', 'Loaned out'], ['Return', 'Returned'], ['Count', 'Counted'], ['Transfer', 'Transferred'], ['Converted', 'Converted'], ['Edited', 'Edited']]
 const TONE = { Loan: 'orange', Return: 'green', Count: 'green', Transfer: 'purple' }
@@ -73,7 +73,7 @@ function Devices({ s, params, setParams }) {
                 <td data-label="When" className="eq-nowrap">{when(h.ts)}</td>
                 <td data-label="Asset"><span className="eq-strong">{h.chsAssetNo}</span><span className="eq-small">{h.model}</span></td>
                 <td data-label="What"><Badge tone={TONE[h.action] || 'neutral'}>{h.action}</Badge>
-                  {h.action === 'Loan' && h._pdfKey && <button type="button" className="link-btn eq-small" onClick={() => setForm(h._pdfKey)}>Loan form</button>}</td>
+                  {historyFormKey(h) && <button type="button" className="link-btn eq-small" onClick={() => setForm(historyFormKey(h))}>Loan form</button>}</td>
                 <td data-label="Customer">{h.loanTo}{h.location && <span className="eq-small">{h.location}</span>}</td>
                 <td data-label="Dates" className="eq-nowrap">{h.loanStart ? fmtDate(h.loanStart) : ''}{h.loanEnd ? ` → ${fmtDate(h.loanEnd)}` : ''}</td>
                 <td data-label="Notes" className="eq-history-notes">{h.notes}</td>

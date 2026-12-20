@@ -2553,6 +2553,13 @@ export function calendarRows(sections, { from, to, sort = 'start-asc', today = n
   return by ? rows.sort(by) : rows
 }
 
+/**
+ * Which loan's form a History entry's Loan form link opens, or '' for none: a loan made on New loan says so
+ * (_pdfKey); a device added to a loan later, or a booking's, names its loan only by batchId, and opens the same
+ * form (21 Dec 2026, Peter: the devices added to a trial had no link).
+ */
+export const historyFormKey = (h) => (h && h.action === 'Loan' ? String(h._pdfKey || h.batchId || '') : '')
+
 /** History, searched and filtered (old: renderHistory): asset, model, customer, location, notes. */
 export function filterHistory(history, { q = '', action = '' } = {}) {
   const s = q.trim().toLowerCase()
