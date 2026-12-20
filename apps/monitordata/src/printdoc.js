@@ -4,6 +4,7 @@
    also be saved as CSV or Excel. All of it happens in this browser: nothing is sent anywhere. */
 import { csv, download } from './format.js'
 import { xlsx } from './xlsx.js'
+import { wavePath } from './waveclip.js'
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const cssText = (s) => String(s ?? '').replace(/[\\"]/g, '\\$&').replace(/[\r\n]+/g, ' ')
@@ -155,25 +156,18 @@ export function axisSvg({ from, to, ticks, width = 1000 }) {
 }
 
 /** A waveform clip for printing: samples at `rate` a second, starting `start` s from the event. */
-export function waveSvg({ label, rate, samples, start, colour, width = 1000, height = 110, grid = true }) {
+export function waveSvg({ label, rate, samples, start, colour, width = 1000, height = 110, grid = true, w0 = null, w1 = null }) {
   const n = samples.length
   if (!n) return ''
-  const t0 = start, t1 = start + n / rate
+  // the time across the strip: the window asked for (so channels line up), else the channel's own samples
+  const t0 = w0 ?? start, t1 = w1 ?? start + n / rate
   let mn = Infinity, mx = -Infinity
   for (const v of samples) { if (v < mn) mn = v; if (v > mx) mx = v }
   if (mx - mn < 1) { mn -= 1; mx += 1 }
   const X = (s) => ((s - t0) / (t1 - t0)) * width
   const Y = (v) => height - 14 - ((v - mn) / (mx - mn)) * (height - 24)
-  const per = n / width
-  let d = ''
-  if (per <= 1) for (let k = 0; k < n; k++) d += `${k ? 'L' : 'M'}${X(t0 + k / rate).toFixed(1)},${Y(samples[k]).toFixed(1)}`
-  else for (let c = 0; c < width; c++) {
-    const a = Math.floor(c * per), z = Math.min(n, Math.floor((c + 1) * per))
-    let lo = Infinity, hi = -Infinity
-    for (let k = a; k < z; k++) { const v = samples[k]; if (v < lo) lo = v; if (v > hi) hi = v }
-    if (lo !== Infinity) d += `${c ? 'L' : 'M'}${c},${Y(hi).toFixed(1)}L${c},${Y(lo).toFixed(1)}`
-  }
+  const d = wavePath({ rate, samples, start }, t0, t1, width, Y)
   const secs = []
   for (let s = Math.ceil(t0); s <= t1; s++) secs.push(s)
-  return `<div class="chart"><svg viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="${width}" height="${height - 10}" fill="#fafafa" stroke="#ccc"/>${grid ? secs.map(s => `<line x1="${X(s)}" x2="${X(s)}" y1="0" y2="${height - 10}" stroke="#e3e3e3"/>`).join('') : ''}<line x1="${X(0)}" x2="${X(0)}" y1="0" y2="${height - 10}" stroke="#b00020" stroke-dasharray="4 3"/>${secs.map(s => `<text x="${X(s)}" y="${height - 1}" font-size="9" text-anchor="middle" fill="#555">${s > 0 ? '+' : ''}${s}s</text>`).join('')}<text x="6" y="14" font-size="11" font-weight="700" fill="${colour}">${esc(label)}</text><path d="${d}" fill="none" stroke="${colour}" stroke-width="1.1"/></svg></div>`
+  return `<div class="chart"><svg viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="${width}" height="${height - 10}" fill="#fafafa" stroke="#ccc"/>${grid ? secs.map(s => `<line x1="${X(s)}" x2="${X(s)}" y1="0" y2="${height - 10}" stroke="#e3e3e3"/>`).join('') : ''}<line x1="${X(0)}" x2="${X(0)}" y1="0" y2="${height - 10}" stroke="#b00020" stroke-dasharray="4 3"/>${secs.map(s => { const x = X(s), a = x < 10 ? 'start' : x > width - 10 ? 'end' : 'middle'; return `<text x="${a === 'start' ? 1 : a === 'end' ? width - 1 : x}" y="${height - 1}" font-size="9" text-anchor="${a}" fill="#555">${s > 0 ? '+' : ''}${s}s</text>` }).join('')}<text x="6" y="14" font-size="11" font-weight="700" fill="${colour}">${esc(label)}</text><path d="${d}" fill="none" stroke="${colour}" stroke-width="1.1"/></svg></div>`
 }

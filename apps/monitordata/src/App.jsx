@@ -13,6 +13,7 @@ import { Alert, Button, Logo, Spinner, useConfirm } from '../../../shared/ui/ind
 import { currentTheme, setTheme } from '../../../shared/tool-chrome.js'
 import { CUSTOMER_APPROVED, isCustomer, useEdition } from './edition.js'
 import { findPatients, openPatient, summarisePatient } from './umec/export.js'
+import { listedByMindray } from './umec/events.js'
 import { parseDesp } from './umec/desp.js'
 import { parseInfo } from './umec/records.js'
 import { itemsFromDrop, itemsFromHandle, itemsFromInput, readItem, readText } from './files.js'
@@ -65,6 +66,7 @@ export default function App({ incoming = null }) {
   const [view, setView] = useState(null)
   const [tab, setTab] = useState('trends')
   const [picked, setPicked] = useState(null)
+  const [showUnlisted, setShowUnlisted] = useState(false) // hub only: arrhythmia events Mindray's software leaves out
   const [busy, setBusy] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -148,11 +150,14 @@ export default function App({ incoming = null }) {
   const pid = x?.pid
   const rec = (pid != null && edits[pid]) || null
   const cur = rec?.cur || NO_EDITS
-  const exported = useMemo(() => fromExport(x?.info, x?.admit), [x])
+  const exported = useMemo(() => fromExport(x?.info), [x])
   const pt = useMemo(() => mergeDetails(exported, cur.details), [exported, cur.details])
   const who = x ? whoOf(pt, x.folder) : ''
   const hidden = useMemo(() => new Set(cur.hidden), [cur.hidden])
-  const xv = useMemo(() => (x && hidden.size ? { ...x, alarms: x.alarms.filter(e => !hidden.has(keyOf(e))), arr: x.arr.filter(e => !hidden.has(keyOf(e))) } : x), [x, hidden])
+  // the events Mindray's Alarm Review lists (events.js); the hub can show the others too, the customer page never does
+  const unlistedCount = x ? x.arr.filter(e => !listedByMindray(e)).length : 0
+  const xl = useMemo(() => (x && unlistedCount && !(showUnlisted && !customer) ? { ...x, arr: x.arr.filter(listedByMindray) } : x), [x, unlistedCount, showUnlisted, customer])
+  const xv = useMemo(() => (xl && hidden.size ? { ...xl, alarms: xl.alarms.filter(e => !hidden.has(keyOf(e))), arr: xl.arr.filter(e => !hidden.has(keyOf(e))) } : xl), [xl, hidden])
   const update = (id, fn) => setEdits(m => { const r = m[id] || { cur: emptyEdits(), saved: emptyEdits() }; return { ...m, [id]: { ...r, cur: fn(r.cur) } } })
   const ed = useMemo(() => ({
     hidden, names: cur.names,
@@ -279,11 +284,11 @@ export default function App({ incoming = null }) {
             </div>
             <div className="md-body">
               {tab === 'list' && listView}
-              {tab === 'details' && <PatientForm x={x} pt={pt} who={who} onChange={setField} dirty={dirty(pid)} saving={saving} onSave={() => save(pid)} onUndo={() => update(pid, () => edits[pid]?.saved || emptyEdits())} onLoadFile={loadFile} status={statusOf(rec)} doctors={doctors} customer={customer} />}
+              {tab === 'details' && <PatientForm x={xl} pt={pt} who={who} onChange={setField} dirty={dirty(pid)} saving={saving} onSave={() => save(pid)} onUndo={() => update(pid, () => edits[pid]?.saved || emptyEdits())} onLoadFile={loadFile} status={statusOf(rec)} doctors={doctors} customer={customer} />}
               {tab === 'trends' && <TrendView x={xv} view={view} setView={setView} who={who} onAlarm={openAlarm} names={cur.names} />}
               {tab === 'table' && <TrendTable x={xv} view={view} setView={setView} who={who} />}
               {tab === 'nibp' && <NibpView x={x} who={who} />}
-              {tab === 'alarms' && <AlarmsView x={x} who={who} picked={picked} setPicked={setPicked} onShowInTrends={showInTrends} ed={ed} />}
+              {tab === 'alarms' && <AlarmsView x={xl} who={who} picked={picked} setPicked={setPicked} onShowInTrends={showInTrends} ed={ed} unlisted={customer ? null : { count: unlistedCount, on: showUnlisted, set: setShowUnlisted }} />}
               {tab === 'clips' && <WaveformsView x={xv} who={who} picked={picked} setPicked={setPicked} names={cur.names} />}
               {tab === 'ecg12' && <NotYet what="12-lead analysis results" bytes={x.has.ecg12} customer={customer} />}
               {tab === 'waves' && <NotYet what="full-disclosure waveforms" bytes={x.has.waves} customer={customer} />}

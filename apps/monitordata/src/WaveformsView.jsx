@@ -12,7 +12,7 @@ import { Button } from '../../../shared/ui/index.jsx'
 import { eventSnapshot, eventWaves, levelName } from './umec/events.js'
 import { eventTitle, keyOf, waveColour } from './AlarmsView.jsx'
 import { csv, download, fileName, fmtTime } from './format.js'
-import { clipExtent, measure, rangeOf, windowOf, yRange } from './waveclip.js'
+import { clipExtent, cutWave, measure, rangeOf, windowOf, yRange } from './waveclip.js'
 import { useSetup } from './setup.js'
 import { PRINT_COLOURS, esc, printDoc, printHtml, waveSvg } from './printdoc.js'
 import { PrintButtons, PrintPreview, usePrint } from './Output.jsx'
@@ -82,8 +82,7 @@ export default function WaveformsView({ x, who, picked, setPicked, names }) {
 
   /** The channels shown, over the window shown, as a printed page. */
   const page = () => {
-    const cut = (w) => { const a = Math.max(0, Math.floor((w0 - w.start) * w.rate)), z = Math.min(w.samples.length, Math.ceil((w1 - w.start) * w.rate)); return { ...w, samples: w.samples.subarray(a, z), start: w.start + a / w.rate } }
-    const svgs = shown.map(w => waveSvg({ ...cut(w), colour: setup.colours[waveColour(w.label)] || PRINT_COLOURS[waveColour(w.label)], grid })).join('')
+    const svgs = shown.map(w => waveSvg({ ...cutWave(w, w0, w1), w0, w1, colour: setup.colours[waveColour(w.label)] || PRINT_COLOURS[waveColour(w.label)], grid })).join('')
     return printDoc({ title: 'Waveforms', who, setup, landscape: true, sub: `${eventTitle(cur, names)} · ${fmtTime(cur.t)} · ${levelName(cur)}`, body: `${svgs || '<p>No channel chosen.</p>'}<p class="fine">${esc(`${secLabel(w0)} to ${secLabel(w1)} from the event (the dashed line). The clip the monitor saved with the event; values in the monitor's own units.`)}</p>` })
   }
 

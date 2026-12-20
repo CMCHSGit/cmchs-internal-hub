@@ -8,8 +8,8 @@ import { cellOf, colHead, CursorButtons, nearestIndex, stepCursor, tableColumns,
 import { isCustomer, useEdition } from './edition.js'
 import { fmtDate, fmtTime, lowerBound } from './format.js'
 import { converter, useSetup } from './setup.js'
-import { emptyEdits, fmtDay, fromExport, matchesSearch, mergeDetails } from './patient.js'
-import { htmlTable, nowText, printDoc, printHtml, saveTable } from './printdoc.js'
+import { dayOfMonitor, emptyEdits, fmtDay, fromExport, matchesSearch, mergeDetails } from './patient.js'
+import { htmlTable, printDoc, printHtml, saveTable } from './printdoc.js'
 import { PrintButtons, PrintPreview, SaveAsMenu, usePrint } from './Output.jsx'
 
 const MAX_ROWS = 3000
@@ -136,7 +136,7 @@ const NO_SEARCH = { name: '', medicalId: '', exportFrom: '', exportTo: '', docto
 
 /** One line of All patients, with the person's edits over what the export says. */
 export function patientRow(p, s = {}, edits = emptyEdits()) {
-  const d = mergeDetails(fromExport({ name: s.name, medicalId: s.medicalId, weight: s.weight }, s.admit), edits.details)
+  const d = mergeDetails(fromExport(s.info), edits.details)
   return { p, gone: !!edits.gone, name: d.name, medicalId: d.medicalId, office: d.office, doctor: d.doctor, comment: d.comment, exported: s.exported ?? null, admit: d.admitDate, from: s.from, to: s.to, error: s.error }
 }
 
@@ -154,7 +154,7 @@ export function PatientList({ list, summaries, edits, onOpen, onHide, onRestore,
   const searching = Object.values(q).some(Boolean)
   const set = (k) => (e) => setQ(v => ({ ...v, [k]: e.target.value }))
   const head = ['Name', 'Medical ID', 'Office', 'Doctor name', 'Comment', 'Export date', 'Admit date', 'Data from', 'Data to', 'Folder']
-  const line = (r) => [r.name, r.medicalId, r.office, r.doctor, r.comment, r.exported != null ? nowText(new Date(r.exported)).slice(0, 11) : '', fmtDay(r.admit), fmtTime(r.from, false), fmtTime(r.to, false), r.p.dir || r.p.folder]
+  const line = (r) => [r.name, r.medicalId, r.office, r.doctor, r.comment, fmtDay(dayOfMonitor(r.exported)), fmtDay(r.admit), fmtTime(r.from, false), fmtTime(r.to, false), r.p.dir || r.p.folder]
   const page = () => printDoc({ title: 'All patients', who: `${rows.length} patient${rows.length === 1 ? '' : 's'}`, sub: searching ? 'Search results' : '', setup, landscape: true, body: htmlTable(head, rows.map(line)) })
   const saveAs = (format) => saveTable(format, { who: 'Patients', what: 'list', rows: [head, ...rows.map(line)], html: page })
   const dates = (a, b, label) => (
@@ -202,7 +202,7 @@ export function PatientList({ list, summaries, edits, onOpen, onHide, onRestore,
                     <td>{r.office}</td>
                     <td>{r.doctor}</td>
                     <td className="md-clip" title={r.comment}>{r.comment}</td>
-                    <td>{r.exported != null ? nowText(new Date(r.exported)).slice(0, 11) : ''}</td>
+                    <td>{fmtDay(dayOfMonitor(r.exported))}</td>
                     <td>{fmtDay(r.admit)}</td>
                     <td>{fmtTime(r.from, false)}</td>
                     <td>{fmtTime(r.to, false)}</td>

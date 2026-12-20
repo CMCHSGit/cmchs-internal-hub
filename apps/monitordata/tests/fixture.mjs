@@ -33,7 +33,10 @@ export function desp(fields) {
   return { file: o.done(), length: off, fields: fields.map(([id, size, idx = 0], k) => ({ id, size, idx, off: fields.slice(0, k).reduce((n, f) => n + f[1], 0) })) }
 }
 
-/** A record laid out by a descriptor made with desp(): `values` maps "id" or "id.idx" to a number, a string, or `{ f32 }` for a 32-bit float. */
+/**
+ * A record laid out by a descriptor made with desp(): `values` maps "id" or "id.idx" to a number, a string, `{ f32 }`
+ * for a 32-bit float, or `{ f64le }` for a little-endian double at the start of the field (the export date).
+ */
 export function record(d, values) {
   const b = Buffer.alloc(d.length)
   for (const f of d.fields) {
@@ -41,6 +44,7 @@ export function record(d, values) {
     if (v === undefined) continue
     if (typeof v === 'string') b.write(v, f.off, f.size, 'utf8')
     else if (typeof v === 'object' && v.f32 != null) b.writeFloatBE(v.f32, f.off)
+    else if (typeof v === 'object' && v.f64le != null) b.writeDoubleLE(v.f64le, f.off)
     else if (f.size === 4) b.writeInt32BE(v | 0, f.off)
     else if (f.size === 2) b.writeInt16BE(v, f.off)
     else if (f.size === 1) b.writeUInt8(v, f.off)

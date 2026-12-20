@@ -3,11 +3,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DETAILS_FILE, FIELDS, belongsTo, bsa, detailsFileText, diffDetails, emptyEdits, fmtDay, fmtStamp, fromExport, matchesSearch, mergeDetails, readDetailsFile, sameEdits, showValue, whoOf } from '../src/patient.js'
 
-const exported = fromExport({ name: 'Testpatient Alex', medicalId: 'TEST-001', weight: 56 })
+const exported = fromExport({ name: 'Testpatient Alex', medicalId: 'TEST-001', weight: 56, height: null, gender: '', type: 'ADU' })
 
 test('the form starts from what the export says, and keeps only what was changed', () => {
-  assert.deepEqual(exported, { name: 'Testpatient Alex', medicalId: 'TEST-001', weight: '56.0', admitDate: '' })
-  assert.equal(fromExport({}, Date.UTC(2031, 2, 4, 23, 30)).admitDate, '2031-03-04') // the monitor's clock, no time zone
+  assert.deepEqual(exported, { name: 'Testpatient Alex', medicalId: 'TEST-001', gender: '', type: 'ADU', height: '', weight: '56.0' })
+  assert.deepEqual(fromExport({ height: 170, weight: 70, gender: 'male', type: 'PED' }), { name: '', medicalId: '', gender: 'male', type: 'PED', height: '170.0', weight: '70.0' })
+  assert.equal(fromExport(null).admitDate, undefined) // Mindray leaves the admit date blank, and so does this
   const merged = mergeDetails(exported, { office: 'ICU', weight: '57.5' })
   assert.equal(merged.name, 'Testpatient Alex')
   assert.equal(merged.office, 'ICU')
@@ -20,9 +21,9 @@ test('the form starts from what the export says, and keeps only what was changed
   assert.deepEqual(diffDetails(exported, { ...merged, name: '' }), { office: 'ICU', weight: '57.5', name: '' })
 })
 
-test('BSA by DuBois, only when both height and weight are given', () => {
-  assert.equal(bsa('170', '70'), '1.81')
-  assert.equal(bsa(180, 80), '2.00')
+test('BSA by DuBois to six places, as Mindray shows it, only when both height and weight are given', () => {
+  assert.equal(bsa('170', '70'), '1.809708') // the figure on Mindray's Patient Mgt. for 170 cm and 70 kg
+  assert.equal(bsa(180, 80), '1.996421')
   assert.equal(bsa('', '70'), '')
   assert.equal(bsa('170', '0'), '')
 })
@@ -72,7 +73,7 @@ test('a details file is used only with its own export: the folder or the medical
 })
 
 test('All patients search: text anywhere ignoring case and spaces; dates as Mindray reads a range', () => {
-  const row = { name: 'Testpatient Alex', medicalId: 'TEST-001', office: 'ICU', doctor: 'Dr Who', comment: 'Bed by the window', exported: new Date(2031, 2, 4, 15, 0).getTime(), admit: '2031-03-01' }
+  const row = { name: 'Testpatient Alex', medicalId: 'TEST-001', office: 'ICU', doctor: 'Dr Who', comment: 'Bed by the window', exported: Date.UTC(2031, 2, 4, 23, 30), admit: '2031-03-01' }
   assert.ok(matchesSearch(row, {}))
   assert.ok(matchesSearch(row, { name: 'patienta' }))
   assert.ok(matchesSearch(row, { medicalId: 'test-0', doctor: 'drwho', comment: 'WINDOW' }))
@@ -83,4 +84,5 @@ test('All patients search: text anywhere ignoring case and spaces; dates as Mind
   assert.ok(matchesSearch(row, { exportTo: '2031-03-04' }))
   assert.ok(!matchesSearch(row, { admitTo: '2031-02-28' }))
   assert.ok(!matchesSearch({ ...row, admit: '' }, { admitFrom: '2031-01-01' }))
+  assert.ok(!matchesSearch({ ...row, exported: null }, { exportFrom: '2031-01-01' })) // no export date: not in any range
 })

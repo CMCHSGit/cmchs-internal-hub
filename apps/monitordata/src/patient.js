@@ -38,15 +38,18 @@ const KEYS = new Set(FIELDS.map(f => f.key))
 const MAX_LEN = { comment: 4000, address: 400 }
 
 /**
- * What the monitor's export already says, as the form's starting values: name, medical ID and weight (confirmed on
- * Mindray's screen) and the admit date (the admit time the monitor keeps with its alarms, ms on its clock).
+ * What the monitor's export already says, as the form's starting values: only fields matched to PDMR's Patient Mgt.
+ * (records.js parseInfo). PDMR leaves the rest blank for these exports (birthday, admit date…), and so does this.
  */
-export function fromExport(info, admit = null) {
+export function fromExport(info) {
+  const num = (v) => (v != null ? v.toFixed(1) : '')
   return {
     name: info?.name || '',
     medicalId: info?.medicalId || '',
-    weight: info?.weight != null ? info.weight.toFixed(1) : '',
-    admitDate: admit != null ? dayOfMonitor(admit) : '',
+    gender: info?.gender || '',
+    type: info?.type || '',
+    height: num(info?.height),
+    weight: num(info?.weight),
   }
 }
 
@@ -68,13 +71,13 @@ export function diffDetails(exported, merged) {
 }
 
 /**
- * Body surface area in m², from height (cm) and weight (kg), DuBois and DuBois: 0.007184 × W^0.425 × H^0.725.
- * Read-only, as on Mindray's screen. '' until both are given.
+ * Body surface area in m², from height (cm) and weight (kg), DuBois and DuBois: 0.007184 × W^0.425 × H^0.725, to six
+ * places as PDMR shows it (170 cm, 70 kg: 1.809708 on its screen, 21-Dec-2026). Read-only. '' until both are given.
  */
 export function bsa(heightCm, weightKg) {
   const h = parseFloat(heightCm), w = parseFloat(weightKg)
   if (!(h > 0 && w > 0)) return ''
-  return (0.007184 * Math.pow(w, 0.425) * Math.pow(h, 0.725)).toFixed(2)
+  return (0.007184 * Math.pow(w, 0.425) * Math.pow(h, 0.725)).toFixed(6)
 }
 
 /** The name, medical ID or folder: how a patient is called on screen, in file names and printouts. */
@@ -156,21 +159,16 @@ export function belongsTo(about, exportAbout) {
 /**
  * Whether a patient matches the All patients search, as Mindray's: text fields match anywhere, ignoring case and
  * spaces; a date range with only a start finds that day and after, only an end that day and before, both the same day
- * that day. `row`: { name, medicalId, office, doctor, comment, exported (ms, PC clock), admit (yyyy-mm-dd) }.
+ * that day. `row`: { name, medicalId, office, doctor, comment, exported (ms, UTC getters), admit (yyyy-mm-dd) }.
  */
 export function matchesSearch(row, q) {
   const has = (v, s) => !s || squash(v).includes(squash(s))
   if (!has(row.name, q.name) || !has(row.medicalId, q.medicalId) || !has(row.office, q.office) || !has(row.doctor, q.doctor) || !has(row.comment, q.comment)) return false
-  if ((q.exportFrom || q.exportTo) && !inDays(row.exported != null ? dayOfLocal(row.exported) : '', q.exportFrom, q.exportTo)) return false
+  if ((q.exportFrom || q.exportTo) && !inDays(dayOfMonitor(row.exported), q.exportFrom, q.exportTo)) return false
   if ((q.admitFrom || q.admitTo) && !inDays(row.admit || '', q.admitFrom, q.admitTo)) return false
   return true
 }
 const squash = (s) => String(s || '').toLowerCase().replace(/\s+/g, '')
 const inDays = (day, from, to) => !!day && (!from || day >= from) && (!to || day <= to)
-/** A file date (ms) as the PC's local yyyy-mm-dd. */
-export function dayOfLocal(ms) {
-  const d = new Date(ms), p = (n) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
-}
-/** A monitor-clock time (ms, UTC getters) as yyyy-mm-dd. */
+/** A monitor-clock or export time (ms, UTC getters) as yyyy-mm-dd, '' for none. */
 export const dayOfMonitor = (ms) => (ms == null ? '' : new Date(ms).toISOString().slice(0, 10))
