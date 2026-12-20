@@ -502,6 +502,7 @@ a.news-title:hover { color: var(--text-accent); }
   background: var(--surface-card); border-radius: var(--radius-lg); box-shadow: var(--shadow-overlay); color: var(--accent-fg); }
 .push-prompt-text { flex: 1 1 200px; display: flex; flex-direction: column; gap: 2px; font: var(--type-body-sm); color: var(--text-body); }
 .push-prompt-text strong { color: var(--text-strong); }
+.push-prompt-text span svg { display: inline; vertical-align: -2px; }
 .push-prompt-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .push-prompt-actions .btn { min-height: 36px; padding: 0 16px; }
 

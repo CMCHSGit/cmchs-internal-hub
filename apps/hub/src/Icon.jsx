@@ -4,7 +4,7 @@
 import {
   Activity, ArrowRight, Bell, Building, Calculator, Camera, CalendarDays, CalendarX, ChartLine, ChevronDown, ChevronLeft,
   BookOpen, ChevronRight, ClipboardCheck, ClipboardList, ClipboardPaste, Merge, Plus, Split, ThumbsUp, Trash2, ExternalLink, FileCheck, FilePen, FileText, FolderKanban, GraduationCap, Headset, Inbox, Laptop,
-  Link, Lock, LogOut, Paperclip, Mail, MapPin, MessageCircle, MessageSquare, SendHorizontal, Share2, Smile, Package, Pencil, Phone, RefreshCw, Search, Settings, Stethoscope, User, UserPlus, Users,
+  Link, Lock, LogOut, Paperclip, Mail, MapPin, MessageCircle, MessageSquare, SendHorizontal, Share, Share2, Smile, Package, Pencil, Phone, RefreshCw, Search, Settings, Stethoscope, User, UserPlus, Users,
   QrCode, Truck, Wrench,
 } from 'lucide-react'
 
@@ -53,6 +53,7 @@ const ICONS = {
   'message-square': MessageSquare,
   'send': SendHorizontal,
   'share': Share2,
+  'share-ios': Share, // the iPhone's Share button (PushPrompt)
   'smile': Smile,
   'package': Package,
   'phone': Phone,

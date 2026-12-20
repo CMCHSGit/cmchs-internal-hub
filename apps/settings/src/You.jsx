@@ -63,6 +63,7 @@ const STATUS_TEXT = {
   off: 'Off for this phone.',
   install: 'On an iPhone, add the hub to your Home Screen first (Share, then Add to Home Screen), then turn them on from there.',
   blocked: 'Blocked for this site. Turn them on in your phone’s settings for this app, then come back here.',
+  browser: 'This browser can’t show notifications (an app’s built-in browser, say). Open the hub in Safari or Chrome, or from its icon on your Home Screen.',
   computer: 'Notifications come to phones: open this page on your phone to turn them on there.',
 }
 
