@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { calendarRows, dayList, filterAudit, filterHistory } from '../src/model.js'
+import { auditDetailLine, calendarRows, dayList, filterAudit, filterHistory } from '../src/model.js'
 
 const g = (o) => ({ kind: 'loan', key: o.loanTo, loanTo: 'X', startDate: '2026-10-01', endDate: '2026-10-30', items: [{}], pending: [], longTerm: false, ...o })
 const sections = {
@@ -28,4 +28,17 @@ test('history and audit search', () => {
   const a = [{ type: 'loan_created', summary: '2 items loaned to Hutt', detail: { items: ['100201'] } }, { type: 'simpro_closed', summary: 'Simpro job #1 closed' }]
   assert.equal(filterAudit(a, { kind: 'simpro' }).length, 1)
   assert.equal(filterAudit(a, { q: '100201' }).length, 1)
+})
+
+test('audit search and detail line: an entry whose items is a count, not a list, is searched and shown, not a crash', () => {
+  // ManageChecklists' checklist_changed keeps { checklists: 1, items: 3 }; searching crashed the audit log (21-Dec-2026).
+  const a = [
+    { type: 'checklist_changed', summary: 'Loan form checklist changed: 3 items', detail: { checklists: 1, items: 3 } },
+    { type: 'items_added', summary: '1 item added to loan', detail: { items: ['100509'] } },
+    { type: 'asset_edited', summary: 'Item edited', detail: { items: 'not a list', assetNo: '100600' } },
+  ]
+  assert.deepEqual(filterAudit(a, { q: 'checklist' }).map((e) => e.type), ['checklist_changed'])
+  assert.deepEqual(filterAudit(a, { q: '100509' }).map((e) => e.type), ['items_added'])
+  assert.deepEqual(filterAudit(a, { q: '100600' }).map((e) => e.type), ['asset_edited'])
+  assert.deepEqual(a.map(auditDetailLine), ['', '100509', ''])
 })

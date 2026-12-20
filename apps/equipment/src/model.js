@@ -2517,12 +2517,19 @@ export const AUDIT_KINDS = {
   database: ['asset_added', 'asset_edited', 'asset_deleted', 'asset_retired', 'retired_import', 'accessory_list'],
   simpro: ['simpro_created', 'simpro_updated', 'simpro_closed'],
 }
+/**
+ * An audit entry's `detail.items` when it's a list (asset numbers, "100201 — N22"), else []. Not every entry's is: a
+ * checklist change keeps how many items as `items: 3` (ManageChecklists), and spreading that crashed the audit log's
+ * search on every search while one was among the newest 300 (21-Dec-2026).
+ */
+const auditItems = (d) => (Array.isArray(d?.items) ? d.items : [])
+
 export function filterAudit(entries, { q = '', kind = '' } = {}) {
   const s = q.trim().toLowerCase(), types = kind ? AUDIT_KINDS[kind] : null
   // An equipment entry's asset number too (old: detail.assetNo), so searching a number finds it being added, edited, retired;
   // and a kit change's kit name (kitAudit: its summary hasn't got it).
   return entries.filter((e) => e && (!types || types.includes(e.type)) &&
-    (!s || [e.summary, e.operator, e.type, e.detail?.assetNo, e.detail?.kitName, ...(e.detail?.items || [])].join(' ').toLowerCase().includes(s)))
+    (!s || [e.summary, e.operator, e.type, e.detail?.assetNo, e.detail?.kitName, ...auditItems(e.detail)].join(' ').toLowerCase().includes(s)))
 }
 
 /**
@@ -2530,8 +2537,8 @@ export function filterAudit(entries, { q = '', kind = '' } = {}) {
  * kit change which kit ("Vet ICU cabin: 100568"), since its summary says neither (kitAudit). '' when there's nothing.
  */
 export function auditDetailLine(e) {
-  const d = e?.detail || {}, kit = /^kit_/.test(String(e?.type || ''))
-  const nos = (d.items?.length ? d.items : kit && d.assetNo ? [d.assetNo] : []).join(', ')
+  const d = e?.detail || {}, kit = /^kit_/.test(String(e?.type || '')), items = auditItems(d)
+  const nos = (items.length ? items : kit && d.assetNo ? [d.assetNo] : []).join(', ')
   const name = kit ? String(d.kitName || '').trim() : ''
   return name && nos ? `${name}: ${nos}` : name || nos
 }
