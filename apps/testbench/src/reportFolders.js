@@ -83,7 +83,18 @@ export async function canWrite(handle) {
   return (await handle.requestPermission({ mode: 'readwrite' })) === 'granted'
 }
 
-const pickerId = (customer) => (customer === NO_CUSTOMER ? 'chs-bench-no-customer' : `chs-bench-cust-${folderKey(customer).slice(0, 40)}`)
+/** The folder window's id for a customer, so Chrome reopens it where that customer's folder was last chosen. Chrome takes only letters,
+    numbers, - and _, at most 32 characters: anything else throws before the window opens ("ID … contains invalid characters"), which
+    stopped Attach for every customer with a space in their name. A long name is cut short and ends in a code made from the whole name. */
+export function pickerId(customer) {
+  if (customer === NO_CUSTOMER) return 'chs-bench-no-customer'
+  const key = String(folderKey(customer) || ''), pre = 'chs-cust-'
+  const slug = key.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'x'
+  if (pre.length + slug.length <= 32) return pre + slug
+  let n = 0; for (const c of key) n = (n * 31 + c.charCodeAt(0)) >>> 0
+  const code = n.toString(36).padStart(7, '0').slice(-7)
+  return `${pre}${slug.slice(0, 32 - pre.length - code.length - 1).replace(/-+$/, '')}-${code}`
+}
 
 /**
  * The folder for this customer's reports, decided from the click. A saved folder is used when it can still be

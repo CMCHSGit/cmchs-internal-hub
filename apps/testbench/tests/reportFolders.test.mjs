@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { NO_CUSTOMER } from '../src/reports.js'
-import { customersToFile, filesByPo, folderForCustomer, folderKey, jobDirectory, jobFolderName, memoryFolders, savedFolder, testsMissingPo, writeReports } from '../src/reportFolders.js'
+import { customersToFile, filesByPo, folderForCustomer, folderKey, jobDirectory, jobFolderName, memoryFolders, pickerId, savedFolder, testsMissingPo, writeReports } from '../src/reportFolders.js'
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 
@@ -100,4 +100,14 @@ test('Attach saves into the PO folder inside the customer’s year folder before
   assert.ok(section.includes('poOf(run.dut)'), 'a shared test keeps the PO from the test itself')
   const bench = read('../bench/index.html')
   assert.ok(bench.includes('function withPo(') && bench.includes('withPo(t.dut || [])') && bench.includes('Enter the PO number first'), 'the start form asks for the PO and will not start without it')
+})
+
+test('the folder window’s id is one Chrome accepts, whatever the customer is called', () => {
+  const ok = (id) => /^[A-Za-z0-9_-]{1,32}$/.test(id)
+  for (const name of ['Animal Care Vet', 'A&B Vets (Ōtaki) Ltd.', 'Hutt', 'Te Whatu Ora – Health New Zealand Capital, Coast and Hutt Valley', '!!!', NO_CUSTOMER]) assert.ok(ok(pickerId(name)), `${name}: ${pickerId(name)}`)
+  assert.equal(pickerId('Animal Care Vet'), 'chs-cust-animal-care-vet')
+  assert.equal(pickerId('animal care vet'), pickerId('Animal Care Vet'), 'the same customer, however it is written')
+  const a = pickerId('Te Whatu Ora – Health New Zealand Capital, Coast and Hutt Valley'), b = pickerId('Te Whatu Ora – Health New Zealand Waikato')
+  assert.notEqual(a, b, 'two long names that start the same still get their own')
+  assert.ok(!read('../src/ReportFolders.jsx').includes('chs-bench-cust-') && read('../src/ReportFolders.jsx').includes('id: pickerId(called)'), 'the Report folders tab uses the same id')
 })
