@@ -586,3 +586,5 @@ textarea.eq-autotext { overflow-y: hidden; }
 /* A box filled in for you, not typed in: the account manager's email on New loan and Edit (from the team, never a customer's). */
 .input.eq-fixed { background-color: var(--surface-subtle); color: var(--text-muted); cursor: default; }
 .input.eq-fixed:focus { border-color: var(--border-hairline); box-shadow: none; }
+/* A returned loan's kept form (PastLoanForm.jsx): the printed form, on white as it prints, scrolled inside. */
+.eq-past-form { width: 100%; height: min(65vh, 640px); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: #fff; }
