@@ -8,7 +8,7 @@ import { Alert, Badge, Button, Loading } from '../../schedule/src/components/ui'
 import { useStore } from './store.jsx'
 import { useUi } from './App.jsx'
 import { Avatar, Empty, Lightbox, Popover, RichText, StatusBadge, ccText, sentToText } from './ui.jsx'
-import { FileAdder, PendingFiles, PhotoAdder } from './NewAsk.jsx'
+import { FileAdder, PendingFiles, PhotoAdder, usePastePhotos } from './NewAsk.jsx'
 import { canView, sizeLabel } from './files.js'
 import { canClaim, dueLabel, firstName, isOverdue, LIMITS, mentionAt, mentionMatches, sentTo, timeAgo } from './model.js'
 
@@ -220,6 +220,7 @@ function Composer({ ask }) {
   const [at, setAt] = useState(null) // { start, query }
   const [pick, setPick] = useState(0)
   const ta = useRef(null)
+  const pastePhotos = usePastePhotos(photos, setPhotos, LIMITS.photos, setErr)
   const matches = useMemo(() => (at ? mentionMatches(s.users.filter((u) => u.uid !== s.me.uid), at.query) : []), [at, s.users, s.me.uid])
 
   const onType = (e) => {
@@ -280,8 +281,8 @@ function Composer({ ask }) {
       {photos.length > 0 && <PhotoAdder photos={photos} setPhotos={setPhotos} max={LIMITS.photos} onError={setErr} />}
       <PendingFiles files={files} setFiles={setFiles} />
       <div className="ak-composer-row">
-        <textarea ref={ta} className="input" rows={2} value={text} onChange={onType} onKeyDown={key} onBlur={() => setTimeout(() => setAt(null), 150)}
-          maxLength={LIMITS.comment} placeholder="Write a comment. Type @ to bring someone in." aria-label="Comment" />
+        <textarea ref={ta} className="input" rows={2} value={text} onChange={onType} onKeyDown={key} onPaste={pastePhotos} onBlur={() => setTimeout(() => setAt(null), 150)}
+          maxLength={LIMITS.comment} placeholder="Write a comment. Type @ to bring someone in, or paste a screenshot." aria-label="Comment" />
         {photos.length === 0 && <PhotoAdder photos={photos} setPhotos={setPhotos} max={LIMITS.photos} onError={setErr} compact />}
         <FileAdder files={files} setFiles={setFiles} max={LIMITS.files} onError={setErr} compact />
         <button type="button" className="ak-send" onClick={send} disabled={busy || (!text.trim() && !photos.length && !files.length)} aria-label={busy && files.length ? 'Uploading' : 'Send comment'} title="Send (Ctrl Enter)">

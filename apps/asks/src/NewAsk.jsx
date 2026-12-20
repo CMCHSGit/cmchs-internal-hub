@@ -9,7 +9,7 @@ import { useStore } from './store.jsx'
 import { useUi } from './App.jsx'
 import { useOnline } from './online.js'
 import { CcPicker, Field, Modal, SendToPicker } from './ui.jsx'
-import { compressPhoto } from './photos.js'
+import { compressPhoto, imagesFromClipboard } from './photos.js'
 import { readFile, sizeLabel } from './files.js'
 import { LIMITS } from './model.js'
 import { shareWith, watchOwnLists } from '../../checklists/src/store.js'
@@ -37,6 +37,7 @@ export default function NewAsk({ ask, prefill = {}, onClose, onSaved }) {
   const online = useOnline()
   const [err, setErr] = useState('')
   const set = (patch) => setF((x) => ({ ...x, ...patch }))
+  const pastePhotos = usePastePhotos(photos, setPhotos, LIMITS.photos, setErr)
 
   async function save(e) {
     e.preventDefault()
@@ -76,8 +77,9 @@ export default function NewAsk({ ask, prefill = {}, onClose, onSaved }) {
           <input className="input" value={f.title} maxLength={LIMITS.title} onChange={(e) => set({ title: e.target.value })}
             placeholder="e.g. Test the new alarm settings on the A7 at Middlemore" required />
         </Field>
-        <Field label="More detail" hint="Optional. Model, serial, site, who to talk to.">
-          <textarea className="input" rows={3} value={f.details} maxLength={LIMITS.details} onChange={(e) => set({ details: e.target.value })} />
+        <Field label="More detail" hint={editing ? 'Optional. Model, serial, site, who to talk to.' : 'Optional. Model, serial, site, who to talk to. You can paste a screenshot here.'}>
+          <textarea className="input" rows={3} value={f.details} maxLength={LIMITS.details} onChange={(e) => set({ details: e.target.value })}
+            onPaste={editing ? undefined : pastePhotos} />
         </Field>
         <div className="field">
           <span className="field-label">Send to</span>
@@ -123,26 +125,45 @@ export default function NewAsk({ ask, prefill = {}, onClose, onSaved }) {
   )
 }
 
-/** Take or choose photos; shows thumbnails with a remove button. Shrinks each one straight away. */
-export function PhotoAdder({ photos, setPhotos, max, onError, compact = false }) {
-  const input = useRef(null)
+/**
+ * Adding photos, shared by the picker and by pasting: each File is shrunk straight away, at most `max`
+ * are kept, and anything that can't be added is said so in `onError` (nothing is dropped silently).
+ * Photos that did shrink are kept even if another one in the same batch couldn't be.
+ */
+function usePhotoAdd(photos, setPhotos, max, onError) {
   const [working, setWorking] = useState(false)
   async function add(files) {
     onError?.('')
     setWorking(true)
-    try {
-      const room = max - photos.length
-      const list = [...files].slice(0, room)
-      const out = []
-      for (const file of list) out.push(await compressPhoto(file))
-      setPhotos((p) => [...p, ...out])
-      if (files.length > room) onError?.(`Only ${max} photos fit here; the rest were left out.`)
-    } catch (e) {
-      onError?.(e.message || String(e))
-    } finally {
-      setWorking(false)
-      if (input.current) input.current.value = ''
+    const room = Math.max(0, max - photos.length)
+    const out = []
+    let problem = files.length > room ? `Only ${max} photos fit here; the rest were left out.` : ''
+    for (const file of [...files].slice(0, room)) {
+      try { out.push(await compressPhoto(file)) } catch (e) { problem = e.message || String(e) }
     }
+    if (out.length) setPhotos((p) => [...p, ...out].slice(0, max))
+    if (problem) onError?.(problem)
+    setWorking(false)
+  }
+  return { add, working }
+}
+
+/** The onPaste handler for a text box: pictures on the clipboard become photos; text still pastes as usual. */
+export function usePastePhotos(photos, setPhotos, max, onError) {
+  const { add } = usePhotoAdd(photos, setPhotos, max, onError)
+  return (e) => {
+    const pics = imagesFromClipboard(e.clipboardData)
+    if (pics.length) add(pics)
+  }
+}
+
+/** Take or choose photos; shows thumbnails with a remove button. Shrinks each one straight away. */
+export function PhotoAdder({ photos, setPhotos, max, onError, compact = false }) {
+  const input = useRef(null)
+  const { add: addPhotos, working } = usePhotoAdd(photos, setPhotos, max, onError)
+  const add = async (files) => {
+    await addPhotos(files)
+    if (input.current) input.current.value = ''
   }
   return (
     <div className={`ak-photoadd${compact ? ' compact' : ''}`}>
