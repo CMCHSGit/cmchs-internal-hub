@@ -47,13 +47,14 @@ test('loans with no Simpro job include bookings (Upcoming), soonest first', () =
   assert.equal(rows[0].items[0].Model, 'M2', 'a booking’s devices from the equipment list')
 })
 
-test('retired import: its own headings; no date is today, no reason "Imported"; a known asset number is updated', () => {
+test('retired import: its own headings; a new one with no date is today, no reason "Imported"; a known asset number is updated with only what its row gives', () => {
   let n = 0
-  const r = importRetiredRows([{ id: 'r1', CHSAssetNo: '100001', Model: 'Old', RetiredReason: 'Sold' }],
-    [{ 'CHS Asset No.': '100001', Reason: 'Lost' }, { 'chs asset number': ' 100002 ', Model: 'X9', 'NZ$ Price': '12.5' }, { Notes: 'no number or model' }],
+  const r = importRetiredRows([{ id: 'r1', CHSAssetNo: '100001', Model: 'Old', RetiredReason: 'Sold', RetiredDate: '2025-03-27', Notes: 'keep me' }],
+    [{ 'CHS Asset No.': '100001', Reason: 'Lost', Notes: '  ' }, { 'chs asset number': ' 100002 ', Model: 'X9', 'NZ$ Price': '12.5' }, { Notes: 'no number or model' }],
     { today, makeId: () => 'new' + ++n })
-  assert.deepEqual([r.added, r.updated], [1, 1])
-  assert.deepEqual(r.retired.map((e) => [e.id, e.CHSAssetNo, e.RetiredReason, e.RetiredDate || '']), [['new1', '100002', 'Imported', today], ['r1', '100001', 'Lost', today]])
+  assert.deepEqual([r.added, r.updated, r.assetNos], [1, 1, ['100001', '100002']])
+  // 21 Dec 2026: the old import reset an updated item's date to today (and its reason to Imported, if none) and blanked it from empty cells.
+  assert.deepEqual(r.retired.map((e) => [e.id, e.CHSAssetNo, e.RetiredReason, e.RetiredDate || '', e.Notes || '']), [['new1', '100002', 'Imported', today, ''], ['r1', '100001', 'Lost', '2025-03-27', 'keep me']])
   assert.equal(r.retired[0].NZPrice, '12.5')
 })
 test('the loan form as RTF (old: Export RTF): bold labels, the rows, escaped text, the old file name', () => {

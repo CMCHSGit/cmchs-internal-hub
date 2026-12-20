@@ -1001,9 +1001,11 @@ export function StoreProvider({ children }) {
   const importRetired = useCallback(async (rows) => {
     let r = null
     await changeRetired((l) => { r = importRetiredRows(l, rows, { today: nzDate() }); if (!r.added && !r.updated) throw new Error('No rows with an asset number or a model were found.'); return r.retired })
+    // One audit line in counts (also the hub's activity line); the asset numbers in its detail, for search and the line under it.
+    await audit('retired_import', `Sold / Retired import: ${r.added} added, ${r.updated} updated`, { added: r.added, updated: r.updated, items: r.assetNos })
     await touch()
     return { added: r.added, updated: r.updated }
-  }, [changeRetired, touch])
+  }, [audit, changeRetired, touch])
 
   /** Retired items deleted for good, after the admin password (old: deleteFromRetiredSelection). */
   const deleteRetired = useCallback(async (ids) => {

@@ -43,7 +43,8 @@ side": **stale**. The tracker has run on Firestore since the cutover and the old
 - **Firestore, the staff schedule's project** (since 4 Nov 2026; `settings/equipmentCutover.source = 'firestore'`):
   `equipment`, `retiredEquipment` (each with `RetiredDate`, `RetiredReason`, `RetiredNotes` and, for a sale, `RetiredSoldTo` and
   `RetiredInvoice`; retiring has asked for why, the date and a sale's buyer and invoice, all needed, since 18 Dec 2026:
-  `retireProblem`; Edit there needs only the date, as older ones lack the rest), `loans/{batchId}` (meta + form + booking, with `status`, `waitingFor`, `assetNos`…;
+  `retireProblem`; Edit there needs only the date, as older ones lack the rest; its Import updates a known asset number
+  with only what the row gives, since 21 Dec 2026, and logs one `retired_import` audit line), `loans/{batchId}` (meta + form + booking, with `status`, `waitingFor`, `assetNos`…;
   test reports in `loans/{id}/reports/{id}/chunks/{n}`, ~900 KB chunks; which loans have any is one collection-group
   query over every `reports`, `allReports`, needing the rule `{path=**}/reports`), `equipmentHistory`, `equipmentAudit`,
   `equipmentKits`, `settings/equipment` (`simproConfig`, demo types), `tileLocations` (written only by Tile sync),

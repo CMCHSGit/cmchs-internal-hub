@@ -2509,12 +2509,12 @@ export const AUDIT_LABELS = {
   orphan_recovered: 'Orphan recovered', orphan_deleted: 'Orphan deleted', items_transferred: 'Transferred', loan_reassigned: 'Moved',
   simpro_created: 'Simpro created', simpro_updated: 'Simpro updated', simpro_closed: 'Simpro closed',
   asset_added: 'Asset added', asset_edited: 'Asset edited', asset_deleted: 'Asset deleted', asset_retired: 'Asset retired',
-  upcoming_loan_deleted: 'Booking cancelled', upcoming_item_removed: 'Item removed', am_removed: 'AM removed', am_added: 'AM added', am_role: 'AM role changed',retired_asset_deleted: 'Retired asset deleted',
+  upcoming_loan_deleted: 'Booking cancelled', upcoming_item_removed: 'Item removed', am_removed: 'AM removed', am_added: 'AM added', am_role: 'AM role changed',retired_asset_deleted: 'Retired asset deleted', retired_import: 'Sold / Retired import',
   kit_created: 'Kit added', kit_deleted: 'Kit deleted', kit_trigger_added: 'Kit trigger added', kit_trigger_removed: 'Kit trigger removed', kit_accessory_added: 'Kit accessory added', kit_accessory_removed: 'Kit accessory removed', accessory_list: 'Accessory list', checklist_changed: 'Checklist', loan_accessories: 'Accessories', test_report_uploaded: 'Test report uploaded', test_report_deleted: 'Test report deleted', history_deleted: 'History deleted',
 }
 export const AUDIT_KINDS = {
   loans: ['loan_created', 'loan_deleted', 'loan_extended', 'loan_edited', 'loan_form_saved', 'loan_accessories', 'loan_longterm_on', 'loan_longterm_off', 'items_returned', 'item_removed', 'items_added', 'items_transferred', 'loan_reassigned', 'scheduled_deleted', 'orphan_recovered', 'orphan_deleted', 'upcoming_loan_deleted', 'upcoming_item_removed'],
-  database: ['asset_added', 'asset_edited', 'asset_deleted', 'asset_retired', 'accessory_list'],
+  database: ['asset_added', 'asset_edited', 'asset_deleted', 'asset_retired', 'retired_import', 'accessory_list'],
   simpro: ['simpro_created', 'simpro_updated', 'simpro_closed'],
 }
 export function filterAudit(entries, { q = '', kind = '' } = {}) {
@@ -2710,22 +2710,30 @@ const RETIRED_IMPORT = {
 
 /**
  * A spreadsheet of sold / retired items (old: processRetiredImport): a row
- * needs an asset number or a model; no date means today, no reason
- * "Imported"; a known asset number is updated, a new one added at the top.
+ * needs an asset number or a model; a known asset number is updated, a new
+ * one added at the top. A new one with no date is dated today, with no reason
+ * "Imported". An update changes only what its row gives: an empty cell or a
+ * missing column keeps what's there (21 Dec 2026; the old one reset an
+ * updated item's date to today and its reason to "Imported", and blanked
+ * fields from empty cells). Returns { retired, added, updated, assetNos }.
  */
 export function importRetiredRows(retired, rows, { today = nzDate(), makeId = newId } = {}) {
   let list = [...retired], added = 0, updated = 0
+  const assetNos = []
   for (const row of rows || []) {
     const m = {}
-    for (const [k, v] of Object.entries(row || {})) { const f = RETIRED_IMPORT[String(k).toLowerCase().trim()]; if (f) m[f] = v }
+    for (const [k, v] of Object.entries(row || {})) {
+      const f = RETIRED_IMPORT[String(k).toLowerCase().trim()]
+      if (f && String(v ?? '').trim() !== '') m[f] = typeof v === 'string' ? v.trim() : v
+    }
     if (!m.CHSAssetNo && !m.Model) continue
     m.CHSAssetNo = String(m.CHSAssetNo || '').trim()
-    m.RetiredDate = importDate(m.RetiredDate) || today // DD/MM/YYYY or a day number from a sheet, as YYYY-MM-DD
-    m.RetiredReason = m.RetiredReason || 'Imported'
+    if (m.RetiredDate) m.RetiredDate = importDate(m.RetiredDate) // DD/MM/YYYY or a day number from a sheet, as YYYY-MM-DD
     const i = m.CHSAssetNo ? list.findIndex((e) => e && e.CHSAssetNo && e.CHSAssetNo.toLowerCase() === m.CHSAssetNo.toLowerCase()) : -1
-    if (i >= 0) { list[i] = { ...list[i], ...m }; updated++ } else { list = [{ id: makeId(), ...m }, ...list]; added++ }
+    if (i >= 0) { list[i] = { ...list[i], ...m }; updated++ } else { list = [{ id: makeId(), ...m, RetiredDate: m.RetiredDate || today, RetiredReason: m.RetiredReason || 'Imported' }, ...list]; added++ }
+    if (m.CHSAssetNo) assetNos.push(m.CHSAssetNo)
   }
-  return { retired: list, added, updated }
+  return { retired: list, added, updated, assetNos }
 }
 
 /* Import and export (old: COL_MAP, mapRow, confirmImport, exportCSV, downloadExcel) */
