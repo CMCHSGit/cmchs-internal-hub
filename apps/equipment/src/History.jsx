@@ -1,14 +1,15 @@
 /* History (old: the History tab, and the audit log in Settings).
      Devices    every loan, return, count, transfer and change to a device,
                 newest first, searchable and by kind; a loan's entry opens
-                its loan form.
+                its loan form, or once it's all back the copy kept then.
      Audit log  who did what to loans, equipment and Simpro jobs, from
                 either tracker (the newest 300, as the old one). */
 import { useEffect, useMemo, useState } from 'react'
 import { Alert, Badge, Loading } from '../../../shared/ui/index.jsx'
 import LoanForm from './LoanForm.jsx'
+import PastLoanForm from './PastLoanForm.jsx'
 import { AdminDialog } from './Items.jsx'
-import { AUDIT_LABELS, auditDetailLine, auditTone, filterAudit, filterHistory, fmtDate, fmtWhen } from './model.js'
+import { AUDIT_LABELS, auditDetailLine, auditTone, filterAudit, filterHistory, fmtDate, fmtWhen, metaKey } from './model.js'
 
 const ACTIONS = [['', 'Everything'], ['Loan', 'Loaned out'], ['Return', 'Returned'], ['Count', 'Counted'], ['Transfer', 'Transferred'], ['Converted', 'Converted'], ['Edited', 'Edited']]
 const TONE = { Loan: 'orange', Return: 'green', Count: 'green', Transfer: 'purple' }
@@ -93,13 +94,18 @@ function Devices({ s, params, setParams }) {
   )
 }
 
-/** A past loan's form, from its stored copy (old: viewHistoryPDF). */
+/**
+ * A past loan's form (old: viewHistoryPDF): the loan's own while it has one, else the copy kept in its meta as its
+ * devices came back (model.js keepPastForm, PastLoanForm.jsx; since 21 Dec 2026).
+ */
 function HistoryForm({ s, docKey, onClose }) {
   const doc = s.loanDocs?.[docKey]
+  const past = s.loanMeta?.[metaKey(docKey)]?.pastForm
+  if (!doc && past) return <PastLoanForm s={s} past={past} onClose={onClose} />
   if (!doc) {
     return (
       <div className="eq-note-pop" role="status">
-        <Alert tone="info" title="No loan form kept">That loan’s form isn’t stored any more: forms are removed when everything on a loan comes back.</Alert>
+        <Alert tone="info" title="No loan form kept">That loan’s form wasn’t kept: until 21 Dec 2026 a loan’s form was removed when everything on it came back.</Alert>
         <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>OK</button>
       </div>
     )

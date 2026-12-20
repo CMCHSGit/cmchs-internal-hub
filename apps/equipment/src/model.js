@@ -806,6 +806,64 @@ export function returnFollowUps(equipmentAfter, returned) {
 }
 
 /**
+ * The copy of a loan's form kept for History as its devices come back (21 Dec 2026, Peter: returning the last
+ * device deleted the form, and each device back was taken off it first, so a trial's accessories couldn't be
+ * checked against it afterwards). `past` is the copy so far (or null) and `form` the loan form now, before this
+ * return takes anything off it (or null, already gone). The copy is the form as it is now with every device it has
+ * listed (a row once on it stays, updated if it changed), `back` the day each came back ([{ no, on }]), and
+ * `returnedOn` once nothing is left out. `devices` are the returned devices' records: one the form never listed (a
+ * form never saved lists what's on loan as it opens) is added from its record; `info` (customer, place, dates,
+ * account manager, from the devices as they were on loan) fills any of those the form left blank. null when there's
+ * no form or copy.
+ * Kept in the loan's meta as pastForm (store.jsx returnItems); only History reads it (pastFormDoc).
+ */
+export function keepPastForm(past, form, { returned = [], devices = [], info = {}, today = nzDate(), closed = false } = {}) {
+  if (!past && !form) return null
+  const norm = (no) => String(no ?? '').trim().toLowerCase()
+  const rowsOf = (d) => (Array.isArray(d?.savedRows) ? d.savedRows.filter((r) => Array.isArray(r) && r.some((c) => String(c ?? '').trim())) : [])
+  const itemsOf = (d) => (Array.isArray(d?.items) ? d.items.filter((i) => i && String(i.CHSAssetNo || '').trim()) : [])
+  // The older list, each entry replaced by its newer version, then what's new.
+  const merge = (older, newer, k) => {
+    const out = older.map((x) => ({ k: k(x), v: x }))
+    for (const x of newer) { const i = out.findIndex((o) => o.k === k(x)); if (i >= 0) out[i].v = x; else out.push({ k: k(x), v: x }) }
+    return out.map((o) => o.v)
+  }
+  const back = merge(Array.isArray(past?.back) ? past.back.filter((b) => b && b.no) : [],
+    returned.map((no) => String(no ?? '').trim()).filter(Boolean).map((no) => ({ no, on: today })), (b) => norm(b.no))
+  const rows = merge(rowsOf(past), rowsOf(form), (r) => norm(r[0]) || JSON.stringify(r))
+  const items = merge(itemsOf(past), itemsOf(form), (i) => norm(i.CHSAssetNo))
+  for (const e of devices) {
+    const no = String(e?.CHSAssetNo || '').trim()
+    if (!no) continue
+    if (rows.length && !rows.some((r) => norm(r[0]) === norm(no))) rows.push([no, e.Model || '', e.Description || e.Model || '', e.SerialNo || e.PartNo || '', ''])
+    if (!items.some((i) => norm(i.CHSAssetNo) === norm(no))) items.push({ CHSAssetNo: no, Model: e.Model || '', Description: e.Description || '', SerialNo: e.SerialNo || e.PartNo || '' })
+  }
+  const copy = { ...(past || {}), ...(form || {}), savedRows: rows, items, back, keptOn: today }
+  for (const k of ['loanTo', 'location', 'startDate', 'endDate', 'accountManager']) if (!String(copy[k] ?? '').trim() && info?.[k]) copy[k] = info[k]
+  if (closed) copy.returnedOn = today
+  return copy
+}
+
+/**
+ * A kept copy (keepPastForm) as the loan form prints it (loanFormHtml, loanFormRtf): its details, every device that
+ * went out with "Back <date>" in its notes, the accessories, the checklists for its machines with what was ticked
+ * as needed, and the mounting. null with no copy.
+ */
+export function pastFormDoc(past, { equipment = [], checklists = [] } = {}) {
+  if (!past) return null
+  const items = Array.isArray(past.items) ? past.items.filter(Boolean) : []
+  const f = formFromDoc(past, { longTerm: !!past.longTerm }, items, equipment, '')
+  const back = new Map((Array.isArray(past.back) ? past.back : []).filter((b) => b && b.no).map((b) => [String(b.no).trim().toLowerCase(), b.on]))
+  const rows = f.rows.filter((r) => r.some((c) => String(c ?? '').trim())).map((r) => {
+    const on = back.get(String(r[0] ?? '').trim().toLowerCase())
+    return on ? [r[0], r[1], r[2], r[3], [r[4], 'Back ' + fmtDate(on)].filter(Boolean).join(' · ')] : r
+  })
+  const models = [...new Set([...items.map((e) => e.Model), ...rows.map((r) => r[1])].map((m) => String(m || '').trim()).filter(Boolean))]
+  return { ...f, startDate: toISO(f.startDate), endDate: toISO(f.endDate), rows, accessories: cleanAccessories(f.accessories), checklists: checklistsFor(checklists, { demoType: past.demoType || '', models }, f.checks),
+    mounting: mountQuestions(models, f.mounts), items, longTerm: !!past.longTerm, returnedOn: past.returnedOn || '' }
+}
+
+/**
  * Bookings whose start has come get the devices that are free now, earliest
  * booking first (old: activateUpcomingLoans). A device still out on someone
  * else's loan stays waiting (no automatic transfer); a booking whose end has

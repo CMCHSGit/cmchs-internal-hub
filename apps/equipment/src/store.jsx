@@ -20,7 +20,7 @@ import { cutover, isLocal, loadCutover, onFirestore, read, watch, watchCutover, 
 import { changeAccessoryList as saveAccessoryList, commit as fsCommit, watchAccessoryList } from './db-firestore.js'
 import {
   activateBookings, applyImport, cleanAccessoryList, cleanAccessorySets, importRetiredRows, kitFromNewAssets, planAddAssets, teamFrom, countEquipment, itemProblem, oldDate, restoreRetired, retireEquipment, retireProblem, saveItemEquipment, deleteLoanEquipment, existingLoanMatch, formChanges, formDoc, formRows, loanFormHtml, planAddItems, planNewLoan, planTransfer, rowsWithAdded, rowsWithout, DEMO_TYPES, editBooking, editEquipment, extendEquipment, fmtDate, legacyLoanDocKey, loanAM, loanDocKey, memberFor, metaKey, newBatchId, newId, nzDate, nzNow,
-  checklistsFor, cleanChecklists, cleanChecks, cleanMounts, mountQuestions, isTeamEmail, jobNumber, readinessKey, reportKeysOf, returnEquipment, returnFollowUps, toISO, withReadiness, queuedFormEmail, formEmailSent, cleanAccessories, newListItems, formOverStored, mergeAccessories, extendedForm, extendsBooking, extendedBookings,
+  checklistsFor, cleanChecklists, cleanChecks, cleanMounts, mountQuestions, isTeamEmail, jobNumber, readinessKey, reportKeysOf, returnEquipment, returnFollowUps, keepPastForm, toISO, withReadiness, queuedFormEmail, formEmailSent, cleanAccessories, newListItems, formOverStored, mergeAccessories, extendedForm, extendsBooking, extendedBookings,
 } from './model.js'
 
 const Store = createContext(null)
@@ -354,9 +354,10 @@ export function StoreProvider({ children }) {
   /**
    * Return items (old: confirmBatchReturn). The devices are cleared in /data
    * and any booking now able to start takes the ones it was waiting on, in
-   * the same save (activateBookings). Then: bookings updated, a loan with
-   * nothing left out has its Simpro job closed and its form removed, one with
-   * devices still out has the returned ones taken off its form.
+   * the same save (activateBookings). Then: bookings updated, the form copied
+   * for History first (keepPastForm: every device it listed, the day each came
+   * back), a loan with nothing left out has its Simpro job closed and its form
+   * removed, one with devices still out has the returned ones taken off its form.
    */
   const returnItems = useCallback(async (g, ids) => {
     const today = nzDate(), ts = nzNow()
@@ -365,12 +366,29 @@ export function StoreProvider({ children }) {
       const r = returnEquipment(d.equipment, d.history, ids, { today, ts, operator })
       if (!r.returned.length) throw new Error('Those devices are already back.')
       const a = activateBookings(r.equipment, r.history, latest.current.upcoming || [], { today, ts, loanMeta: latest.current.loanMeta })
-      res = { r, a }
+      const back = new Set(r.returned.map((x) => x.id))
+      res = { r, a, was: d.equipment.filter((e) => e && back.has(e.id)) } // the devices as they were on loan, for the form's copy
       return { equipment: a.equipment, history: a.history }
     })
-    const { r, a } = res
+    const { r, a, was } = res
     await applyBookingChanges(a.changes)
     const { close, prune } = returnFollowUps(r.equipment, r.returned)
+    // A copy of each form as it is before this return takes anything off it, for History (model.js keepPastForm):
+    // every device it listed, when each came back, its accessories and checklists. Kept in the loan's meta, which
+    // stays when the form goes and which copies of the tracker from before this keep whole (a field of its own on
+    // the loan's document they would drop on their next save). Never stops the return.
+    for (const x of [...close.map((c) => ({ ...c, closed: true })), ...prune]) {
+      const nos = x.assetNos || r.returned.filter((e) => (e.batchId ? e.batchId === x.key : e.loanTo === x.loanTo)).map((e) => e.CHSAssetNo)
+      const ids = new Set(r.returned.filter((e) => nos.includes(e.CHSAssetNo)).map((e) => e.id))
+      const devices = was.filter((e) => ids.has(e.id)), e0 = devices[0] || {}
+      try {
+        const [{ data: form }, { data: stored }] = await Promise.all([read('loanDocs/' + enc(x.key)), read('loanMeta/' + enc(metaKey(x.key)))])
+        const meta = stored || latest.current.loanMeta?.[metaKey(x.key)] || null // as patchMeta
+        const info = { loanTo: e0.OnLoanTo, location: e0.Location, startDate: e0.LoanStartDate, endDate: e0.LoanEndDate, accountManager: meta?.accountManager }
+        const copy = keepPastForm(meta?.pastForm || null, form, { returned: nos, devices, info, today, closed: !!x.closed })
+        if (copy) await patchMeta(x.key, { pastForm: copy })
+      } catch (e) { console.warn('[equipment] the loan form’s copy wasn’t kept', e?.code || e) }
+    }
     for (const c of close) {
       await closeJob(c.key, c.loanTo, `All items returned to office on ${oldDate(today)}.`)
       try { await write('loanDocs/' + enc(c.key), null, { method: 'DELETE' }) } catch { /* the old one doesn't mind either */ }
@@ -393,7 +411,7 @@ export function StoreProvider({ children }) {
     await audit('items_returned', `${n} item${n !== 1 ? 's' : ''} returned${g.loanTo ? ' from ' + g.loanTo : ''}`, { loanTo: g.loanTo || '', items: r.returned.map((x) => x.CHSAssetNo) })
     await touch()
     return { returned: n, started: a.changes.length }
-  }, [audit, closeJob, operator, touch, updateData])
+  }, [audit, closeJob, operator, patchMeta, touch, updateData])
 
   /**
    * Make long-term (old: convertLoanToLongTerm). A loan from before BatchIDs
