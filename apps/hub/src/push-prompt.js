@@ -29,6 +29,18 @@ export function statusFor(env = {}) {
 }
 
 /**
+ * Settings → Your notifications: the same as statusFor, but a computer can have
+ * notifications too (it only receives them while its browser is running; the
+ * prompt never asks one). 'browser' is a browser that can't show them.
+ */
+export function settingsStatusFor(env = {}) {
+  if (isPhone(env)) return statusFor(env)
+  if (!env.notification || !env.serviceWorker) return 'browser'
+  if (env.permission === 'denied') return 'blocked'
+  return env.permission === 'granted' && env.enabled ? 'on' : 'off'
+}
+
+/**
  * What the hub's prompt shows on this device: 'ask' ("Turn on"), 'install'
  * (how to add it to the Home Screen), 'blocked' (where to allow them), or null.
  */

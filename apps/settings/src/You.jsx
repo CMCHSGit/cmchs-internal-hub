@@ -6,7 +6,7 @@ import { useAuth } from '../../schedule/src/contexts/AuthContext'
 import { Alert, Button, Loading, Switch, Toast, useToast } from '../../../shared/ui/index.jsx'
 import { setTheme } from '../../../shared/tool-chrome.js'
 import { START_KEY, START_PAGES } from '../../hub/src/router.js'
-import { ENABLE_STEPS, enable, pushStatus } from '../../hub/src/PushPrompt.jsx'
+import { ENABLE_STEPS, deviceKind, enable, pushStatus } from '../../hub/src/PushPrompt.jsx'
 
 const THEME_KEY = 'css_theme' // shared/tool-chrome.js, and the boot script in index.html
 const read = (k) => { try { return localStorage.getItem(k) || '' } catch { return '' } }
@@ -58,14 +58,18 @@ export function Appearance() {
 }
 
 /* ── Your notifications ── */
-const STATUS_TEXT = {
-  on: 'On for this phone.',
-  off: 'Off for this phone.',
+// `kind` is 'phone' or 'computer' (deviceKind()).
+const statusText = (status, kind) => ({
+  on: `On for this ${kind}.`,
+  off: `Off for this ${kind}.`,
   install: 'On an iPhone, add the hub to your Home Screen first (Share, then Add to Home Screen), then turn them on from there.',
-  blocked: 'Blocked for this site. Turn them on in your phone’s settings for this app, then come back here.',
-  browser: 'This browser can’t show notifications (an app’s built-in browser, say). Open the hub in Safari or Chrome, or from its icon on your Home Screen.',
-  computer: 'Notifications come to phones: open this page on your phone to turn them on there.',
-}
+  blocked: kind === 'phone'
+    ? 'Blocked for this site. Turn them on in your phone’s settings for this app, then come back here.'
+    : 'Blocked for this site. Click the padlock beside the address, set Notifications to Allow, then reload this page.',
+  browser: kind === 'phone'
+    ? 'This browser can’t show notifications (an app’s built-in browser, say). Open the hub in Safari or Chrome, or from its icon on your Home Screen.'
+    : 'This browser can’t show notifications. Try Chrome or Edge, or open this page on your phone.',
+}[status])
 
 // users/{uid}.notifications: missing means on (as in Everyone's notifications).
 const MINE = [
@@ -82,6 +86,7 @@ const MINE = [
 export function MyNotifications() {
   const { user } = useAuth()
   const [status, setStatus] = useState(pushStatus)
+  const kind = deviceKind()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [step, setStep] = useState('') // a slow step of turning on (ENABLE_STEPS)
@@ -97,7 +102,7 @@ export function MyNotifications() {
 
   async function turnOn() {
     setBusy(true); setError(''); setStep('')
-    try { await enable(user.uid, setStep); setStatus(pushStatus()); toast('Notifications are on for this phone') }
+    try { await enable(user.uid, setStep); setStatus(pushStatus()); toast(`Notifications are on for this ${kind}`) }
     catch (e) { setError(e.message || 'Couldn’t turn notifications on.') }
     finally { setBusy(false); setStep('') }
   }
@@ -119,12 +124,13 @@ export function MyNotifications() {
   return (
     <div className="st-body">
       <section className="card st-card">
-        <h2 className="st-card-title">This phone</h2>
-        <p className="st-status">{STATUS_TEXT[status]}</p>
+        <h2 className="st-card-title">{kind === 'phone' ? 'This phone' : 'This computer'}</h2>
+        <p className="st-status">{statusText(status, kind)}</p>
         {status === 'off' && <div><Button onClick={turnOn} disabled={busy}>{busy ? 'Turning on…' : 'Turn on notifications'}</Button></div>}
         {busy && step && <p className="st-note" role="status">{ENABLE_STEPS[step]} This can take a minute just after installing.</p>}
         {error && <Alert tone="critical" title="Not turned on">{error}</Alert>}
-        <p className="st-note">One phone covers every tool: the staff schedule, Asks and the demo tracker. Each phone is turned on separately.</p>
+        <p className="st-note">One device covers every tool: the staff schedule, Asks and the demo tracker. Each phone or computer is turned on separately.</p>
+        {kind === 'computer' && <p className="st-note">On a computer, notifications arrive while your browser is running (it can be minimised). Nothing needs installing. If you also use the hub on a phone, turn it on there too.</p>}
       </section>
       <section className="card st-card">
         <h2 className="st-card-title">What you get</h2>

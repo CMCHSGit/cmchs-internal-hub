@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { iosDevice, promptFor, snoozedToday, statusFor } from '../src/push-prompt.js'
+import { iosDevice, promptFor, settingsStatusFor, snoozedToday, statusFor } from '../src/push-prompt.js'
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'
 const IPAD = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15'
@@ -59,4 +59,19 @@ test('"Not now" lasts the rest of that day: asked again the next day', () => {
   assert.equal(snoozedToday(new Date(2026, 11, 14, 8).getTime(), at), false)
   assert.equal(snoozedToday(null, at), false)
   assert.equal(snoozedToday('', at), false)
+})
+
+test('Settings lets a computer turn notifications on, though the prompt never asks one', () => {
+  assert.equal(settingsStatusFor({ ua: PC, ...able }), 'off')
+  assert.equal(settingsStatusFor({ ua: PC, ...able, permission: 'granted', enabled: true }), 'on')
+  // allowed in the browser but this device was never registered: still off, so it can be turned on
+  assert.equal(settingsStatusFor({ ua: PC, ...able, permission: 'granted', enabled: false }), 'off')
+  assert.equal(settingsStatusFor({ ua: PC, ...able, permission: 'denied' }), 'blocked')
+  assert.equal(settingsStatusFor({ ua: PC, ...able, serviceWorker: false }), 'browser')
+  assert.equal(settingsStatusFor({ ua: PC, ...able, notification: false }), 'browser')
+  // the prompt itself is still phones only
+  assert.equal(promptFor({ ua: PC, ...able }), null)
+  // phones are unchanged
+  assert.equal(settingsStatusFor({ ua: IPHONE, standalone: false, ...able }), 'install')
+  assert.equal(settingsStatusFor({ ua: ANDROID, ...able }), 'off')
 })

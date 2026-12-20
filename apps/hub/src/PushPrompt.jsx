@@ -11,14 +11,16 @@
 // the rest of that day, so it asks again the next day, until that phone is on.
 // The rules are in push-prompt.js (tested).
 //
-// Never on a PC (notifications there only arrive while the browser is open).
+// This card is never shown on a PC (it would nag people who only use the hub at a
+// desk). A PC turns notifications on in Settings → Your notifications (see
+// settingsStatusFor) and only receives them while its browser is running.
 // Each device registers separately, so a PC that's on doesn't stop a phone being
 // asked. One phone registration covers every tool; the switches in Settings →
 // Your notifications (and an admin's, in Everyone's notifications) decide which
 // a person actually gets.
 import { useEffect, useState } from 'react'
 import Icon from './Icon.jsx'
-import { iosDevice, isIOS, isPhone, promptFor, snoozedToday, statusFor } from './push-prompt.js'
+import { iosDevice, isIOS, isPhone, promptFor, settingsStatusFor, snoozedToday, statusFor } from './push-prompt.js'
 
 const SNOOZE_KEY = 'hub:push_prompt_snoozed'
 // The schedule's "on for this device" flag (apps/schedule/src/utils/push.js).
@@ -44,7 +46,7 @@ function deviceEnv() {
 
 function canUsePush() {
   const env = deviceEnv()
-  return isPhone(env) && env.notification && env.serviceWorker && !(isIOS(env) && !env.standalone) // iOS: Home Screen only
+  return env.notification && env.serviceWorker && !(isIOS(env) && !env.standalone) // phones and PCs; iOS: Home Screen only
 }
 
 // On here already, whether turned on from this prompt, Settings or the schedule's card.
@@ -55,12 +57,16 @@ export function pushEnabledOnThisDevice() {
 /**
  * This device and notifications, for Settings: 'on', 'off' (can be turned on),
  * 'install' (an iPhone that hasn't added the hub to its Home Screen),
- * 'blocked' (turned off for the hub), 'browser' (a phone browser that can't
- * show them) or 'computer' (they're for phones). See statusFor.
+ * 'blocked' (turned off for the hub) or 'browser' (a browser that can't show
+ * them). Phones and computers alike: see settingsStatusFor. (The card above
+ * uses statusFor, which is phones only.)
  */
 export function pushStatus() {
-  return statusFor(deviceEnv())
+  return settingsStatusFor(deviceEnv())
 }
+
+/** 'phone' or 'computer', for Settings' wording. */
+export const deviceKind = () => (isPhone(deviceEnv()) ? 'phone' : 'computer')
 
 function snoozed() {
   try { return snoozedToday(localStorage.getItem(SNOOZE_KEY)) } catch { return false }
@@ -123,7 +129,7 @@ async function appWorker(onStep) {
  * times out is asked once more, for longer, before giving up.
  */
 async function phoneToken(msg, app, registration, onStep) {
-  const ask = (ms) => within(ms, 'registering this phone', msg.getToken(msg.getMessaging(app), {
+  const ask = (ms) => within(ms, 'registering this device', msg.getToken(msg.getMessaging(app), {
     vapidKey: import.meta.env.VITE_FIREBASE_VAPID_KEY,
     serviceWorkerRegistration: registration,
   }))
@@ -137,8 +143,8 @@ async function phoneToken(msg, app, registration, onStep) {
 
 // What the steps that can take a while say, for the prompt and Settings (onStep).
 export const ENABLE_STEPS = {
-  installing: 'Still setting up the app on this phone…',
-  registering: 'Still registering this phone…',
+  installing: 'Still setting up the app on this device…',
+  registering: 'Still registering this device…',
 }
 
 // The permission question comes FIRST, before anything is awaited: iOS only
@@ -147,7 +153,7 @@ export const ENABLE_STEPS = {
 // onStep(id) says when it is taking a while (ENABLE_STEPS), so it doesn't just sit on "Turning on…".
 export async function enable(uid, onStep = () => {}) {
   const permission = await Notification.requestPermission()
-  if (permission !== 'granted') throw new Error('Notifications weren’t allowed. They can be turned on in the phone’s Settings for this app.')
+  if (permission !== 'granted') throw new Error('Notifications weren’t allowed. They can be turned on in this device’s settings for the hub.')
   const { app, fs, msg, db } = await within(30000, 'loading', firebaseParts())
   if (!(await msg.isSupported())) throw new Error('This browser can’t show notifications.')
   const registration = await appWorker(onStep)
