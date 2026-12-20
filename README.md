@@ -311,6 +311,10 @@ list yet, and see which units have been tested.
   device** keeps their models with the numbers blank. Shared, every serial number goes in the one `serial` field joined by " + "
   (the main device first), so New equipment counts the test for each device and Saved reports finds the report by any of them.
   The files are named with every serial, comma separated: "AA3F46248926, AA3D58264234 - N1 Handle 10.11.2026.pdf".
+- **Fitted options** (21 Dec 2026): a template can list options a device may have (ePM12: Sidestream CO2, Microstream CO2, IBP) and tie
+  steps to them. The start screen has an **Options fitted** tick for each; steps for options not ticked are left out of the test and the report,
+  which shows the options. Device details can change them during a test (steps put aside keep their results). Template editor: **Options a
+  device may have** and, on a step, **Only with option**.
 - **Ultrasound probes** (30 Nov 2026): a checklist step ticked **Repeat for each probe** (`params.perProbe`, in the template editor) makes
   the start screen ask for **Probes** first: each probe's model and serial number (asset # optional, looked up like the other devices),
   with **+ Another probe**. Start test won't go until every probe has both. The step is then done once for each probe, in the order

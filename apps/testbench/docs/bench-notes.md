@@ -48,9 +48,9 @@ Line numbers are approximate. Everything is global objects in one `<script>`.
 
 ```
 T = { id, name, desc, updated, dut: ['Serial number','Manufacturer','Model','Customer','Location','CHS asset #','Customer asset #','Testing engineer'],
-      appliedParts: [{ id?, name, apclass: 'B'|'BF'|'CF', leads: ['RA'] }], models: ['D30','D60'], showNA: bool,
+      appliedParts: [{ id?, name, apclass: 'B'|'BF'|'CF', leads: ['RA'] }], models: ['D30','D60'], options?: ['Sidestream CO2','IBP'], showNA: bool,
       esaAuto: bool (default true), esaHalt: bool (default true),
-      steps: [{ id, type, title, instructions, images: [{src(dataURL), caption}], hold, params, models?: ['D60'] }],
+      steps: [{ id, type, title, instructions, images: [{src(dataURL), caption}], hold, params, models?: ['D60'], options?: ['IBP'] }],
       shared?: { file, mtime }, sharedDirty?, sharedConflict? }      // the last three exist in the browser only, never in files
 ```
 
@@ -96,6 +96,7 @@ T = { id, name, desc, updated, dut: ['Serial number','Manufacturer','Model','Cus
 
 **Templates and models**
 - Model variants: a step's `models` field limits it to those models. The model is taken from the Model field, otherwise the bench asks. Other models' steps are removed from the run.
+- Fitted options (21 Dec 2026): a template's `options` are ticked on the start screen (`Extras.fitted`); a step's `options` ties it to them, and it is done only when one of them is ticked (`stepForOptions`; none = always). The run keeps `run.options` (the ticks; absent on older tests and templates without options, which keep every step) and, after a change under Device details (`Runner.applyOptions`), `run.optParked: [{ step, result }]` for steps put aside, so re-ticking brings them back with their results. Reload template and a rerun keep the options; the summary and PDF show "Options fitted" (`runExtras`). Not for a finished test (its steps stay as done).
 - Applied parts can be changed mid-test; this clears the patient leakage and MAP results already measured.
 
 **Skipping and the overall result**

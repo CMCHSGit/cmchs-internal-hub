@@ -4,11 +4,16 @@
  "template": {
   "id": "608bo5qgbaw8",
   "name": "Mindray ePM12 Patient Monitor",
-  "desc": "Mindray ePM12 patient monitor (Class I), applied parts type CF (SpO2, ECG, Temp) on RA. From the CHS Ansur template “Patient Monitor AS-NZS 3551 EST and PVT” as used for the ePM12 on 30.09.2026. Electrical limits from AS/NZS 3551:2012+A2 (earth leakage 5000/10000 µA, B11.6; mains to applied parts over 1 Mohm, B9.3). ECG, respiration, temperature and IBP are ProSim 8 steps; IBP is zeroed from the bench first, then 200 mmHg static, then ART (120/80) and LV (120/0) waves on both ProSim channels. SpO2 (healthy finger), NIBP and CO2 are typed or checked by hand. Microstream CO2 (9-Dec-2026): a step beside Sidestream CO2 for monitors fitted with Microstream instead, taken from the Mindray Microstream CO2 Module template (same 6.0 ±0.3 % limit); skip whichever is not fitted.",
+  "desc": "Mindray ePM12 patient monitor (Class I), applied parts type CF (SpO2, ECG, Temp) on RA. From the CHS Ansur template “Patient Monitor AS-NZS 3551 EST and PVT” as used for the ePM12 on 30.09.2026. Electrical limits from AS/NZS 3551:2012+A2 (earth leakage 5000/10000 µA, B11.6; mains to applied parts over 1 Mohm, B9.3). ECG, respiration, temperature and IBP are ProSim 8 steps; IBP is zeroed from the bench first, then 200 mmHg static, then ART (120/80) and LV (120/0) waves on both ProSim channels. SpO2 (healthy finger), NIBP and CO2 are typed or checked by hand. Microstream CO2 (9-Dec-2026): a step beside Sidestream CO2 for monitors fitted with Microstream instead, taken from the Mindray Microstream CO2 Module template (same 6.0 ±0.3 % limit); skip whichever is not fitted. Options (21-Dec-2026): Sidestream CO2, Microstream CO2 and IBP are ticked when the test starts if fitted; the steps for an option not ticked are left out.",
   "category": "Monitoring",
   "highlight": true,
   "color": "green",
-  "updated": 1796762778733,
+  "updated": 1797799564024,
+  "options": [
+   "Sidestream CO2",
+   "Microstream CO2",
+   "IBP"
+  ],
   "showNA": false,
   "esaAuto": true,
   "esaHalt": true,
@@ -358,7 +363,10 @@
        "hi": ""
       }
      ]
-    }
+    },
+    "options": [
+     "IBP"
+    ]
    },
    {
     "id": "vgcw3e8jbaw9",
@@ -384,7 +392,10 @@
        "hi": 204
       }
      ]
-    }
+    },
+    "options": [
+     "IBP"
+    ]
    },
    {
     "id": "2nwbjglrbaw9",
@@ -410,7 +421,10 @@
        "hi": ""
       }
      ]
-    }
+    },
+    "options": [
+     "IBP"
+    ]
    },
    {
     "id": "m2w5ksr4baw9",
@@ -436,7 +450,10 @@
        "hi": ""
       }
      ]
-    }
+    },
+    "options": [
+     "IBP"
+    ]
    },
    {
     "id": "i0dkhtxcbaw9",
@@ -467,7 +484,7 @@
     "id": "l61rdns5baw9",
     "type": "check",
     "title": "Sidestream CO2",
-    "instructions": "Only if sidestream CO2 is fitted; otherwise skip this step.\n1. Block the gas inlet of the module or watertrap and check for the CO2 Filterline Err alarm.\n2. Apply the calibration gas and enter the displayed CO2.",
+    "instructions": "1. Block the gas inlet of the module or watertrap and check for the CO2 Filterline Err alarm.\n2. Apply the calibration gas and enter the displayed CO2.",
     "images": [],
     "hold": 0,
     "params": {
@@ -482,13 +499,16 @@
        "hi": 6.3
       }
      ]
-    }
+    },
+    "options": [
+     "Sidestream CO2"
+    ]
    },
    {
     "id": "mscoepm120z1",
     "type": "check",
     "title": "Microstream CO2",
-    "instructions": "Only if Microstream CO2 is fitted; otherwise skip this step.\n1. Connect a Microstream FilterLine and bend the sample line to stop the flow; check for the CO2 purging error.\n2. Apply the 6 % CO2 calibration gas and enter the displayed CO2.",
+    "instructions": "1. Connect a Microstream FilterLine and bend the sample line to stop the flow; check for the CO2 purging error.\n2. Apply the 6 % CO2 calibration gas and enter the displayed CO2.",
     "images": [],
     "hold": 0,
     "params": {
@@ -503,7 +523,10 @@
        "hi": 6.3
       }
      ]
-    }
+    },
+    "options": [
+     "Microstream CO2"
+    ]
    },
    {
     "id": "b55aqm8qbaw9",
