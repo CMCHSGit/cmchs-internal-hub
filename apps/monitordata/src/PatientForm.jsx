@@ -5,13 +5,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { FileUp, RotateCcw, Save } from 'lucide-react'
 import { Button } from '../../../shared/ui/index.jsx'
-import { FIELDS, bsa, showValue, DETAILS_FILE } from './patient.js'
+import { FIELDS, bsa, dayOfMonitor, fmtDay, showValue, DETAILS_FILE } from './patient.js'
 import { bodyUnit, useSetup } from './setup.js'
 import { fmtSpan, fmtTime } from './format.js'
-import { esc, nowText, printDoc, printHtml } from './printdoc.js'
+import { esc, printDoc, printHtml } from './printdoc.js'
 import { PrintButtons, PrintPreview, usePrint } from './Output.jsx'
 
-const exportDay = (ms) => (ms == null ? '' : nowText(new Date(ms)).slice(0, 11))
+/** PDMR's Export Date: the date in the export (records.js), blank in an export straight from the monitor. */
+const exportDay = (ms) => fmtDay(dayOfMonitor(ms))
 
 export default function PatientForm({ x, pt, who, onChange, dirty, onSave, onUndo, onLoadFile, status, doctors, customer, saving }) {
   const { setup } = useSetup()
@@ -43,7 +44,7 @@ export default function PatientForm({ x, pt, who, onChange, dirty, onSave, onUnd
   }
   const build = () => {
     const rows = [...before, doctor].map(f => [f.label, shown(f)])
-    rows.splice(rows.findIndex(r => r[0] === 'Blood type') + 1, 0, ['BSA', bsaVal ? `${bsaVal} m²` : ''])
+    rows.splice(rows.findIndex(r => r[0] === 'Blood type') + 1, 0, ['BSA (m²)', bsaVal])
     rows.push(['Export date', exportDay(x.exported)])
     const dl = (list) => `<dl>${list.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v) || '&nbsp;'}</dd>`).join('')}</dl>`
     return printDoc({
@@ -58,9 +59,9 @@ export default function PatientForm({ x, pt, who, onChange, dirty, onSave, onUnd
       <div className="md-pm-grid">
         <div className="md-pm-fields">
           {before.map(field)}
-          <div className="md-pm-row"><span className="md-pm-l">BSA</span><output className="md-pm-ro" title="Worked out from height and weight (DuBois formula); it can't be typed in, as on Mindray's screen">{bsaVal ? `${bsaVal} m²` : '–'}</output></div>
+          <div className="md-pm-row"><span className="md-pm-l">BSA (m²)</span><output className="md-pm-ro" title="Worked out from height and weight (DuBois formula); it can't be typed in, as on Mindray's screen">{bsaVal}</output></div>
           {field(doctor)}
-          <div className="md-pm-row"><span className="md-pm-l">Export date</span><output className="md-pm-ro" title="When this export's files were written, by this computer's file date">{exportDay(x.exported) || '–'}</output></div>
+          <div className="md-pm-row"><span className="md-pm-l">Export date</span><output className="md-pm-ro" title="The export date saved in the patient's details. Blank when the export came straight from the monitor, as in Mindray's software">{exportDay(x.exported)}</output></div>
         </div>
         <label className="md-pm-comment"><span className="md-pm-l">{area.label}</span>
           <textarea value={pt.comment || ''} maxLength={4000} onChange={e => onChange('comment', e.target.value)} rows={14} />

@@ -36,6 +36,13 @@ export function levelName(e) {
 /** Arrhythmia names matched against Mindray's Alarm Review (code 1 = ASYSTOLE, 17-Dec-2026); others show their code. */
 export const ARR_NAMES = { 1: 'ASYSTOLE' }
 
+/**
+ * Whether Mindray's Alarm Review lists this event. It leaves out arrhythmia events whose priority (field 133) is not
+ * one of its levels: codes 22 and 23, field 133 = 3, were missing from its list for two test patients (17 and
+ * 21-Dec-2026) while ASYSTOLE (6 = HIGH) and every parameter alarm were there.
+ */
+export const listedByMindray = (e) => !!e && (e.kind !== 'arr' || !!priorityOf(e))
+
 /* An alarm's type, as Mindray's "Alarm Type Select" groups them: the module of the parameter its message starts
    with ("HR Too High" → ECG, "RR Too Low" → RESP, "NIBP-Dia Too High" → NIBP); arrhythmia events are "ARR Analysis". */
 const TYPE_OF = { HR: 'ECG', PVCs: 'ECG', ST: 'ECG', RR: 'RESP', Apnea: 'RESP', SpO2: 'SpO2', PR: 'SpO2', PI: 'SpO2', NIBP: 'NIBP', T1: 'TEMP', T2: 'TEMP', TD: 'TEMP', Td: 'TEMP', CO2: 'CO2', EtCO2: 'CO2', FiCO2: 'CO2', INS: 'CO2', AwRR: 'CO2' }

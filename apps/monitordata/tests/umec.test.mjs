@@ -4,8 +4,8 @@ import assert from 'node:assert/strict'
 import { parseDesp, readRecord } from '../src/umec/desp.js'
 import { parseModules, trendLayout } from '../src/umec/modules.js'
 import { trendColumns, parseTrend, combineTrends } from '../src/umec/trend.js'
-import { parseEvents, eventSnapshot, eventWaves, levelName, priorityOf, typeOf, ARR_NAMES } from '../src/umec/events.js'
-import { parseNibp, parseInfo } from '../src/umec/records.js'
+import { parseEvents, eventSnapshot, eventWaves, levelName, listedByMindray, priorityOf, typeOf, ARR_NAMES } from '../src/umec/events.js'
+import { oleDate, parseNibp, parseInfo } from '../src/umec/records.js'
 import { findPatients, openPatient, summarisePatient } from '../src/umec/export.js'
 import { paramFor } from '../src/umec/labels.js'
 import { desp, record, moduleFile, trendFile, eventFile, nibpFile, fileOf } from './fixture.mjs'
@@ -159,6 +159,9 @@ test('levels: alarm field 2 = 3 is MED; an arrhythmia’s own priority is field 
   assert.equal(levelName(3), 'MED')
   assert.equal(levelName(1), 'Level 1')
   assert.equal(typeOf(asys), 'ARR Analysis')
+  // Mindray's Alarm Review lists ASYSTOLE and every parameter alarm, but not arrhythmia events of a priority it doesn't know
+  assert.ok(listedByMindray(asys)); assert.ok(!listedByMindray(other))
+  assert.ok(listedByMindray({ kind: 'alarm', level: 9 }))
 })
 
 test('an alarm’s type, as Mindray’s Alarm Type list groups them, from its message', () => {
@@ -180,15 +183,34 @@ test('NIBP: systolic, diastolic, mean and pulse rate in that order, with alarm f
   assert.deepEqual(list.map(n => [n.S, n.D, n.M, n.PR, n.flags.D]), [[118, 76, 90, 72, 1]]) // the second is older than admit
 })
 
-const INFO = desp([[49, 4], [31, 4], [33, 12], [35, 31], [36, 31], [37, 31], [48, 17], [54, 31]])
+const INFO = desp([[28, 4], [29, 4], [49, 4], [31, 4], [33, 12], [35, 31], [36, 31], [37, 31], [43, 31], [48, 17], [54, 31]])
+/** A made-up export date as Windows writes it: days since 30-Dec-1899. */
+const OLE_EXPORTED = Date.UTC(2031, 2, 4, 20, 44, 42)
+const oleDays = (ms) => (ms - Date.UTC(1899, 11, 30)) / 86400000
 
-test('patient details: names, medical ID and weight (a float, kg), other filled-in text listed by number', () => {
-  const p = parseInfo(fileOf(record(INFO, { 35: 'Testpatient', 36: 'Alex', 37: 'TEST-001', 54: 'Ward X', 31: { f32: 56 } })), parseDesp(INFO.file))
-  assert.equal(p.name, 'Testpatient Alex')
+test('patient details as Mindray’s Patient Mgt. shows them; other filled-in text listed by number', () => {
+  const p = parseInfo(fileOf(record(INFO, { 35: 'Testpatient', 36: 'Alex', 37: 'TEST-001', 54: 'Ward X', 31: { f32: 56 }, 29: { f32: 170 }, 28: 1, 49: 1, 43: { f64le: oleDays(OLE_EXPORTED) } })), parseDesp(INFO.file))
+  assert.equal(p.name, 'TestpatientAlex') // Mindray runs the two name fields together
   assert.equal(p.medicalId, 'TEST-001')
   assert.equal(p.weight, 56)
+  assert.equal(p.height, 170)
+  assert.equal(p.gender, 'male')
+  assert.equal(p.type, 'PED')
+  assert.equal(p.exported, OLE_EXPORTED)
   assert.deepEqual(p.other, [{ id: 54, value: 'Ward X' }])
-  assert.equal(parseInfo(fileOf(record(INFO, { 35: 'Testpatient' })), parseDesp(INFO.file)).weight, null)
+  // straight from the monitor: no export date, adult, gender blank; values not seen on Mindray's screen stay blank
+  const q = parseInfo(fileOf(record(INFO, { 35: 'Testpatient', 28: 2, 49: 2 })), parseDesp(INFO.file))
+  assert.equal(q.weight, null); assert.equal(q.height, null); assert.equal(q.exported, null)
+  assert.equal(q.gender, ''); assert.equal(q.type, '')
+  assert.equal(parseInfo(fileOf(record(INFO, {})), parseDesp(INFO.file)).type, 'ADU')
+})
+
+test('Windows dates: days since 30-Dec-1899, nothing for empty or silly values', () => {
+  assert.equal(oleDate(oleDays(OLE_EXPORTED)), OLE_EXPORTED)
+  assert.equal(oleDate(0), null)
+  assert.equal(oleDate(null), null)
+  assert.equal(oleDate(NaN), null)
+  assert.equal(oleDate(1e300), null)
 })
 
 test('the NIBP module is named by place, since its ids repeat', () => {
@@ -200,7 +222,7 @@ test('the NIBP module is named by place, since its ids repeat', () => {
 
 function exportItems(prefix) {
   const files = {
-    module: moduleFile(MODS), info: fileOf(record(INFO, { 35: 'Testpatient', 36: 'Alex', 37: 'TEST-001' })), infoDesp: INFO.file,
+    module: moduleFile(MODS), info: fileOf(record(INFO, { 35: 'Testpatient', 36: 'Alex', 37: 'TEST-001', 43: { f64le: oleDays(OLE_EXPORTED) } })), infoDesp: INFO.file,
     trend_1s: trendFile(MODS, 1, [row(T0), row(T0 + 1)]), trend_1m: trendFile(MODS, 60, [row(T0 - 120), row(T0 - 60)]),
     alarm: eventFile([{ seq: 1, rec: record(ALM, { 1: T0 + 40, 2: 3, 16: 'HR Too High' }) }], { admit: T0 - 200 }), almdesp: ALM.file,
     nibp: nibpFile([nibpRec(nibpAt, 118, 76, 90, 72)]), nibpDesp: NIBPD.file,
@@ -215,7 +237,8 @@ test('patient folders are found however deep the export put them, and read in fu
   const pats = findPatients(items)
   assert.deepEqual(pats.map(p => p.folder), ['0000000002', '0000000019'])
   const s = await summarisePatient(pats[0], read)
-  assert.equal(s.name, 'Testpatient Alex')
+  assert.equal(s.name, 'TestpatientAlex')
+  assert.equal(s.exported, OLE_EXPORTED) // the date in the export, not the file's date on this computer
   assert.equal(s.from, (T0 - 120) * 1000)
   assert.equal(s.to, (T0 + 1) * 1000)
   const x = await openPatient(pats[0], read)

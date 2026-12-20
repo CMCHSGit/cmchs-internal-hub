@@ -28,6 +28,8 @@ export function readRecord(b, start, desp) {
     unsigned(id, idx = 0) { const f = find(id, idx); return fits(f) && f.size === 4 ? u32(b, start + f.off) : null },
     text(id, idx = 0) { const f = find(id, idx); return fits(f) ? text(b, start + f.off, f.size) : '' },
     float(id, idx = 0) { const f = find(id, idx); return fits(f) && f.size === 4 ? f32(b, start + f.off) : null },
+    /** A field's first 8 bytes as a little-endian double (the one Windows-style value: PDMR's export date), or null. */
+    doubleLE(id, idx = 0) { const f = find(id, idx); return fits(f) && f.size >= 8 ? new DataView(b.buffer, b.byteOffset + start + f.off, 8).getFloat64(0, true) : null },
     fields: desp.fields,
   }
 }

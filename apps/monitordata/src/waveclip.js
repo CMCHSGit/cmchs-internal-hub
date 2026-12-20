@@ -8,6 +8,48 @@ export function clipExtent(waves) {
   return { lo: Math.min(...waves.map(w => w.start)), hi: Math.max(...waves.map(w => w.start + w.samples.length / w.rate)) }
 }
 
+/** Mindray's Alarm Review draws each clip from 5 s before the event to 3 s after (its screen, 21-Dec-2026). */
+export const MINDRAY_WINDOW = { w0: -5, w1: 3 }
+
+/** The time every channel of a clip covers (their overlap), so the strips line up; the whole extent if they don't overlap. */
+export function commonSpan(waves) {
+  if (!waves.length) return { w0: 0, w1: 0 }
+  const w0 = Math.max(...waves.map(w => w.start)), w1 = Math.min(...waves.map(w => w.start + w.samples.length / w.rate))
+  if (w1 > w0) return { w0, w1 }
+  const e = clipExtent(waves)
+  return { w0: e.lo, w1: e.hi }
+}
+
+/** The part of a channel between two times (seconds from the event), as a wave of its own. */
+export function cutWave(w, w0, w1) {
+  const n = w.samples.length
+  const a = Math.min(n, Math.max(0, Math.floor((w0 - w.start) * w.rate))), z = Math.max(a, Math.min(n, Math.ceil((w1 - w.start) * w.rate)))
+  return { ...w, samples: w.samples.subarray ? w.samples.subarray(a, z) : w.samples.slice(a, z), start: w.start + a / w.rate }
+}
+
+/**
+ * An SVG path for a channel drawn between times t0 and t1 across `width` pixels, `yOf` turning a sample into a y.
+ * One low/high pair a pixel column when there are more samples than pixels, so the path stays small.
+ */
+export function wavePath(w, t0, t1, width, yOf) {
+  const n = w.samples.length, span = t1 - t0
+  if (!n || !(span > 0)) return ''
+  const xOf = (s) => ((s - t0) / span) * width
+  const idx = (t) => Math.floor((t - w.start) * w.rate)
+  let d = ''
+  if ((span * w.rate) / width <= 1) {
+    for (let k = Math.max(0, idx(t0)); k < Math.min(n, idx(t1) + 2); k++) d += (d ? 'L' : 'M') + xOf(w.start + k / w.rate).toFixed(1) + ',' + yOf(w.samples[k]).toFixed(1)
+    return d
+  }
+  for (let c = 0; c < width; c++) {
+    const a = Math.max(0, idx(t0 + (c / width) * span)), z = Math.min(n, idx(t0 + ((c + 1) / width) * span))
+    let lo = Infinity, hi = -Infinity
+    for (let k = a; k < z; k++) { const v = w.samples[k]; if (v < lo) lo = v; if (v > hi) hi = v }
+    if (lo !== Infinity) d += (d ? 'L' : 'M') + c + ',' + yOf(hi).toFixed(1) + 'L' + c + ',' + yOf(lo).toFixed(1)
+  }
+  return d
+}
+
 /** The window shown: the whole clip, or `span` seconds starting at `from`, kept inside the clip. */
 export function windowOf(ext, span, from) {
   const full = ext.hi - ext.lo

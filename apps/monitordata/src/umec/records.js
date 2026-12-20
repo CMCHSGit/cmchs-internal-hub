@@ -25,19 +25,34 @@ export function parseNibp(b, desp, since = null) {
   return out.sort((a, b2) => a.t - b2.t)
 }
 
-/** Fields whose meaning is confirmed against Mindray's viewer (31: weight in kg, a 32-bit float, 56.0 on its Patient Mgt. tab, 17-Dec-2026). */
-const NAMED = { 31: 'Weight', 35: 'Last name', 36: 'First name', 37: 'Medical ID' }
+/**
+ * Fields whose meaning is confirmed against Mindray's viewer (PDMR's Patient Mgt. tab, test patients, 17 and
+ * 21-Dec-2026): 28 gender (1 = MALE), 29 height (cm) and 31 weight (kg) as 32-bit floats, 35 + 36 the name (PDMR runs
+ * them together with no space), 37 medical ID, 43 export date (a Windows date, little-endian, at the start of the
+ * field; empty in an export straight from the monitor, so PDMR shows it blank), 49 patient type (0 = ADU, 1 = PED).
+ */
+const NAMED = { 28: 'Gender', 29: 'Height', 31: 'Weight', 35: 'Last name', 36: 'First name', 37: 'Medical ID', 43: 'Export date', 49: 'Patient type' }
+/** Values seen on PDMR's screen. Mindray's other values (FEMALE, NEO) are not confirmed yet, so they stay blank. */
+const GENDERS = { 1: 'male' }
+const TYPES = { 0: 'ADU', 1: 'PED' }
+
+const bodyFloat = (v, max) => (v != null && v > 0 && v < max ? Math.round(v * 10) / 10 : null)
+
+/** A Windows (OLE) date, days since 30-Dec-1899, as ms read with UTC getters (no time zone, as PDMR shows it); null if not a sensible date. */
+export function oleDate(days) {
+  if (days == null || !Number.isFinite(days) || days < 32874 || days > 73051) return null // 1990 to 2100
+  return Date.UTC(1899, 11, 30) + Math.round(days * 86400000)
+}
 
 /**
- * The patient's details: `{ lastName, firstName, medicalId, name, weight (kg) | null, other: [{ id, value }] }`. `other`
- * lists the filled-in fields not yet matched to a name on Mindray's screen, by number, so nothing is hidden or mislabelled.
+ * The patient's details: `{ lastName, firstName, medicalId, name, weight (kg), height (cm), gender ('male' | ''),
+ * type ('ADU' | 'PED' | ''), exported (ms) | null, other: [{ id, value }] }`. `other` lists the filled-in fields not
+ * yet matched to a name on Mindray's screen, by number, so nothing is hidden or mislabelled.
  */
 export function parseInfo(b, desp) {
   if (!b || b.length < 512 + 8) return null
   const r = readRecord(b, 512, desp)
   const lastName = r.text(35), firstName = r.text(36), medicalId = r.text(37)
-  const w = r.float(31)
-  const weight = w != null && w > 0 && w < 1000 ? Math.round(w * 10) / 10 : null
   const other = []
   for (const f of desp.fields) {
     if (NAMED[f.id] || f.size === 12 || f.size === 17 || f.size === 6) continue // dates not yet decoded, and the monitor's own network ids
@@ -46,5 +61,14 @@ export function parseInfo(b, desp) {
       if (v && /^[\x20-\x7e -￿]+$/.test(v) && !/[�]/.test(v)) other.push({ id: f.id, value: v })
     }
   }
-  return { lastName, firstName, medicalId, name: [lastName, firstName].filter(Boolean).join(' '), weight, other }
+  return {
+    lastName, firstName, medicalId,
+    name: lastName + firstName,
+    weight: bodyFloat(r.float(31), 1000),
+    height: bodyFloat(r.float(29), 300),
+    gender: GENDERS[r.num(28)] || '',
+    type: r.has(49) ? TYPES[r.num(49)] || '' : '',
+    exported: oleDate(r.doubleLE(43)),
+    other,
+  }
 }

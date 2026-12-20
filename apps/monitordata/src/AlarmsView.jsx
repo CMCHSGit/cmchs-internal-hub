@@ -1,13 +1,17 @@
-/* Alarm review, as Mindray's Alarm Review: every alarm and arrhythmia event in the export, filtered by type (ECG,
-   RESP, NIBP…, ARR Analysis) and level (HIGH, MED, LOW) with tick boxes, sorted by any column (newest first to start),
-   HIGH in red and MED in yellow, "n/N" for where you are. The chosen one shows its waveform clip (8 seconds either
-   side) and every reading at that moment, alarming ones in red. Rename gives an arrhythmia event a name; Delete takes
+/* Alarm review, as Mindray's Alarm Review: the alarms and arrhythmia events it lists (events.js listedByMindray; the
+   hub can show the others), filtered by type (ECG, RESP, NIBP…, ARR Analysis) and level (HIGH, MED, LOW) with tick
+   boxes, in its order to start (parameter alarms newest first, then arrhythmia events newest first) and sorted by any
+   column, HIGH in red and MED in yellow, "n/N" for where you are. The chosen one shows its waveform clip, 5 s before
+   to 3 s after as Mindray draws it or the whole clip, and its reading panel: the monitor's parameters in Mindray's
+   order, "---" where nothing was saved, alarming ones in red. Rename gives an arrhythmia event a name; Delete takes
    an event off the list (both saved with the patient's details, patient.js; the export is not changed). The list and
    each event print, preview and save. */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Download, LineChart, PencilLine, Trash2, Undo2 } from 'lucide-react'
 import { Button, Dialog, useConfirm } from '../../../shared/ui/index.jsx'
 import { ARR_NAMES, eventSnapshot, eventWaves, levelName, priorityOf, typeOf } from './umec/events.js'
+import { PARAMS } from './umec/labels.js'
+import { MINDRAY_WINDOW, commonSpan, cutWave, wavePath } from './waveclip.js'
 import { download, fmtTime, fmtVal, niceTicks } from './format.js'
 import { isCustomer, useEdition } from './edition.js'
 import { converter, useSetup } from './setup.js'
@@ -24,6 +28,11 @@ export const waveColour = (label) => /pleth|spo2/i.test(label) ? 'spo2' : /resp/
 const TYPE_ORDER = ['ECG', 'SpO2', 'RESP', 'NIBP', 'TEMP', 'CO2', 'ARR Analysis', 'Other']
 const LEVEL_ORDER = ['HIGH', 'MED', 'LOW', '?']
 const levelKey = (e) => priorityOf(e) || '?'
+/** Mindray's reading panel: these parameters in this order (for the modules the monitor has), "---" for no value. */
+const PANEL = ['HR', 'PVCs', 'RR', 'SpO2', 'PR', 'T1', 'NIBP-S', 'NIBP-M', 'NIBP-D', 'CO2', 'INS', 'AwRR']
+/** Mindray's order: parameter alarms newest first, then arrhythmia events newest first (its Alarm Review, 21-Dec-2026). */
+const mindrayOrder = (a, b) => (a.kind === b.kind ? 0 : a.kind === 'alarm' ? -1 : 1) || b.t - a.t || b.seq - a.seq
+const secLabel = (s) => `${s > 0 ? '+' : s < 0 ? '−' : ''}${Math.abs(Math.round(s * 10) / 10)} s`
 const PRINT_COUNTS = [['40', 'The first 40'], ['120', 'The first 120'], ['200', 'The first 200'], ['400', 'The first 400'], ['600', 'The first 600'], ['all', 'All']]
 
 /** The Description column: the limit crossed, or the name an arrhythmia had before Rename. */
@@ -34,12 +43,13 @@ function describe(e, names) {
   return parts.join('. ')
 }
 
-export default function AlarmsView({ x, who, picked, setPicked, onShowInTrends, ed }) {
+export default function AlarmsView({ x, who, picked, setPicked, onShowInTrends, ed, unlisted = null }) {
   const { setup } = useSetup()
   const customer = isCustomer(useEdition())
   const [types, setTypes] = useState(null) // null = all
   const [levels, setLevels] = useState(null)
-  const [sort, setSort] = useState({ col: 'time', dir: -1 })
+  const [sort, setSort] = useState({ col: 'mindray', dir: 1 })
+  const [span, setSpan] = useState('mindray') // the clip window: Mindray's 5 s before to 3 s after, or the whole clip
   const [showDeleted, setShowDeleted] = useState(false)
   const [grid, setGrid] = useState(true)
   const [renaming, setRenaming] = useState(null)
@@ -55,6 +65,7 @@ export default function AlarmsView({ x, who, picked, setPicked, onShowInTrends, 
   const list = useMemo(() => {
     const out = all.filter(e => (!types || types.has(typeOf(e))) && (!levels || levels.has(levelKey(e))) && (showDeleted || !hidden.has(keyOf(e))))
     const by = {
+      mindray: mindrayOrder,
       time: (a, b) => a.t - b.t || a.seq - b.seq,
       msg: (a, b) => eventTitle(a, ed.names).localeCompare(eventTitle(b, ed.names)) || a.t - b.t,
       level: (a, b) => LEVEL_ORDER.indexOf(levelKey(b)) - LEVEL_ORDER.indexOf(levelKey(a)) || a.t - b.t,
@@ -72,14 +83,29 @@ export default function AlarmsView({ x, who, picked, setPicked, onShowInTrends, 
     const snap = eventSnapshot(b, cur, x.mods)
     return { snap, waves: eventWaves(b, cur, snap.end) }
   }, [cur, x])
-  // the customer page shows only names confirmed on Mindray's screens (edition.js)
-  const snapValues = useMemo(() => (detail ? detail.snap.values.filter(v => !(customer && v.inferred)) : []), [detail, customer])
+  const win = detail ? (span === 'mindray' ? MINDRAY_WINDOW : commonSpan(detail.waves)) : MINDRAY_WINDOW
+  const shownWaves = detail ? detail.waves.map(w => cutWave(w, win.w0, win.w1)).filter(w => w.samples.length) : []
   const nibpConv = converter('mmHg', 'NIBP', setup, 0)
   const reading = (v) => { const c = converter(v.unit, v.group, setup, v.digits); return { label: v.label, text: `${fmtVal(c.f(v.value), c.digits)} ${c.unit}`.trim(), flag: !!v.flag, inferred: v.inferred } }
-  const readings = (e, d) => [
-    ...(d ? d.snap.values.filter(v => !(customer && v.inferred)).map(reading) : []),
-    ...(e.nibp.some(v => v != null) ? ['S', 'M', 'D'].map((n, k) => e.nibp[k] == null ? null : { label: `NIBP ${n}`, text: `${fmtVal(nibpConv.f(e.nibp[k]), nibpConv.digits)} ${nibpConv.unit}`, flag: !!e.nibpFlags[k] }).filter(Boolean) : []),
-  ]
+  const modTypes = useMemo(() => new Set(x.mods.map(m => m.type)), [x])
+  /** The reading panel: Mindray's parameters first ("---" where the event saved none), then any other value saved. */
+  const readings = (e, d) => {
+    const vals = d ? d.snap.values.filter(v => !(customer && v.inferred)) : []
+    const nibp = e.nibp.some(v => v != null)
+    const out = []
+    for (const key of PANEL) {
+      const p = PARAMS.find(q => q.key === key)
+      if (!p || !(modTypes.has(p.type) || (p.nibp && nibp))) continue
+      if (p.nibp) {
+        const k = ['NIBP-S', 'NIBP-M', 'NIBP-D'].indexOf(key)
+        out.push(nibp && e.nibp[k] != null ? { label: p.label, text: `${fmtVal(nibpConv.f(e.nibp[k]), nibpConv.digits)} ${nibpConv.unit}`, flag: !!e.nibpFlags[k] } : { label: p.label, text: '---', flag: false })
+        continue
+      }
+      const v = vals.find(q => q.key === key)
+      out.push(v ? reading(v) : { label: p.label, text: '---', flag: false })
+    }
+    return [...out, ...vals.filter(v => !PANEL.includes(v.key)).map(reading)]
+  }
 
   const head = ['Time', 'Message', 'Level', 'Description']
   const line = (e) => [fmtTime(e.t), eventTitle(e, ed.names), levelName(e), describe(e, ed.names)]
@@ -95,7 +121,7 @@ export default function AlarmsView({ x, who, picked, setPicked, onShowInTrends, 
   const eventPage = () => {
     if (!cur) return printDoc({ title: 'Alarm event', who, setup, body: '<p>No event chosen.</p>' })
     const colour = (label) => setup.colours[waveColour(label)] || PRINT_COLOURS[waveColour(label)]
-    const waves = detail?.waves.length ? detail.waves.map(w => waveSvg({ ...w, colour: colour(w.label), grid })).join('') : '<p>No waveforms were saved with this event.</p>'
+    const waves = shownWaves.length ? shownWaves.map(w => waveSvg({ ...w, w0: win.w0, w1: win.w1, colour: colour(w.label), grid })).join('') + `<p class="fine">${esc(`${secLabel(win.w0)} to ${secLabel(win.w1)} from the event (the dashed line).`)}</p>` : '<p>No waveforms were saved with this event.</p>'
     const rs = readings(cur, detail)
     const snap = rs.length ? `<div class="snap">${rs.map(r => `<span${r.flag ? ' class="alarm"' : ''}><b>${esc(r.label)}</b> ${esc(r.text)}</span>`).join('')}</div>` : '<p>No readings were saved with this event.</p>'
     return printDoc({
@@ -145,7 +171,9 @@ export default function AlarmsView({ x, who, picked, setPicked, onShowInTrends, 
         </div>
         <div className="md-bar md-noprint">
           <span className="md-acount" title="This alarm's place in the list">{cur ? `${list.indexOf(cur) + 1}/${list.length}` : `0/${list.length}`}</span>
+          {sort.col !== 'mindray' && <button type="button" className="md-linkbtn" onClick={() => setSort({ col: 'mindray', dir: 1 })} title="Parameter alarms newest first, then arrhythmia events newest first">Mindray’s order</button>}
           {deletedCount > 0 && <label className="md-tree-opt"><input type="checkbox" checked={showDeleted} onChange={e => setShowDeleted(e.target.checked)} /> Show deleted ({deletedCount})</label>}
+          {unlisted && unlisted.count > 0 && <label className="md-tree-opt" title="Arrhythmia events whose priority Mindray’s Alarm Review doesn’t know, so it leaves them out (codes 22 and 23 so far). Never shown on the customer page."><input type="checkbox" checked={unlisted.on} onChange={e => unlisted.set(e.target.checked)} /> Show events Mindray’s software doesn’t list ({unlisted.count})</label>}
         </div>
         <div className="md-bar md-noprint md-abtns">
           <Button variant="ghost" size="sm" iconLeft={<PencilLine size={15} />} onClick={() => setRenaming(cur)} disabled={!cur || cur.kind !== 'arr'} title="Give this arrhythmia event a name (arrhythmia events only, as in Mindray’s software)">Rename</Button>
@@ -164,17 +192,25 @@ export default function AlarmsView({ x, who, picked, setPicked, onShowInTrends, 
             <h3 className="md-ahead"><span className={'md-lv md-lv-' + levelKey(cur)}>{levelName(cur)}</span> {eventTitle(cur, ed.names)}</h3>
             <span className="md-fine">{fmtTime(cur.t)}{describe(cur, ed.names) ? ` · ${describe(cur, ed.names)}` : ''}{curDeleted ? ' · deleted' : ''}</span>
             <span className="md-spacer" />
+            {detail.waves.length > 0 && (
+              <label className="md-field">Show
+                <select value={span} onChange={e => setSpan(e.target.value)} title="Mindray’s Alarm Review shows 5 seconds before the event to 3 seconds after; the monitor saves more">
+                  <option value="mindray">−5 s to +3 s (as Mindray)</option>
+                  <option value="clip">Whole clip ({secLabel(commonSpan(detail.waves).w0)} to {secLabel(commonSpan(detail.waves).w1)})</option>
+                </select>
+              </label>
+            )}
             <label className="md-tree-opt"><input type="checkbox" checked={grid} onChange={e => setGrid(e.target.checked)} /> Grid</label>
             <Button variant="ghost" size="sm" iconLeft={<LineChart size={15} />} onClick={() => onShowInTrends(cur.t)}>Show in trends</Button>
             <Button variant="ghost" size="sm" iconLeft={<Download size={15} />} onClick={() => download(outName(who, `alarm ${fmtTime(cur.t).replace(/:/g, '.')}`, 'html'), eventPage(), 'text/html', false)}>Save as</Button>
             <PrintButtons onPrint={() => printHtml(eventPage())} onPreview={evPr.open} />
           </div>
-          {detail.waves.length ? detail.waves.map((w, k) => <Wave key={k} w={w} grid={grid} />) : <p className="md-empty">No waveforms were saved with this event.</p>}
+          {shownWaves.length ? shownWaves.map((w, k) => <Wave key={k} w={w} w0={win.w0} w1={win.w1} grid={grid} />) : <p className="md-empty">No waveforms were saved with this event.</p>}
           <div className="md-snap">
             {readings(cur, detail).map(r => <span key={r.label} className={r.flag ? 'md-alarmval' : 'md-okval'} title={r.inferred ? 'Name inferred from the monitor’s structure' : undefined}><b>{r.label}{r.inferred ? '*' : ''}</b> {r.text}</span>)}
-            {!snapValues.length && !cur.nibp.some(v => v != null) && <span className="md-fine">No readings were saved with this event.</span>}
+            {!readings(cur, detail).length && <span className="md-fine">No readings were saved with this event.</span>}
           </div>
-          <p className="md-fine">Red: alarming at that moment. Waveforms: the clip the monitor saved with the event; the dashed line is the moment of the alarm.</p>
+          <p className="md-fine">Red: alarming at that moment; ---: no value saved with the event. Waveforms: the clip the monitor saved with the event, {secLabel(win.w0)} to {secLabel(win.w1)}; the dashed line is the moment of the alarm.</p>
         </section>
       )}
       {renaming && <RenameDialog e={renaming} name={ed.names[keyOf(renaming)] || ''} onSave={(n) => ed.rename(keyOf(renaming), n)} onClose={() => setRenaming(null)} />}
@@ -238,7 +274,7 @@ function RenameDialog({ e, name, onSave, onClose }) {
 }
 
 const WAVE_H = 110
-function Wave({ w, grid }) {
+function Wave({ w, w0, w1, grid }) {
   const ref = useRef(null)
   const [width, setWidth] = useState(600)
   useEffect(() => {
@@ -246,25 +282,15 @@ function Wave({ w, grid }) {
     const ro = new ResizeObserver(([e]) => setWidth(Math.max(160, Math.floor(e.contentRect.width))))
     ro.observe(ref.current); return () => ro.disconnect()
   }, [])
-  const dur = w.samples.length / w.rate
-  const t0 = w.start, t1 = w.start + dur
+  // the strip spans the window chosen (all channels alike); `w` holds just the samples inside it
+  const t0 = w0, t1 = w1
   const xOf = (s) => ((s - t0) / (t1 - t0)) * width
   let mn = Infinity, mx = -Infinity
   for (const v of w.samples) { if (v < mn) mn = v; if (v > mx) mx = v }
   if (mx - mn < 1) { mn -= 1; mx += 1 }
   const pad = (mx - mn) * 0.08
   const yOf = (v) => WAVE_H - 4 - ((v - (mn - pad)) / (mx - mn + 2 * pad)) * (WAVE_H - 8)
-  // one point per pixel column (min/max) keeps the path small at any width
-  let d = ''
-  const per = w.samples.length / width
-  if (per <= 1) w.samples.forEach((v, k) => { d += (k ? 'L' : 'M') + xOf(t0 + k / w.rate).toFixed(1) + ',' + yOf(v).toFixed(1) })
-  else for (let c = 0; c < width; c++) {
-    const a = Math.floor(c * per), z = Math.min(w.samples.length, Math.floor((c + 1) * per))
-    let lo = Infinity, hi = -Infinity
-    for (let k = a; k < z; k++) { const v = w.samples[k]; if (v < lo) lo = v; if (v > hi) hi = v }
-    if (lo === Infinity) continue
-    d += (c ? 'L' : 'M') + c + ',' + yOf(hi).toFixed(1) + 'L' + c + ',' + yOf(lo).toFixed(1)
-  }
+  const d = wavePath(w, t0, t1, width, yOf)
   const secs = []; for (let s = Math.ceil(t0); s <= t1; s++) secs.push(s)
   const colour = waveColour(w.label)
   return (
@@ -275,7 +301,11 @@ function Wave({ w, grid }) {
         {grid && niceTicks(mn, mx, 4).map(v => <line key={v} x1={0} x2={width} y1={yOf(v)} y2={yOf(v)} className="md-grid" />)}
         <line x1={xOf(0)} x2={xOf(0)} y1={0} y2={WAVE_H} className="md-zero" />
         <path d={d} className="md-wline" />
-        {secs.filter(s => (s % 2 === 0 || width > 700) && xOf(s) > 12 && xOf(s) < width - 12).map(s => <text key={s} x={xOf(s)} y={WAVE_H + 13} className="md-xtick">{s > 0 ? '+' : ''}{s}s</text>)}
+        {secs.filter(s => s % 2 === 0 || width > 700 || t1 - t0 <= 10).map(s => {
+          // the first and last second sit on the edges, as on Mindray's screen
+          const x = xOf(s), edge = x < 12 ? 'start' : x > width - 12 ? 'end' : null
+          return <text key={s} x={edge === 'start' ? 1 : edge === 'end' ? width - 1 : x} y={WAVE_H + 13} className="md-xtick" style={edge ? { textAnchor: edge } : undefined}>{s > 0 ? '+' : ''}{s}s</text>
+        })}
       </svg>
     </div>
   )

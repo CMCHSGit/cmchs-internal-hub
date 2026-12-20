@@ -44,7 +44,13 @@ a start or only an end works as PDMR's), every Patient Mgt. field editable (BSA 
 resolutions (5/15/30/60 min made from the finest kept, `src/resample.js`), cursor buttons and parameter order, Alarm
 Review's type and level tick boxes, sortable columns, row colours, n/N counter, Rename (arrhythmia events only) and
 Delete, Setup (units, colours, hospital and office names on printouts), and Print, Print preview and Save as (CSV,
-Excel, web page) on every tab. Still to come: Wave Review (full disclosure) and 12-lead, which need test data
+Excel, web page) on every tab. **Checked again 21-Dec-2026** against PDMR screenshots of three more test patients:
+the Patient tab starts from what PDMR shows (name, medical ID, gender, patient type, height, weight, export date; BSA to
+six places, 1.809708 for 170 cm / 70 kg; birthday and admit date blank, as PDMR leaves them), and Alarm Review lists
+only the events PDMR lists, in its order (parameter alarms newest first, then arrhythmia events), with its reading
+panel (HR, PVCs, RR, SpO2, PR, T1, NIBP S/M/D, CO2, INS, AwRR, "---" for none) and its −5 s to +3 s clip window (the
+whole clip on request; the times line up with PDMR's). PACE is not matched yet (PDMR showed OFF for every test
+patient), so it starts blank. Still to come: Wave Review (full disclosure) and 12-lead, which need test data
 (folders `0000000019` and `1000000019` of the test patients have full disclosure; no export has had 12-lead).
 
 ## Edited details: kept only where the person saves them
@@ -86,14 +92,16 @@ Times are seconds on **the monitor's clock**, shown with UTC getters (no time zo
 | `trend_1s/_5s/_1m/_10m` | 36-byte header (record size 0x10, seconds 0x14), records oldest first: seq, time, 1 spare byte, then **the first instance of each module**: a status byte, then each parameter as int16 + status byte (type 2 = int32 + status). Status 3 = alarming. Ends 4 bytes before the record end: if it doesn't, the trend is refused, not guessed. | `umec/trend.js` |
 | `alarm` / `arr` | Slot files (index rows 0x08, slot size 0x0C, first slot 0x18, admit time 0x20 in newer files): seq, record, snapshot (-3 block: [-1, slot] / [index, int32, status], ends -2), waveforms (-2 block: channels of slot, wave index, 12-byte label, rate, version-sized settings, sample bytes, int16 samples padded 0x5555 / 0xCDCD; 16 s centred on the event). Stale slots from an earlier patient are older than admit and dropped. | `umec/events.js` |
 | `nibp` | Slot size 0x10, first slot 0x1C; record fields 80[0..3] = SYS, DIA, MEAN, PR; 81[n] = alarm flags. | `umec/records.js` |
-| `info` | Record at 512: 35 last name, 36 first name, 37 medical ID, 31 weight (32-bit float, kg). 33 and 34 (12 bytes) are dates, empty in every test patient. 28, 49, 53, 54 (text), 55 not matched yet. Other filled fields are shown by number (staff only) until matched. | `umec/records.js` |
+| `info` | Record at 512: 35 last name + 36 first name (PDMR runs them together), 37 medical ID, 28 gender (1 = MALE), 29 height (cm) and 31 weight (kg) as 32-bit floats, 49 patient type (0 = ADU, 1 = PED), 43 export date (the first 8 bytes, a **little-endian** double: a Windows date, days since 30-Dec-1899; empty in an export straight from the monitor, and PDMR then shows it blank). Not confirmed: FEMALE and NEO (presumably 2), PACE. 33 and 34 (12 bytes: six big-endian u16, sec, min, hour, day, month, year; 1899 = empty) are probably birthday and admit date, empty in every test patient. 50, 53, 54 (text), 55 not matched yet. Other filled fields are shown by number (staff only) until matched. | `umec/records.js` |
 | `ecg12`, `wave`/`waveidx`, `OxyEvent` | **Not decoded yet** (no test data had them): the page says when an export holds them. | `umec/export.js` |
 
 Names (`umec/labels.js`) were matched to Mindray's screens for: HR, PVCs, RR, SpO2, PR, T1, T2, Td, NIBP S/M/D, CO2,
 INS, AwRR. ST leads and PI are inferred (marked `*` on the page). Alarm priority (field 2) 3 = MED is confirmed. An
 arrhythmia event's field 2 is always 3; its priority is **field 133** (6 = HIGH, seen on ASYSTOLE). Other values print
-as "Level n". Arrhythmia code 1 = ASYSTOLE is confirmed; 22 and 23 (field 133 = 3) are not yet matched, and PDMR did
-not list a code-22 event the owner's test patient had (17-Dec-2026): ask for a PDMR screenshot before naming them. **Never give a parameter a guessed name:** an
+as "Level n". Arrhythmia code 1 = ASYSTOLE is confirmed; 22 and 23 (field 133 = 3) are not matched, and **PDMR leaves
+them out of its Alarm Review** (a code-22 event on 17-Dec-2026, two code-23 events on 21-Dec-2026), so both editions
+leave them out too (`listedByMindray` in `umec/events.js`); the hub can show them with a tick box, the customer page
+never does. **Never give a parameter a guessed name:** an
 unnamed one shows by number behind "Show values not yet named". To add a name, compare a test patient here with
 Mindray's viewer (installed on a service team PC).
 

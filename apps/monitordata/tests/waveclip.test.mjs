@@ -1,7 +1,7 @@
 // npm test --prefix apps/monitordata: the arithmetic behind the Waveforms view (src/waveclip.js), on made-up samples.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { clipExtent, measure, rangeOf, windowOf, yRange } from '../src/waveclip.js'
+import { MINDRAY_WINDOW, clipExtent, commonSpan, cutWave, measure, rangeOf, wavePath, windowOf, yRange } from '../src/waveclip.js'
 
 const wave = (label, rate, samples, start = -(samples.length / rate) / 2) => ({ label, rate, samples: Int16Array.from(samples), start })
 const ecg = wave('II', 256, Array.from({ length: 4096 }, (_, k) => (k % 256 === 128 ? 1000 : 0))) // 16 s, a beat every second
@@ -47,4 +47,26 @@ test('two marks give the time between them and the rate that makes', () => {
   assert.deepEqual(measure([0, 1]), { ms: 1000, perMin: 60 })
   assert.deepEqual(measure([1.5, 0.5]), { ms: 1000, perMin: 60 })
   assert.deepEqual(measure([0, 0.8]), { ms: 800, perMin: 75 })
+})
+
+test('the alarm view: Mindray’s 5 s before to 3 s after, the span all channels share, and a channel cut to a window', () => {
+  assert.deepEqual(MINDRAY_WINDOW, { w0: -5, w1: 3 })
+  const long = wave('Resp', 256, Array.from({ length: 8192 }, () => 0)) // 32 s, -16 to +16
+  assert.deepEqual(commonSpan([ecg, long, pleth]), { w0: -8, w1: 8 })
+  assert.deepEqual(commonSpan([wave('A', 10, [1, 2], 0), wave('B', 10, [1, 2], 5)]), { w0: 0, w1: 5.2 }) // no overlap: the whole extent
+  const cut = cutWave(ecg, -5, 3)
+  assert.equal(cut.start, -5)
+  assert.equal(cut.samples.length, 8 * 256)
+  assert.equal(cut.samples[128], 1000) // the beat half a second in
+  assert.equal(cutWave(ecg, 20, 30).samples.length, 0)
+  assert.equal(cutWave({ ...ecg, samples: [...ecg.samples] }, -5, 3).samples.length, 8 * 256) // plain arrays too
+})
+
+test('a channel drawn over a window: one low/high pair a pixel column, points when samples are few', () => {
+  const d = wavePath(ecg, -5, 3, 100, (v) => -v)
+  assert.equal((d.match(/M|L/g) || []).length, 200) // 20 samples a column, a pair for each of 100 columns
+  assert.ok(d.startsWith('M0,'))
+  const few = wavePath(wave('X', 1, [1, 2, 3, 4], 0), 0, 4, 100, (v) => v)
+  assert.equal(few, 'M0.0,1.0L25.0,2.0L50.0,3.0L75.0,4.0')
+  assert.equal(wavePath(ecg, 3, 3, 100, (v) => v), '')
 })
