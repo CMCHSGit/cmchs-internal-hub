@@ -65,8 +65,8 @@ export function benchVocabulary(source = readFileSync(BENCH, 'utf8')) {
   }
 }
 
-const TOP_KEYS = ['id', 'name', 'desc', 'category', 'highlight', 'manufacturer', 'color', 'updated', 'models', 'showNA', 'esaAuto', 'esaHalt', 'appliedParts', 'dut', 'steps']
-const STEP_KEYS = ['id', 'type', 'title', 'instructions', 'images', 'hold', 'params', 'models']
+const TOP_KEYS = ['id', 'name', 'desc', 'category', 'highlight', 'manufacturer', 'color', 'updated', 'models', 'options', 'showNA', 'esaAuto', 'esaHalt', 'appliedParts', 'dut', 'steps']
+const STEP_KEYS = ['id', 'type', 'title', 'instructions', 'images', 'hold', 'params', 'models', 'options']
 const AP_CLASSES = ['B', 'BF', 'CF']
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v)
 const blank = (v) => v === '' || v == null
@@ -100,6 +100,11 @@ export function checkTemplate(json, file = '', vocab = benchVocabulary(), { lega
   // Models
   const models = t.models == null ? [] : t.models
   if (!Array.isArray(models) || models.some((m) => typeof m !== 'string' || !m.trim())) err('models must be a list of model names')
+
+  // Options a device may have (Sidestream CO2, IBP…): ticked at the start of a test
+  const options = t.options == null ? [] : t.options
+  if (!Array.isArray(options) || options.some((o) => typeof o !== 'string' || !o.trim())) err('options must be a list of option names')
+  else if (new Set(options).size !== options.length) err('options lists the same option twice')
 
   // Applied parts
   const aps = t.appliedParts
@@ -136,6 +141,10 @@ export function checkTemplate(json, file = '', vocab = benchVocabulary(), { lega
         if (models.length < 2) err(`${at}: names models but the template lists fewer than two`)
         for (const m of s.models) if (!models.includes(m)) err(`${at}: model "${m}" is not in the template's models`)
       }
+    }
+    if (s.options != null) {
+      if (!Array.isArray(s.options) || !s.options.length) err(`${at}: options must be a list of the template's options (leave it out for a step that is always done)`)
+      else for (const o of s.options) if (!Array.isArray(options) || !options.includes(o)) err(`${at}: option "${o}" is not in the template's options, so the step would never be done`)
     }
     const group = vocab.types[s.type]
     if (group === 'esa') esaPos.push(i)

@@ -338,6 +338,6 @@ test('a test started with its probes as plain devices: marking them under Device
   L.syncProbeSteps(run)
   assert.deepEqual([...run.template.steps.map((s) => s.id)], ['pat~p1', 'fn', 'probe-test~p1', 'probe-test~p2'])
   assert.ok(html.includes("$$('input[data-dprobe]', el).forEach(i => { if (i.checked && devices[+i.dataset.dprobe]) devices[+i.dataset.dprobe].kind = 'probe'; });"), 'Device details has a Probe box on each device')
-  assert.ok(html.includes('stepsChanged = canMark && syncProbeSteps(run)'), 'saving adds the probe steps')
+  assert.ok(html.includes('stepsChanged = (canMark && syncProbeSteps(run)) || optsChanged'), 'saving adds the probe steps')
   assert.ok(html.includes('if (probesOf(run).length && usesProbes(latest)) steps = expandProbeSteps(steps, probesOf(run));'), 'Reload template keeps them split')
 })

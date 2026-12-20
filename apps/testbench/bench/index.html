@@ -423,6 +423,7 @@ dl.kv dt{color:var(--text-muted)} dl.kv dd{margin:0;color:var(--text-strong);fon
 .shared-tag{color:var(--chs-purple);font-weight:600}.shared-tag.dirty{color:var(--chs-orange)}
 #sharedTplNote .banner{margin:0 0 10px}
 .xd-brand { display: flex; gap: 18px; flex-wrap: wrap; margin: 4px 0 6px; }
+.xd-opts { display: flex; gap: 8px 18px; flex-wrap: wrap; margin: 4px 0 6px; }
 </style>
 </head>
 <body>
@@ -1761,6 +1762,16 @@ function refreshModelOptions() {
   const t = App.picked && Store.get(App.picked);
   dl.innerHTML = modelOptions(t, Sheet.state === 'ready' ? Sheet.rows : []).map(m => `<option value="${esc(m)}"></option>`).join('');
 }
+/* Fitted options (21-Dec-2026): a template can list options a device may or may not have (Sidestream CO2, Microstream CO2, IBP…), and a
+   step can be tied to some of them. The tester ticks what is fitted when the test starts (or later under Device details); a step tied to
+   options is done only when one of them is ticked, and a step tied to none is always done. A test from before options, or of a template
+   without any, has no run.options and keeps every step. */
+const tplOptions = (t) => (t && Array.isArray(t.options) ? [...new Set(t.options.map(x => String(x).trim()).filter(Boolean))] : []);
+const stepForOptions = (s, fitted) => !Array.isArray(fitted) || !Array.isArray(s.options) || !s.options.length || s.options.some(o => fitted.includes(o));
+const optionBadge = (t, s) => (tplOptions(t).length && Array.isArray(s.options) && s.options.length ? `${s.options.join(' or ')} only` : '');
+/** The lines above a test's results in its summary and report: the model tested, the options fitted. */
+const runExtras = (run) => [...(run.extra || []), ...(Array.isArray(run.options) && tplOptions(run.template).length ? [['Options fitted', run.options.length ? run.options.join(', ') : 'None']] : [])];
+const optionTicks = (name, opts, on) => `<div class="xd-opts" role="group" aria-label="Options fitted">${opts.map(o => `<label class="check"><input type="checkbox" name="${name}" value="${esc(o)}"${on.includes(o) ? ' checked' : ''}> ${esc(o)}</label>`).join('')}</div>`;
 const modelBadge = (t, s) => { const all = tplModels(t); return all.length > 1 && Array.isArray(s.models) && s.models.length && s.models.length < all.length ? `${s.models.join(', ')} only` : ''; };
 /* Template groups: the headings on the Run a test page (Anaesthesia, Monitoring…). A template's own group (Templates page)
    wins; without one it is worked out from the name and description. */
@@ -1953,8 +1964,8 @@ function groupTemplates(list) {
 }
 /** Build a clean Test Bench template from imported JSON (file, shared folder or copy). */
 function templateFromRaw(raw, fallbackName) {
-  return { id: uid(), name: String(raw.name || fallbackName || 'Template'), desc: String(raw.desc || ''), category: String(raw.category || '').trim(), highlight: !!raw.highlight, manufacturer: String(raw.manufacturer || '').trim() || undefined, color: HL_COLOURS[raw.color] || raw.color === 'none' ? raw.color : undefined, updated: Date.now(), models: Array.isArray(raw.models) ? raw.models.map(String) : undefined, showNA: !!raw.showNA, esaAuto: raw.esaAuto !== false, esaHalt: raw.esaHalt !== false, appliedParts: Array.isArray(raw.appliedParts) ? raw.appliedParts.map(g => ({ id: uid(), name: String(g.name || 'Applied part'), apclass: ['B', 'BF', 'CF'].includes(g.apclass) ? g.apclass : 'CF', leads: (g.leads || []).filter(l => LEADS.includes(l)) })) : undefined, dut: Array.isArray(raw.dut) ? raw.dut.map(String) : ['Serial number', 'Model'],
-    steps: raw.steps.filter(s => s && TYPES[s.type]).map(s => newStep(s.type, { title: String(s.title || TYPES[s.type].label), instructions: String(s.instructions || ''), hold: Math.max(0, +s.hold || 0), images: Array.isArray(s.images) ? s.images.filter(i => i && /^data:image\//.test(i.src)) : [], params: s.params || {}, models: Array.isArray(s.models) && s.models.length ? s.models.map(String) : undefined })) };
+  return { id: uid(), name: String(raw.name || fallbackName || 'Template'), desc: String(raw.desc || ''), category: String(raw.category || '').trim(), highlight: !!raw.highlight, manufacturer: String(raw.manufacturer || '').trim() || undefined, color: HL_COLOURS[raw.color] || raw.color === 'none' ? raw.color : undefined, updated: Date.now(), models: Array.isArray(raw.models) ? raw.models.map(String) : undefined, options: Array.isArray(raw.options) && raw.options.length ? raw.options.map(String) : undefined, showNA: !!raw.showNA, esaAuto: raw.esaAuto !== false, esaHalt: raw.esaHalt !== false, appliedParts: Array.isArray(raw.appliedParts) ? raw.appliedParts.map(g => ({ id: uid(), name: String(g.name || 'Applied part'), apclass: ['B', 'BF', 'CF'].includes(g.apclass) ? g.apclass : 'CF', leads: (g.leads || []).filter(l => LEADS.includes(l)) })) : undefined, dut: Array.isArray(raw.dut) ? raw.dut.map(String) : ['Serial number', 'Model'],
+    steps: raw.steps.filter(s => s && TYPES[s.type]).map(s => newStep(s.type, { title: String(s.title || TYPES[s.type].label), instructions: String(s.instructions || ''), hold: Math.max(0, +s.hold || 0), images: Array.isArray(s.images) ? s.images.filter(i => i && /^data:image\//.test(i.src)) : [], params: s.params || {}, models: Array.isArray(s.models) && s.models.length ? s.models.map(String) : undefined, options: Array.isArray(s.options) && s.options.length ? s.options.map(String) : undefined })) };
 }
 function newStep(type, over = {}) {
   const T = TYPES[type];
@@ -2319,7 +2330,7 @@ const Builder = {
     el.innerHTML = t.steps.map((s, i) => {
       const T = TYPES[s.type];
       const inAuto = T.group === 'esa' && t.esaAuto !== false && ((i > 0 && TYPES[t.steps[i - 1].type].group === 'esa') || (i < t.steps.length - 1 && TYPES[t.steps[i + 1].type].group === 'esa'));
-      const mb = modelBadge(t, s);
+      const mb = [modelBadge(t, s), optionBadge(t, s)].filter(Boolean).join(' · ');
       const badges = [mb ? `<span class="badge model">${esc(mb)}</span>` : '', inAuto ? `<span class="badge info">${icon('refresh')}Auto sequence</span>` : '', s.images.length ? `<span class="badge">${icon('image')}${s.images.length}</span>` : '', s.hold ? `<span class="badge">${icon('timer')}${s.hold} s</span>` : '', T.energises ? '<span class="badge warn">Powers device</span>' : '', stepCmdsBlocked(s) ? '<span class="badge fail">Blocked command</span>' : ''].join('');
       return `<div class="stepcard ${groupCls(s.type)}" draggable="true" data-id="${s.id}" data-i="${i}" aria-selected="${s.id === this.selId}">
         <span class="grip" title="Drag to reorder">${icon('grip')}</span>
@@ -2398,6 +2409,7 @@ const Builder = {
       box.innerHTML = `<div class="panel-head"><h3>Template settings</h3></div><div class="panel-body insp">
         <div class="field"><label>Device details asked at the start</label>${this.itemsEditor(t.dut, 'dut')}<span class="hint">These fields appear on the start screen and in the report.</span></div>
         <div class="field"><label for="tplModels">Models this template covers</label><input class="input" id="tplModels" data-tplmodels value="${esc(tplModels(t).join(', '))}" placeholder="e.g. D30, D60 (leave empty for one model)"><span class="hint">With two or more models, each step can be limited to some of them, and a test only shows the steps for the model being tested.</span></div>
+        <div class="field"><label for="tplOptions">Options a device may have</label><input class="input" id="tplOptions" data-tploptions value="${esc(tplOptions(t).join(', '))}" placeholder="e.g. Sidestream CO2, Microstream CO2, IBP"><span class="hint">Each step can be tied to options. When a test starts the tester ticks what is fitted, and steps for options that aren’t ticked are left out of the test and the report.</span></div>
         <div class="field"><label for="tplManuf">Manufacturer</label><input class="input" id="tplManuf" data-tplmanuf value="${esc(t.manufacturer || '')}" placeholder="Mindray"><span class="hint">Starts in an empty Manufacturer box when this template is picked. Leave empty for Mindray.</span></div>
         ${usesAP(t) ? `<div class="field"><span class="lbl">Applied parts</span><div class="apBox">${apEditorHtml(getAP(t))}</div><span class="hint">Used by patient leakage and mains on applied parts. Can be changed during a test.</span></div>` : ''}
         <div class="field"><span class="lbl">Electrical safety</span>
@@ -2416,6 +2428,7 @@ const Builder = {
         ${T.energises ? `<div class="banner warn">${icon('alert')}<div>${T.energises === 'insulation' ? 'Applies 500 V DC to the device.' : 'Switches mains power to the device under test.'} The operator confirms before it starts.</div></div>` : ''}
         <div class="field"><label for="f_title">Step name</label><input class="input" id="f_title" data-common="title" value="${esc(s.title)}"></div>
         ${tplModels(t).length > 1 ? `<div class="field"><span class="lbl">Applies to</span><div class="row">${tplModels(t).map(m => `<label class="check"><input type="checkbox" data-stepmodel value="${esc(m)}" ${stepForModel(s, m) ? 'checked' : ''}> ${esc(m)}</label>`).join('')}</div><span class="hint">Untick a model to leave this step out when testing it.</span></div>` : ''}
+        ${tplOptions(t).length ? `<div class="field"><span class="lbl">Only with option</span><div class="row">${tplOptions(t).map(o => `<label class="check"><input type="checkbox" data-stepopt value="${esc(o)}" ${Array.isArray(s.options) && s.options.includes(o) ? 'checked' : ''}> ${esc(o)}</label>`).join('')}</div><span class="hint">None ticked: the step is always done. Ticked: it is done only when one of those options is fitted.</span></div>` : ''}
         <div class="field"><label for="f_instr">Instructions</label><textarea class="textarea" id="f_instr" data-common="instructions" placeholder="What the operator should do">${esc(s.instructions)}</textarea></div>
         <div class="field"><span class="lbl">Photos</span>
           <div class="photos">${s.images.map((im, k) => `<div class="photo"><img src="${im.src}" alt="${esc(im.caption || 'Step photo ' + (k + 1))}"><button type="button" class="icon-btn" data-delimg="${k}" aria-label="Remove photo ${k + 1}">${icon('x')}</button></div>`).join('')}
@@ -2486,11 +2499,19 @@ const Builder = {
       this.renderCanvas();
     });
     const listOf = (el) => { const n = el.closest('[data-list]').dataset.list; return n === 'dut' ? this.tpl.dut : this.sel.params.items; };
+    box.addEventListener('change', (e) => {   // the options list finished: a step keeps only options the template still has
+      if (!e.target.hasAttribute('data-tploptions')) return;
+      const all = tplOptions(this.tpl); let n = 0;
+      for (const st of this.tpl.steps) if (Array.isArray(st.options)) { const k = st.options.filter(o => all.includes(o)); if (k.length !== st.options.length) { n++; st.options = k.length ? k : undefined; } }
+      if (n) { Store.save(this.tpl); this.renderCanvas(); toast(`${n} step${n === 1 ? '' : 's'} had an option that is no longer in the list: ${n === 1 ? 'it is' : 'they are'} now done without it.`, 5000); }
+    });
     box.addEventListener('input', (e) => {
       const el = e.target; const s = this.sel;
       if (el.dataset.tpl) { this.tpl[el.dataset.tpl] = el.checked; Store.save(this.tpl); this.renderCanvas(); return; }
       if (el.hasAttribute('data-tplmanuf')) { this.tpl.manufacturer = el.value.trim() || undefined; Store.save(this.tpl); return; }
       if (el.hasAttribute('data-tplmodels')) { this.tpl.models = [...new Set(el.value.split(',').map(x => x.trim()).filter(Boolean))]; Store.save(this.tpl); this.renderCanvas(); return; }
+      if (el.hasAttribute('data-tploptions')) { const o = [...new Set(el.value.split(',').map(x => x.trim()).filter(Boolean))]; this.tpl.options = o.length ? o : undefined; Store.save(this.tpl); this.renderCanvas(); return; }
+      if (el.hasAttribute('data-stepopt') && s) { const on = $$('[data-stepopt]', box).filter(c => c.checked).map(c => c.value); s.options = on.length ? on : undefined; this.changed(true); return; }
       if (el.hasAttribute('data-stepmodel') && s) { const all = tplModels(this.tpl); const on = $$('[data-stepmodel]', box).filter(c => c.checked).map(c => c.value); s.models = on.length === all.length ? undefined : on; if (!on.length) toast('This step now applies to no model.'); this.changed(true); return; }
       if (el.dataset.li != null) { listOf(el)[+el.dataset.li] = el.value; Store.save(this.tpl); if (s) this.refreshCard(); return; }
       if (!s) return;
@@ -3099,6 +3120,12 @@ const Runner = {
       this.run.model = model; this.run.extra = [['Tests for model', model]];
       if (out.length) log('in', 'RUN', `Model ${model}: left out ${out.map(s => `“${s.title}”`).join(', ')}`);
     }
+    if (tplOptions(tpl).length) {   // the options ticked on the start screen: steps for the others are left out
+      const fitted = this.run.options = tplOptions(tpl).filter(o => Extras.fitted.includes(o));
+      const out = this.run.template.steps.filter(s => !stepForOptions(s, fitted));
+      this.run.template.steps = this.run.template.steps.filter(s => stepForOptions(s, fitted));
+      log('in', 'RUN', `Options fitted: ${fitted.length ? fitted.join(', ') : 'none'}${out.length ? `; left out ${out.map(s => `“${s.title}”`).join(', ')}` : ''}`);
+    }
     const probes = probesOf(this.run);   // an ultrasound's probe steps, once for each probe
     if (probes.length && usesProbes(this.run.template)) { this.run.template.steps = expandProbeSteps(this.run.template.steps, probes); log('in', 'RUN', `${probes.length} probe${probes.length === 1 ? '' : 's'}: the probe steps are done for each`); }
     for (const s of this.run.template.steps) this.run.results[s.id] = { status: 'pending', rows: [] };
@@ -3109,7 +3136,7 @@ const Runner = {
     $('#runSetup').hidden = true; $('#runSetup').classList.remove('next-device'); $('#runSummary').hidden = true; $('#runActive').hidden = false;
     $('#runTitle').textContent = tpl.name;
     $('#runOverline').innerHTML = Devices.anySim ? 'Testing <span class="badge warn" style="margin-left:6px;letter-spacing:0;text-transform:none">Simulation</span>' : 'Testing';
-    $('#runDut').textContent = this.dutText() + (this.run.model ? `  ·  Steps for ${this.run.model}` : '');
+    $('#runDut').textContent = this.headText();
     $('#editAp').hidden = !usesAP(this.run.template); Power.render();
     log('in', 'RUN', `Started “${tpl.name}” — ${$('#runDut').textContent}`);
     this.go(0);
@@ -3118,6 +3145,33 @@ const Runner = {
     if (kept) toast(`Kept ${kept} checklist answer${kept === 1 ? '' : 's'} from the last device. Change any that differ.`, 5000);
   },
   get steps() { return this.run.template.steps; },
+  /** The line under the test's name: its device details, and the model and options its steps are for. */
+  headText() { const r = this.run; return this.dutText() + (r.model ? `  ·  Steps for ${r.model}` : '') + (Array.isArray(r.options) && tplOptions(r.template).length ? `  ·  Options: ${r.options.length ? r.options.join(', ') : 'none'}` : ''); },
+  /** The options fitted changed during a test: steps for an option no longer ticked are put aside with their results (ticking it again
+      brings them back as they were), and steps for a newly ticked one are added in the template's order. Returns whether steps changed. */
+  applyOptions(want) {
+    const run = this.run, all = tplOptions(run.template), fitted = all.filter(o => want.includes(o));
+    if (!all.length || (run.options || []).join('|') === fitted.join('|')) return false;
+    run.options = fitted;
+    const src = Store.get(run.templateId) || Store.templates.find(t => t.name === run.template.name);
+    const order = (src ? src.steps : run.template.steps).map(s => s.id), at = (s) => order.indexOf(String(s.id).split('~')[0]);
+    const parked = run.optParked || [], have = new Set(run.template.steps.map(s => s.id));
+    const pool = [...parked];
+    if (src) for (const s of src.steps) if (!have.has(s.id) && !parked.some(p => p.step.id === s.id) && (!run.model || stepForModel(s, run.model))) pool.push({ step: clone(s) });
+    const add = pool.filter(p => stepForOptions(p.step, fitted)), drop = run.template.steps.filter(s => !stepForOptions(s, fitted));
+    run.optParked = [...parked.filter(p => !add.includes(p)), ...drop.map(s => ({ step: s, result: run.results[s.id] }))];
+    if (!run.optParked.length) delete run.optParked;
+    const steps = run.template.steps.filter(s => stepForOptions(s, fitted));
+    for (const s of drop) delete run.results[s.id];
+    for (const p of add.sort((a, b) => at(a.step) - at(b.step))) {
+      let i = steps.length; const k = at(p.step);
+      if (k >= 0) { i = 0; steps.forEach((x, j) => { const n = at(x); if (n >= 0 && n < k) i = j + 1; }); }
+      steps.splice(i, 0, p.step); run.results[p.step.id] = p.result || { status: 'pending', rows: [] };
+    }
+    run.template.steps = steps;
+    log('in', 'RUN', `Options fitted changed to ${fitted.length ? fitted.join(', ') : 'none'}: ${add.length} step${add.length === 1 ? '' : 's'} added, ${drop.length} put aside`);
+    return add.length > 0 || drop.length > 0;
+  },
   dutText() { const o = otherDevices(this.run), L = deviceLabels(o); return Object.entries(this.run.dut).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join('  ·  ') + (o.length ? `  ·  Also in this test: ${o.map((d, i) => isProbe(d) ? `${L[i]}: ${deviceLine(d)}` : deviceLine(d)).join('; ')}` : ''); },
   async editDetails() {
     const run = this.run; if (!run) return;
@@ -3134,6 +3188,7 @@ const Runner = {
         <p class="hint exClear" style="margin:6px 0 0"${devs.length ? '' : ' hidden'}>Clear a device’s boxes to take it off this test.</p>
         <button type="button" class="btn secondary sm exAdd" style="margin-top:8px">${icon('plus')} Another device in this test</button>
         ${asksBrand(run.template) || run.brand ? `<div class="xd-head" style="margin-top:14px">Report logo</div><div class="xd-brand" role="radiogroup" aria-label="Report logo">${Object.entries(BRANDS).map(([k, n]) => `<label class="check"><input type="radio" name="exBrand" value="${k}"${brandOf(run) === k ? ' checked' : ''}> ${n}${k === 'cass' ? ' (vet)' : ''}</label>`).join('')}</div>` : ''}
+        ${tplOptions(run.template).length && !finishedRun ? `<div class="xd-head" style="margin-top:14px">Options fitted</div><span class="hint">Steps for an option you untick are put aside with their results; ticking it again brings them back.</span>${optionTicks('exOpt', tplOptions(run.template), run.options || [])}` : ''}
         <p class="hint" style="margin-top:10px">Changes apply to this test’s summary, report and results file.</p>`,
       buttons: [{ label: 'Cancel', value: false, cls: 'quiet', cancel: true }, { label: 'Save details', value: true }],
       // A device can be added after testing too (a dock or handle tested with the main device but not entered at the start).
@@ -3147,7 +3202,7 @@ const Runner = {
         $$('input[data-dj]', el).forEach(i => { devices[+i.dataset.dj][i.dataset.df] = i.value.trim(); if (i.dataset.dk) devices[+i.dataset.dj].kind = i.dataset.dk; });
         $$('input[data-dprobe]', el).forEach(i => { if (i.checked && devices[+i.dataset.dprobe]) devices[+i.dataset.dprobe].kind = 'probe'; });
         const b = $('input[name="exBrand"]:checked', el);
-        return { dut: Object.fromEntries($$('input[data-k]', el).map(i => [i.dataset.k, i.value.trim()])), devices, brand: b ? b.value : '' };
+        return { dut: Object.fromEntries($$('input[data-k]', el).map(i => [i.dataset.k, i.value.trim()])), devices, brand: b ? b.value : '', options: $$('input[name="exOpt"]', el).length ? $$('input[name="exOpt"]:checked', el).map(i => i.value) : null };
       }, focus: 'input', enterNext: true,
       refuse: (data) => (data && poValue(data.dut) ? '' : 'Enter the PO number. The reports are saved in a folder of that name.') });
     if (!res || !res.value) return;
@@ -3155,14 +3210,14 @@ const Runner = {
     if (BRANDS[res.data.brand]) run.brand = res.data.brand;
     const brandChanged = brandOf(run) !== brandBefore; if (brandChanged) log('in', 'RUN', `Report logo changed to ${BRANDS[brandOf(run)]}`);
     const kept = otherDevices({ devices: res.data.devices }); if (kept.length || run.devices) run.devices = kept;
-    const curStep = this.step && this.step.id, stepsChanged = canMark && syncProbeSteps(run);   // probes marked: their steps added (or a probe's model or serial corrected: renamed)
+    const curStep = this.step && this.step.id, optsChanged = !!res.data.options && this.applyOptions(res.data.options), stepsChanged = (canMark && syncProbeSteps(run)) || optsChanged;   // probes marked: their steps added (or a probe's model or serial corrected: renamed)
     retitleProbeSteps(run);   // a probe's model or serial corrected: its probe test step is named for it again
     if (stepsChanged) {
       const i = this.steps.findIndex(s => s.id === curStep || s.id === `${curStep}~p1`);
-      log('in', 'RUN', `Probes marked under Device details: ${probesOf(run).length} probe${probesOf(run).length === 1 ? '' : 's'}, the probe steps now ${this.steps.filter(s => s.probe).length}`);
+      if (!optsChanged || probesOf(run).length) log('in', 'RUN', `Probes marked under Device details: ${probesOf(run).length} probe${probesOf(run).length === 1 ? '' : 's'}, the probe steps now ${this.steps.filter(s => s.probe).length}`);
       this.go(i >= 0 ? i : Math.min(run.idx || 0, this.steps.length - 1));
     }
-    $('#runDut').textContent = this.dutText();
+    $('#runDut').textContent = this.headText();
     if ($('#runSummary').hidden) this.autosave();
     else {
       this.renderSummary();
@@ -3950,6 +4005,7 @@ const Runner = {
     if (!src) { dialog({ title: 'Template not found', body: `<p>“${esc(run.template.name)}” isn’t in the templates on this PC any more, so there’s nothing to reload.</p>` }); return; }
     const latest = clone(src);
     let steps = latest.steps; if (run.model) steps = steps.filter(st => stepForModel(st, run.model));
+    if (Array.isArray(run.options)) { run.options = run.options.filter(o => tplOptions(latest).includes(o)); steps = steps.filter(st => stepForOptions(st, run.options)); }   // the options ticked for this test
     if (probesOf(run).length && usesProbes(latest)) steps = expandProbeSteps(steps, probesOf(run));   // the per-probe steps once for each probe, as at the start
     const norm = (x) => String(x ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
     const old = run.template.steps, used = new Set(), out = {};
@@ -4023,7 +4079,7 @@ const Runner = {
     const i = run.template.steps.findIndex(s => run.results[s.id].status === 'pending');
     this.restorePhotos(run);
     $('#runSetup').hidden = true; $('#runSummary').hidden = true; $('#runActive').hidden = false;
-    $('#runTitle').textContent = run.template.name; $('#runDut').textContent = this.dutText();
+    $('#runTitle').textContent = run.template.name; $('#runDut').textContent = this.headText();
     $('#runOverline').textContent = 'Testing'; $('#editAp').hidden = !usesAP(run.template); Power.render();
     log('in', 'RUN', `Continuing “${run.template.name}” — ${this.dutText()}`);
     this.go(i >= 0 ? i : 0);
@@ -4042,7 +4098,7 @@ const Runner = {
     $('#sumSkipped').checked = !!Prefs.get('reportSkipped');
     const n = run.template.steps.filter(s => ['skipped'].includes(run.results[s.id].status)).length;
     $('#sumSkippedNote').textContent = n ? `${n} skipped step${n === 1 ? '' : 's'}` : '';
-    $('#sumBody').innerHTML = (run.extra || []).length ? `<dl class="kv" style="margin-bottom:8px">${run.extra.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` + summaryTable(run, false) : summaryTable(run, false);
+    $('#sumBody').innerHTML = runExtras(run).length ? `<dl class="kv" style="margin-bottom:8px">${runExtras(run).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` + summaryTable(run, false) : summaryTable(run, false);
   },
   exportResults() {
     const run = this.run; const sn = run.dut['Serial number'] || run.dut[Object.keys(run.dut)[0]] || 'device';
@@ -4186,7 +4242,7 @@ function reportInfo(run) {
   if (eqp.esa) rows.push(['Safety analyser', `${eqp.esa.ident}${eqp.esa.sn ? ` · S/N ${eqp.esa.sn}` : ''}`]);
   if (eqp.ps) rows.push(['Patient simulator', `${eqp.ps.ident}${eqp.ps.sn ? ` · S/N ${eqp.ps.sn}` : ''}`]);
   if (usesAP(run.template) && !run.imported) rows.push(['Applied parts', getAP(run.template).filter(g => g.leads.length).map(g => `${g.name} – type ${g.apclass}`).join('; ')]);
-  for (const [k, v] of run.extra || []) rows.push([k, v]);
+  for (const [k, v] of runExtras(run)) rows.push([k, v]);
   return rows;
 }
 function summaryTable(run, print) {
@@ -4630,7 +4686,7 @@ function ansurToRun(xmlText, fileName) {
 
 /* ======================= copy steps between templates ======================= */
 /** A step copied into another template: a new id, its photos and settings kept. */
-const copyOfStep = (s) => newStep(s.type, { title: s.title, instructions: s.instructions || '', hold: s.hold || 0, images: clone(s.images || []), params: clone(s.params || {}), models: Array.isArray(s.models) ? [...s.models] : undefined });
+const copyOfStep = (s) => newStep(s.type, { title: s.title, instructions: s.instructions || '', hold: s.hold || 0, images: clone(s.images || []), params: clone(s.params || {}), models: Array.isArray(s.models) ? [...s.models] : undefined, options: Array.isArray(s.options) ? [...s.options] : undefined });
 /** This window, so a step dragged into another window of the bench is copied there, never taken as a position in its template. */
 const WINDOW_ID = uid();
 /** What a dragged step carries: the step itself, its template and window (a position alone picks a different step in another template). */
@@ -4641,6 +4697,7 @@ function addStepCopy(t, d, at) {
   const c = copyOfStep(d.step); t.steps.splice(at == null ? t.steps.length : at, 0, c);
   if (['esa_pat', 'esa_map'].includes(c.type) && !Array.isArray(t.appliedParts) && d.appliedParts) t.appliedParts = clone(d.appliedParts);
   if (c.models && !(tplModels(t).length > 1 && c.models.every(m => tplModels(t).includes(m)))) delete c.models;   // models the template doesn't have: applies to all
+  if (c.options) { c.options = c.options.filter(o => tplOptions(t).includes(o)); if (!c.options.length) delete c.options; }   // options the template doesn't have: always done
   return c;
 }
 async function copyStepsDialog() {
@@ -5691,9 +5748,10 @@ const Extras = {
   list: [],   // the start screen's other devices: [{ serial, model, asset, look }]; look = what the asset list said
   probes: false,   // the picked template has a step done for each probe: the probes are asked for first
   asks: false, brand: '',   // an ultrasound template: whose logo the report carries ('chs' | 'cass'), chosen for each test
+  opts: [], fitted: [],   // the picked template's options, and the ones ticked as fitted (kept while the same options are offered, e.g. Test another device)
   set(devs) { this.list = (devs || []).map(d => ({ serial: d.serial || '', model: d.model || '', asset: d.asset || '', ...(isProbe(d) ? { kind: 'probe' } : {}) })); this.render(); },
   /** A template picked: its probe rows (one to start with) when it has probe steps; none when it hasn't. */
-  forTemplate(t) { this.probes = usesProbes(t); this.asks = asksBrand(t); this.brand = ''; if (!this.probes) this.list = this.list.filter(d => !isProbe(d)); this.render(); },   // a template picked: the logo is asked again
+  forTemplate(t) { this.probes = usesProbes(t); this.asks = asksBrand(t); this.brand = ''; this.opts = tplOptions(t); this.fitted = this.fitted.filter(o => this.opts.includes(o)); if (!this.probes) this.list = this.list.filter(d => !isProbe(d)); this.render(); },   // a template picked: the logo is asked again
   collect() { return otherDevices({ devices: this.list }); },
   label(i) { return deviceLabels(this.list)[i] || `Device ${i + 2}`; },
   render() {
@@ -5704,7 +5762,8 @@ const Extras = {
     const row = (d, i) => `<div class="xd-row" data-i="${i}">${isProbe(d) ? inp(i, 'model', `${labels[i]} model`) + inp(i, 'serial', `${labels[i]} serial number`) : inp(i, 'serial', `${labels[i]} serial number`) + inp(i, 'model', 'Model')}${inp(i, 'asset', 'Asset #')}
         ${isProbe(d) && nProbes < 2 ? '<span></span>' : `<button type="button" class="btn quiet sm" data-xd-del aria-label="Remove ${labels[i].toLowerCase()}">Remove</button>`}<div class="xd-note" aria-live="polite"></div></div>`;
     const others = this.list.map((d, i) => [d, i]).filter(([d]) => !isProbe(d));
-    box.innerHTML = (this.asks ? `<div class="xd-head">Report logo</div><span class="hint">Ultrasound is tested for vet and human customers: choose whose logo and name the report carries.</span><div class="xd-brand" role="radiogroup" aria-label="Report logo">${Object.entries(BRANDS).map(([k, n]) => `<label class="check"><input type="radio" name="xdBrand" value="${k}"${this.brand === k ? ' checked' : ''}> ${n}${k === 'cass' ? ' (vet)' : ''}</label>`).join('')}</div>` : '')
+    box.innerHTML = (this.opts.length ? `<div class="xd-head">Options fitted</div><span class="hint">Tick what this device has. Steps for options that aren’t ticked are left out of the test and the report.</span>${optionTicks('xdOpt', this.opts, this.fitted)}` : '')
+      + (this.asks ? `<div class="xd-head">Report logo</div><span class="hint">Ultrasound is tested for vet and human customers: choose whose logo and name the report carries.</span><div class="xd-brand" role="radiogroup" aria-label="Report logo">${Object.entries(BRANDS).map(([k, n]) => `<label class="check"><input type="radio" name="xdBrand" value="${k}"${this.brand === k ? ' checked' : ''}> ${n}${k === 'cass' ? ' (vet)' : ''}</label>`).join('')}</div>` : '')
       + (this.probes ? `<div class="xd-head">Probes</div><span class="hint">Every probe tested with this device, in the order they are tested: its model and serial number. The probe test is done once for each.</span>`
         + this.list.map((d, i) => isProbe(d) ? row(d, i) : '').join('') + `<button type="button" class="btn secondary sm" id="xdAddProbe">${icon('plus')} Another probe</button>` : '')
       + (others.length ? `<div class="xd-head">Other devices in this test</div>` : '')
@@ -5712,6 +5771,7 @@ const Extras = {
       + `<button type="button" class="btn secondary sm" id="xdAdd">${icon('plus')} Another device in this test</button>`
       + (others.length ? '' : `<span class="hint">For a set tested together, such as a monitor with its dock and handle: one report lists every device.</span>`);
     $$('input[name="xdBrand"]', box).forEach(i => i.addEventListener('change', () => { if (i.checked) this.brand = i.value; }));
+    $$('input[name="xdOpt"]', box).forEach(i => i.addEventListener('change', () => { this.fitted = $$('input[name="xdOpt"]:checked', box).map(x => x.value); }));
     $('#xdAdd', box).addEventListener('click', () => { this.list.push({ serial: '', model: '', asset: '' }); this.render(); Draft.save(); $(`#xd${this.list.length - 1}serial`)?.focus(); });
     $('#xdAddProbe', box)?.addEventListener('click', () => {
       const at = this.list.filter(isProbe).length;   // probes stay together, before the other devices
@@ -6247,6 +6307,8 @@ const App = {
     if (prev.extra) r.extra = clone(prev.extra);
     if (prev.devices) r.devices = clone(prev.devices);
     if (prev.brand) r.brand = prev.brand; else delete r.brand;   // a rerun keeps the first test's report logo
+    if (Array.isArray(prev.options)) r.options = [...prev.options]; else delete r.options;   // and its options fitted (the steps are its own, above)
+    if (prev.optParked) r.optParked = clone(prev.optParked); else delete r.optParked;
     $('#editAp').hidden = !usesAP(r.template);
     const left = r.template.steps.findIndex((s) => !['pass', 'done', 'info', 'na'].includes((r.results[s.id] || {}).status));
     Runner.go(left < 0 ? 0 : left); Runner.autosave();
