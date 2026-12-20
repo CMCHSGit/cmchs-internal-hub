@@ -559,3 +559,6 @@ A template can list **options a device may have** (Templates → Template settin
 - The summary and PDF show **Options fitted**; the line under the test's name shows them; Reload template and a rerun keep them.
 - **Mindray ePM12** is the first template with options: Sidestream CO2, Microstream CO2 and IBP (the four IBP steps). The other templates are unchanged until someone gives them options.
 - The template checker accepts `options` and refuses a step that names an option the template doesn't list. Tests: `tests/fitted-options.test.mjs`.
+
+## Attaching: the customer folder opens for every customer (21/12/2026)
+Attach and Report folders stopped with "ID … contains invalid characters" for customers with a space in their name (e.g. "Animal Care Vet") or a long one: Chrome only accepts letters, numbers, - and _ (at most 32) in the folder window's id, and it was made from the name. The id is now made safe (`pickerId`, e.g. `chs-cust-animal-care-vet`; a long name is cut short with a code). Folders already saved for a customer are unaffected.

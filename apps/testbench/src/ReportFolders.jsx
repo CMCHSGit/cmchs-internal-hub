@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Button } from '../../../shared/ui/index.jsx'
 import { logActivity } from '../../../shared/activity.js'
 import { watchCustomers } from './newequip/customers-firebase.js'
-import { folderKey, idbFolders, savedFolder } from './reportFolders.js'
+import { idbFolders, pickerId, savedFolder } from './reportFolders.js'
 
 const canPick = typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function'
 
@@ -37,7 +37,7 @@ export default function ReportFolders() {
     setBusy(true); setNote({ text: '', tone: 'info' })
     try {
       const start = savedFolder(rows, called)?.handle || 'documents'
-      const handle = await window.showDirectoryPicker({ id: `chs-bench-cust-${folderKey(called).slice(0, 40)}`, mode: 'readwrite', startIn: start })
+      const handle = await window.showDirectoryPicker({ id: pickerId(called), mode: 'readwrite', startIn: start })
       await store.put(called, handle)
       await reload()
       logActivity(null, 'Set a customer report folder on this laptop', { app: 'testbench' })
