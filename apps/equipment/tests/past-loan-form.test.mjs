@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { diffDocs, fromDocs, toDocs, unpack } from '../src/fs-shape.js'
-import { keepPastForm, loanFormHtml, pastFormDoc, returnEquipment, returnFollowUps } from '../src/model.js'
+import { historyFormKey, keepPastForm, loanFormHtml, pastFormDoc, planAddItems, returnEquipment, returnFollowUps } from '../src/model.js'
 
 const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')
 
@@ -130,4 +130,19 @@ test('the return keeps the copy before it takes the form away, and History opens
   // Only to read: the kept copy has no Save or Email.
   const view = src('PastLoanForm.jsx')
   assert.ok(!/saveForm|emailForm|[^.]\bwrite\(/.test(view))
+})
+
+test('History links every loaned-out entry to its loan’s form: made on New loan, added later, or booked', () => {
+  assert.equal(historyFormKey({ action: 'Loan', _pdfKey: 'b1', batchId: 'b1' }), 'b1')
+  assert.equal(historyFormKey({ action: 'Loan', notes: 'Added to existing loan', batchId: 'b1' }), 'b1')
+  assert.equal(historyFormKey({ action: 'Loan', loanTo: 'Old loan from before BatchIDs' }), '', 'no loan named, no link')
+  assert.equal(historyFormKey({ action: 'Return', batchId: 'b1' }), '', 'only loaned-out entries')
+  assert.equal(historyFormKey(null), '')
+  // A device added to a loan: its entry names the loan, so the link opens that loan's form.
+  const equipment = [out('2'), out('3'), item('7')]
+  const p = planAddItems({ equipment, history: [], upcoming: [], loanMeta: {} },
+    { batchId: 'b1', loanTo: 'Test Hospital', location: 'Theatre 1', startDate: '2026-11-01', endDate: '2026-12-15' }, ['A7'], { batchId: 'b1', today, ts: 'T', operator: 'Sam' })
+  const added = p.history.find((h) => h.chsAssetNo === 'A7' && h.action === 'Loan')
+  assert.equal(historyFormKey(added), 'b1')
+  assert.match(src('History.jsx'), /historyFormKey\(h\) && <button/)
 })
