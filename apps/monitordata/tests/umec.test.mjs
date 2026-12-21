@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { parseDesp, readRecord } from '../src/umec/desp.js'
 import { parseModules, trendLayout } from '../src/umec/modules.js'
 import { trendColumns, parseTrend, combineTrends } from '../src/umec/trend.js'
-import { parseEvents, eventSnapshot, eventWaves, levelName, listedByMindray, priorityOf, typeOf, ARR_NAMES } from '../src/umec/events.js'
+import { parseEvents, eventSnapshot, eventWaves, levelName, limitOf, listedByMindray, priorityOf, typeOf, ARR_NAMES } from '../src/umec/events.js'
 import { oleDate, parseNibp, parseInfo } from '../src/umec/records.js'
 import { findPatients, openPatient, summarisePatient } from '../src/umec/export.js'
 import { paramFor } from '../src/umec/labels.js'
@@ -146,14 +146,17 @@ test('arrhythmia events carry a code, not text', () => {
   assert.deepEqual(ev.nibp, [null, null, null])
 })
 
-test('levels: alarm field 2 = 3 is MED; an arrhythmia’s own priority is field 133, 6 = HIGH (ASYSTOLE)', () => {
+test('levels: alarm field 2 = 3 is MED; an arrhythmia’s own priority is field 133, 6 and 7 = HIGH (ASYSTOLE, VFIB/VTAC)', () => {
   const file = eventFile([
     { seq: 1, rec: record(ARR, { 1: T0 + 5, 2: 3, 60: 1, 133: 6 }) },
     { seq: 2, rec: record(ARR, { 1: T0 + 9, 2: 3, 60: 22, 133: 3 }) },
+    { seq: 3, rec: record(ARR, { 1: T0 + 12, 2: 3, 60: 2, 133: 7 }) },
   ])
-  const [asys, other] = parseEvents(file, parseDesp(ARR.file), 'arr')
+  const [asys, other, vf] = parseEvents(file, parseDesp(ARR.file), 'arr')
   assert.equal(asys.level, 6); assert.equal(priorityOf(asys), 'HIGH'); assert.equal(levelName(asys), 'HIGH')
   assert.equal(ARR_NAMES[asys.code], 'ASYSTOLE')
+  assert.equal(vf.level, 7); assert.equal(priorityOf(vf), 'HIGH'); assert.equal(ARR_NAMES[vf.code], 'VFIB/VTAC')
+  assert.ok(listedByMindray(vf))
   assert.equal(priorityOf(other), ''); assert.equal(levelName(other), 'Level 3') // not matched on Mindray’s screen yet
   assert.equal(levelName({ kind: 'alarm', level: 3 }), 'MED')
   assert.equal(levelName(3), 'MED')
@@ -162,6 +165,15 @@ test('levels: alarm field 2 = 3 is MED; an arrhythmia’s own priority is field 
   // Mindray's Alarm Review lists ASYSTOLE and every parameter alarm, but not arrhythmia events of a priority it doesn't know
   assert.ok(listedByMindray(asys)); assert.ok(!listedByMindray(other))
   assert.ok(listedByMindray({ kind: 'alarm', level: 9 }))
+})
+
+test('an alarm’s limit is in the monitor’s scale and read as its parameter’s readings are', () => {
+  const mods = [{ type: 13422, params: [{ id: 13423, scale: 10 }, { id: 13424, scale: 10 }] }, { type: 11709, params: [{ id: 11718, scale: 1 }] }]
+  assert.deepEqual(limitOf({ kind: 'alarm', text: 'T2 Too Low', limit: 360 }, mods), { value: 36, digits: 1, unit: '°C', group: 'TEMP' })
+  assert.equal(limitOf({ kind: 'alarm', text: 'HR Too High', limit: 160 }, mods).value, 160)
+  assert.equal(limitOf({ kind: 'alarm', text: 'Something new Too High', limit: 5 }, mods), null) // not a known parameter: no number shown
+  assert.equal(limitOf({ kind: 'alarm', text: 'T1 Too High', limit: 390 }, []), null) // no module to read the scale from
+  assert.equal(limitOf({ kind: 'arr', limit: null }, mods), null)
 })
 
 test('an alarm’s type, as Mindray’s Alarm Type list groups them, from its message', () => {
@@ -183,7 +195,7 @@ test('NIBP: systolic, diastolic, mean and pulse rate in that order, with alarm f
   assert.deepEqual(list.map(n => [n.S, n.D, n.M, n.PR, n.flags.D]), [[118, 76, 90, 72, 1]]) // the second is older than admit
 })
 
-const INFO = desp([[28, 4], [29, 4], [49, 4], [31, 4], [33, 12], [35, 31], [36, 31], [37, 31], [43, 31], [48, 17], [54, 31]])
+const INFO = desp([[28, 4], [29, 4], [49, 4], [31, 4], [33, 12], [35, 31], [36, 31], [37, 31], [43, 31], [47, 4], [48, 17], [53, 4], [54, 31]])
 /** A made-up export date as Windows writes it: days since 30-Dec-1899. */
 const OLE_EXPORTED = Date.UTC(2031, 2, 4, 20, 44, 42)
 const oleDays = (ms) => (ms - Date.UTC(1899, 11, 30)) / 86400000
@@ -198,10 +210,22 @@ test('patient details as Mindray’s Patient Mgt. shows them; other filled-in te
   assert.equal(p.type, 'PED')
   assert.equal(p.exported, OLE_EXPORTED)
   assert.deepEqual(p.other, [{ id: 54, value: 'Ward X' }])
-  // straight from the monitor: no export date, adult, gender blank; values not seen on Mindray's screen stay blank
-  const q = parseInfo(fileOf(record(INFO, { 35: 'Testpatient', 28: 2, 49: 2 })), parseDesp(INFO.file))
+  // straight from the monitor: no export date; values not seen on Mindray's screen stay blank
+  const q = parseInfo(fileOf(record(INFO, { 35: 'Testpatient', 28: 3, 49: 2 })), parseDesp(INFO.file))
   assert.equal(q.weight, null); assert.equal(q.height, null); assert.equal(q.exported, null)
   assert.equal(q.gender, ''); assert.equal(q.type, '')
+  assert.equal(parseInfo(fileOf(record(INFO, { 28: 2 })), parseDesp(INFO.file)).gender, 'female')
+})
+
+test('PACE: fields 47 and 53 are 1 when Paced is on, 0 when off; the type number is kept for a vet monitor', () => {
+  const info = (v) => parseInfo(fileOf(record(INFO, v)), parseDesp(INFO.file))
+  assert.equal(info({ 47: 1, 53: 1 }).pace, 'on')
+  assert.equal(info({ 47: 0, 53: 0 }).pace, 'off') // what Mindray's screen shows for every test patient not paced
+  assert.equal(info({ 53: 2 }).pace, 'off')
+  assert.equal(parseInfo(fileOf(record(desp([[35, 31]]), { 35: 'Testpatient' })), parseDesp(desp([[35, 31]]).file)).pace, '') // fields not in the export
+  assert.equal(info({ 49: 1 }).typeCode, 1)
+  assert.equal(info({}).typeCode, 0)
+  assert.equal(info({ 47: 1, 53: 1 }).other.length, 0) // matched now: not listed by number
   assert.equal(parseInfo(fileOf(record(INFO, {})), parseDesp(INFO.file)).type, 'ADU')
 })
 

@@ -27,14 +27,24 @@ export function parseNibp(b, desp, since = null) {
 
 /**
  * Fields whose meaning is confirmed against Mindray's viewer (PDMR's Patient Mgt. tab, test patients, 17 and
- * 21-Dec-2026): 28 gender (1 = MALE), 29 height (cm) and 31 weight (kg) as 32-bit floats, 35 + 36 the name (PDMR runs
+ * 21-Dec-2026): 28 gender (1 = MALE, 2 = FEMALE), 29 height (cm) and 31 weight (kg) as 32-bit floats, 35 + 36 the name (PDMR runs
  * them together with no space), 37 medical ID, 43 export date (a Windows date, little-endian, at the start of the
- * field; empty in an export straight from the monitor, so PDMR shows it blank), 49 patient type (0 = ADU, 1 = PED).
+ * field; empty in an export straight from the monitor, so PDMR shows it blank), 49 patient type (0 = ADU, 1 = PED; a vet
+ * uMEC12 stores Canine as 0 and Feline as 1, patient.js typeFromCode), 47 and 53 PACE (both 1 when Paced is on, both 0
+ * when off: three test animals, 21-Dec-2026).
  */
-const NAMED = { 28: 'Gender', 29: 'Height', 31: 'Weight', 35: 'Last name', 36: 'First name', 37: 'Medical ID', 43: 'Export date', 49: 'Patient type' }
-/** Values seen on PDMR's screen. Mindray's other values (FEMALE, NEO) are not confirmed yet, so they stay blank. */
-const GENDERS = { 1: 'male' }
+const NAMED = { 28: 'Gender', 29: 'Height', 31: 'Weight', 35: 'Last name', 36: 'First name', 37: 'Medical ID', 43: 'Export date', 47: 'Paced', 49: 'Patient type', 53: 'Paced' }
+/** Values seen on PDMR's screen (FEMALE: a test animal, 21-Dec-2026). NEO is not confirmed yet, so it stays blank. */
+const GENDERS = { 1: 'male', 2: 'female' }
 const TYPES = { 0: 'ADU', 1: 'PED' }
+
+/** PACE as PDMR shows it: ON when field 47 or 53 is 1; OFF when they are 0 (as for every test patient PDMR showed OFF; 53 is 2 in two exports with no patient); '' when neither is there. */
+function paceOf(r) {
+  const a = r.has(47) ? r.num(47) : null, b = r.has(53) ? r.num(53) : null
+  if (a === 1 || b === 1) return 'on'
+  if (a === 0 || b === 0 || b === 2) return 'off'
+  return ''
+}
 
 const bodyFloat = (v, max) => (v != null && v > 0 && v < max ? Math.round(v * 10) / 10 : null)
 
@@ -45,8 +55,8 @@ export function oleDate(days) {
 }
 
 /**
- * The patient's details: `{ lastName, firstName, medicalId, name, weight (kg), height (cm), gender ('male' | ''),
- * type ('ADU' | 'PED' | ''), exported (ms) | null, other: [{ id, value }] }`. `other` lists the filled-in fields not
+ * The patient's details: `{ lastName, firstName, medicalId, name, weight (kg), height (cm), gender ('male' | 'female' | ''),
+ * type ('ADU' | 'PED' | ''), pace ('on' | 'off' | ''), typeCode (field 49 as stored) | null, exported (ms) | null, other: [{ id, value }] }`. `other` lists the filled-in fields not
  * yet matched to a name on Mindray's screen, by number, so nothing is hidden or mislabelled.
  */
 export function parseInfo(b, desp) {
@@ -68,6 +78,8 @@ export function parseInfo(b, desp) {
     height: bodyFloat(r.float(29), 300),
     gender: GENDERS[r.num(28)] || '',
     type: r.has(49) ? TYPES[r.num(49)] || '' : '',
+    pace: paceOf(r),
+    typeCode: r.has(49) ? r.num(49) : null, // a vet uMEC12 keeps Canine, Feline as these same numbers (patient.js typeFromCode)
     exported: oleDate(r.doubleLE(43)),
     other,
   }

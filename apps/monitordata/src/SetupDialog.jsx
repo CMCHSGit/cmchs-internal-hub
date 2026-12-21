@@ -1,8 +1,8 @@
-/* Setup (Mindray's Setup menu): units, parameter colours, and the hospital and office names printed on every
-   printout and saved page. Kept in this browser (setup.js); OK applies, Cancel leaves things as they were. */
+/* Setup (Mindray's Setup menu): units, parameter colours, the hospital and office names printed on every
+   printout and saved page, and whether the exports come from a human or vet uMEC12. Kept in this browser (setup.js); OK applies, Cancel leaves things as they were. */
 import { useState } from 'react'
 import { Button, Dialog } from '../../../shared/ui/index.jsx'
-import { COLOUR_GROUPS, DEFAULT_SETUP, UNIT_CHOICES, cleanSetup } from './setup.js'
+import { COLOUR_GROUPS, DEFAULT_SETUP, MONITOR_CHOICES, UNIT_CHOICES, cleanSetup } from './setup.js'
 import { PRINT_COLOURS } from './printdoc.js'
 import { isCustomer, useEdition } from './edition.js'
 
@@ -38,6 +38,13 @@ export default function SetupDialog({ setup, onSave, onClose }) {
             </label>
           ))}
           <Button variant="ghost" size="sm" onClick={() => setS(x => ({ ...x, colours: {} }))}>Default colours</Button>
+        </section>
+        <section className="md-setup-wide">
+          <h3>Monitor</h3>
+          <p className="md-fine">A vet uMEC12 saves Canine and Feline as the same numbers a human one uses for ADU and PED, and its export doesn’t say which kind of monitor it is (Mindray’s software shows a dog as ADU and a cat as PED). Choose the kind of monitor here and each patient type is read as it was set on the monitor; for a dog or cat, BSA is then worked out from weight. The type can still be changed by hand on the Patient tab.</p>
+          <label className="md-setup-row">Exports come from
+            <select value={s.monitor} onChange={e => setS(x => ({ ...x, monitor: e.target.value }))}>{MONITOR_CHOICES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+          </label>
         </section>
         <section className="md-setup-wide">
           <h3>Names on printouts</h3>

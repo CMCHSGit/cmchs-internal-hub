@@ -18,7 +18,8 @@ const LENGTHS = [['all', 'All measurements'], ['600000', '10 minutes'], ['180000
 
 export function NibpView({ x, who }) {
   const { setup } = useSetup()
-  const rows = x.nibp
+  const asc = x.nibp // oldest first, as the export keeps them: what the print's From / For pick from
+  const rows = useMemo(() => [...x.nibp].reverse(), [x]) // newest first, as Mindray's NIBP Review lists them (21-Dec-2026)
   const conv = converter('mmHg', 'NIBP', setup, 0)
   const pr = usePrint({ start: '0', length: 'all' })
   const v = (n) => (n == null ? '' : conv.changed ? conv.f(n).toFixed(conv.digits) : String(n))
@@ -26,15 +27,15 @@ export function NibpView({ x, who }) {
   const head = ['Time', `SYS (${conv.unit})`, `DIA (${conv.unit})`, `MEAN (${conv.unit})`, 'PR (bpm)']
   const line = (n) => [fmtTime(n.t), v(n.S), v(n.D), v(n.M), n.PR ?? '']
   const pick = (o) => {
-    const s = Math.min(rows.length - 1, Math.max(0, Number(o.start) || 0))
-    const t0 = rows[s]?.t ?? 0
-    return rows.slice(s).filter(n => o.length === 'all' || n.t <= t0 + Number(o.length))
+    const s = Math.min(asc.length - 1, Math.max(0, Number(o.start) || 0))
+    const t0 = asc[s]?.t ?? 0
+    return asc.slice(s).filter(n => o.length === 'all' || n.t <= t0 + Number(o.length)).reverse()
   }
   const page = (list, sub) => printDoc({
     title: 'NIBP measurements', who, setup, sub,
     body: htmlTable(head, list.map(line), { num: true, cell: (r, c) => (c >= 1 && c <= 4 && flagged(list[r], ['S', 'D', 'M', 'PR'][c - 1]) ? { cls: 'alarm' } : null) }) + '<p class="fine">Red: the value was alarming.</p>',
   })
-  const build = (o) => { const list = pick(o); return page(list, list.length ? `${fmtTime(list[0].t)} to ${fmtTime(list[list.length - 1].t)} · ${list.length} measurement${list.length === 1 ? '' : 's'}` : 'No measurements') }
+  const build = (o) => { const list = pick(o); return page(list, list.length ? `${fmtTime(list[list.length - 1].t)} to ${fmtTime(list[0].t)} · ${list.length} measurement${list.length === 1 ? '' : 's'}` : 'No measurements') }
   const saveAs = (format) => saveTable(format, {
     who, what: 'NIBP',
     rows: [['Time (monitor clock)', ...head.slice(1), 'Alarming'], ...rows.map(n => [...line(n), ['S', 'D', 'M', 'PR'].filter(k => n.flags[k]).map(k => ({ S: 'SYS', D: 'DIA', M: 'MEAN', PR: 'PR' })[k]).join(' ')])],
@@ -64,7 +65,7 @@ export function NibpView({ x, who }) {
       </div>
       {pr.preview && (
         <PrintPreview title="NIBP measurements" who={who} build={build} value={pr.opts} onChange={pr.setOpts} onClose={pr.close}
-          options={[{ key: 'start', label: 'From', choices: rows.map((n, i) => [String(i), fmtTime(n.t)]) }, { key: 'length', label: 'For', choices: LENGTHS }]} />
+          options={[{ key: 'start', label: 'From', choices: asc.map((n, i) => [String(i), fmtTime(n.t)]) }, { key: 'length', label: 'For', choices: LENGTHS }]} />
       )}
     </div>
   )

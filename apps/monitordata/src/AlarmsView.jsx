@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Download, LineChart, PencilLine, Trash2, Undo2 } from 'lucide-react'
 import { Button, Dialog, useConfirm } from '../../../shared/ui/index.jsx'
-import { ARR_NAMES, eventSnapshot, eventWaves, levelName, priorityOf, typeOf } from './umec/events.js'
+import { ARR_NAMES, eventSnapshot, eventWaves, levelName, limitOf, priorityOf, typeOf } from './umec/events.js'
 import { PARAMS } from './umec/labels.js'
 import { MINDRAY_WINDOW, commonSpan, cutWave, wavePath } from './waveclip.js'
 import { download, fmtTime, fmtVal, niceTicks } from './format.js'
@@ -28,18 +28,23 @@ export const waveColour = (label) => /pleth|spo2/i.test(label) ? 'spo2' : /resp/
 const TYPE_ORDER = ['ECG', 'SpO2', 'RESP', 'NIBP', 'TEMP', 'CO2', 'ARR Analysis', 'Other']
 const LEVEL_ORDER = ['HIGH', 'MED', 'LOW', '?']
 const levelKey = (e) => priorityOf(e) || '?'
-/** Mindray's reading panel: these parameters in this order (for the modules the monitor has), "---" for no value. */
-const PANEL = ['HR', 'PVCs', 'RR', 'SpO2', 'PR', 'T1', 'NIBP-S', 'NIBP-M', 'NIBP-D', 'CO2', 'INS', 'AwRR']
+/** Mindray's reading panel: these parameters in this order (for the modules the monitor has), "---" for no value. The
+    temperature slot holds whichever temperatures the event saved (T1 for one test patient, T2 for a test animal whose
+    T1 was off, 21-Dec-2026), or "T1 ---" when it saved none. */
+const PANEL = ['HR', 'PVCs', 'RR', 'SpO2', 'PR', 'TEMP', 'NIBP-S', 'NIBP-M', 'NIBP-D', 'CO2', 'INS', 'AwRR']
+const TEMPS = ['T1', 'T2', 'TD']
+const inPanel = (key) => PANEL.includes(key) || TEMPS.includes(key)
 /** Mindray's order: parameter alarms newest first, then arrhythmia events newest first (its Alarm Review, 21-Dec-2026). */
 const mindrayOrder = (a, b) => (a.kind === b.kind ? 0 : a.kind === 'alarm' ? -1 : 1) || b.t - a.t || b.seq - a.seq
 const secLabel = (s) => `${s > 0 ? '+' : s < 0 ? '−' : ''}${Math.abs(Math.round(s * 10) / 10)} s`
 const PRINT_COUNTS = [['40', 'The first 40'], ['120', 'The first 120'], ['200', 'The first 200'], ['400', 'The first 400'], ['600', 'The first 600'], ['all', 'All']]
 
-/** The Description column: the limit crossed, or the name an arrhythmia had before Rename. */
-function describe(e, names) {
+/** The Description column: the limit crossed (`limitText`: in the units chosen in Setup, '' if not known), or the name an arrhythmia had before Rename. */
+function describe(e, names, limitText) {
   const parts = []
   if (names?.[keyOf(e)]) parts.push(`Renamed; was ${originalTitle(e)}`)
-  if (e.limit != null && e.direction) parts.push(`${e.direction === 'high' ? 'High' : 'Low'} limit ${e.limit}`)
+  const lim = e.direction ? limitText(e) : ''
+  if (lim) parts.push(`${e.direction === 'high' ? 'High' : 'Low'} limit ${lim}`)
   return parts.join('. ')
 }
 
@@ -58,6 +63,7 @@ export default function AlarmsView({ x, who, picked, setPicked, onShowInTrends, 
   const evPr = usePrint({})
 
   const all = useMemo(() => [...x.alarms, ...x.arr], [x])
+  const limitText = (e) => { const l = limitOf(e, x.mods); if (!l) return ''; const c = converter(l.unit, l.group, setup, l.digits); return `${fmtVal(c.f(l.value), c.digits)} ${c.unit}`.trim() }
   const typeList = TYPE_ORDER.filter(t => all.some(e => typeOf(e) === t))
   const levelList = LEVEL_ORDER.filter(l => l !== '?' || all.some(e => levelKey(e) === '?'))
   const hidden = ed.hidden
@@ -69,10 +75,10 @@ export default function AlarmsView({ x, who, picked, setPicked, onShowInTrends, 
       time: (a, b) => a.t - b.t || a.seq - b.seq,
       msg: (a, b) => eventTitle(a, ed.names).localeCompare(eventTitle(b, ed.names)) || a.t - b.t,
       level: (a, b) => LEVEL_ORDER.indexOf(levelKey(b)) - LEVEL_ORDER.indexOf(levelKey(a)) || a.t - b.t,
-      desc: (a, b) => describe(a, ed.names).localeCompare(describe(b, ed.names)) || a.t - b.t,
+      desc: (a, b) => describe(a, ed.names, limitText).localeCompare(describe(b, ed.names, limitText)) || a.t - b.t,
     }[sort.col]
     return out.sort((a, b) => sort.dir * by(a, b))
-  }, [all, types, levels, showDeleted, hidden, sort, ed.names])
+  }, [all, types, levels, showDeleted, hidden, sort, ed.names, setup]) // eslint-disable-line react-hooks/exhaustive-deps
   const cur = list.find(e => keyOf(e) === picked) || list[0] || null
   const listRef = useRef(null)
   useEffect(() => { listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }) }, [picked])
@@ -94,6 +100,13 @@ export default function AlarmsView({ x, who, picked, setPicked, onShowInTrends, 
     const nibp = e.nibp.some(v => v != null)
     const out = []
     for (const key of PANEL) {
+      if (key === 'TEMP') {
+        const saved = vals.filter(v => TEMPS.includes(v.key)).sort((a, b) => TEMPS.indexOf(a.key) - TEMPS.indexOf(b.key))
+        const t1 = PARAMS.find(q => q.key === 'T1')
+        if (saved.length) out.push(...saved.map(reading))
+        else if (t1 && modTypes.has(t1.type)) out.push({ label: t1.label, text: '---', flag: false })
+        continue
+      }
       const p = PARAMS.find(q => q.key === key)
       if (!p || !(modTypes.has(p.type) || (p.nibp && nibp))) continue
       if (p.nibp) {
@@ -104,11 +117,11 @@ export default function AlarmsView({ x, who, picked, setPicked, onShowInTrends, 
       const v = vals.find(q => q.key === key)
       out.push(v ? reading(v) : { label: p.label, text: '---', flag: false })
     }
-    return [...out, ...vals.filter(v => !PANEL.includes(v.key)).map(reading)]
+    return [...out, ...vals.filter(v => !inPanel(v.key)).map(reading)]
   }
 
   const head = ['Time', 'Message', 'Level', 'Description']
-  const line = (e) => [fmtTime(e.t), eventTitle(e, ed.names), levelName(e), describe(e, ed.names)]
+  const line = (e) => [fmtTime(e.t), eventTitle(e, ed.names), levelName(e), describe(e, ed.names, limitText)]
   const listPage = (o) => {
     const rows = o.count === 'all' ? list : list.slice(0, Number(o.count))
     return printDoc({
@@ -117,7 +130,7 @@ export default function AlarmsView({ x, who, picked, setPicked, onShowInTrends, 
       body: htmlTable(head, rows.map(line), { cell: (r) => (priorityOf(rows[r]) ? { cls: 'lv-' + priorityOf(rows[r]) } : null) }),
     })
   }
-  const saveList = (format) => saveTable(format, { who, what: 'alarms', rows: [['Time (monitor clock)', 'Type', 'Message', 'Level', 'Description'], ...list.map(e => [fmtTime(e.t), typeOf(e), eventTitle(e, ed.names), levelName(e), describe(e, ed.names)])], html: () => listPage({ count: 'all' }) })
+  const saveList = (format) => saveTable(format, { who, what: 'alarms', rows: [['Time (monitor clock)', 'Type', 'Message', 'Level', 'Description'], ...list.map(e => [fmtTime(e.t), typeOf(e), eventTitle(e, ed.names), levelName(e), describe(e, ed.names, limitText)])], html: () => listPage({ count: 'all' }) })
   const eventPage = () => {
     if (!cur) return printDoc({ title: 'Alarm event', who, setup, body: '<p>No event chosen.</p>' })
     const colour = (label) => setup.colours[waveColour(label)] || PRINT_COLOURS[waveColour(label)]
@@ -127,7 +140,7 @@ export default function AlarmsView({ x, who, picked, setPicked, onShowInTrends, 
     return printDoc({
       title: 'Alarm event', who, setup, landscape: true,
       sub: `${fmtTime(cur.t)} · ${levelName(cur)}`,
-      body: `<h2><span class="lv-${levelKey(cur)}" style="padding:1px 6px">${esc(levelName(cur))}</span> ${esc(eventTitle(cur, ed.names))}</h2>${describe(cur, ed.names) ? `<p>${esc(describe(cur, ed.names))}</p>` : ''}${waves}<h2>Readings at that moment</h2>${snap}<p class="fine">Red: alarming. Waveforms: the clip the monitor saved with the event; the dashed line is the moment of the alarm.</p>`,
+      body: `<h2><span class="lv-${levelKey(cur)}" style="padding:1px 6px">${esc(levelName(cur))}</span> ${esc(eventTitle(cur, ed.names))}</h2>${describe(cur, ed.names, limitText) ? `<p>${esc(describe(cur, ed.names, limitText))}</p>` : ''}${waves}<h2>Readings at that moment</h2>${snap}<p class="fine">Red: alarming. Waveforms: the clip the monitor saved with the event; the dashed line is the moment of the alarm.</p>`,
     })
   }
   const move = (d) => { if (!cur) return; const i = list.indexOf(cur); const n = list[i + d]; if (n) setPicked(keyOf(n)) }
@@ -162,7 +175,7 @@ export default function AlarmsView({ x, who, picked, setPicked, onShowInTrends, 
             <tbody>
               {list.map(e => (
                 <tr key={keyOf(e)} aria-selected={cur === e} className={'md-row-' + levelKey(e) + (cur === e ? ' on' : '') + (hidden.has(keyOf(e)) ? ' md-gone' : '')} tabIndex={0} onClick={() => setPicked(keyOf(e))} onKeyDown={ev => ev.key === 'Enter' && setPicked(keyOf(e))}>
-                  <td>{fmtTime(e.t)}</td><td>{eventTitle(e, ed.names)}</td><td className="md-lv">{levelName(e)}</td><td>{describe(e, ed.names)}</td>
+                  <td>{fmtTime(e.t)}</td><td>{eventTitle(e, ed.names)}</td><td className="md-lv">{levelName(e)}</td><td>{describe(e, ed.names, limitText)}</td>
                 </tr>
               ))}
               {!list.length && <tr><td colSpan={4} className="md-fine">No alarm matches the type and level chosen.</td></tr>}
@@ -183,14 +196,14 @@ export default function AlarmsView({ x, who, picked, setPicked, onShowInTrends, 
           <SaveAsMenu onSave={saveList} disabled={!list.length} label="Save list as" />
           <PrintButtons onPrint={() => printHtml(listPage(listPr.opts))} onPreview={listPr.open} disabled={!list.length} label="Print list" />
         </div>
-        {x.arr.some(e => !ARR_NAMES[e.code]) && <p className="md-fine">{customer ? 'An arrhythmia event without a name here shows the monitor’s event code. Rename gives it one.' : 'Arrhythmia events not matched to Mindray’s screen yet show their code (ASYSTOLE is matched). Rename gives one a name for this patient.'}</p>}
+        {x.arr.some(e => !ARR_NAMES[e.code]) && <p className="md-fine">{customer ? 'An arrhythmia event without a name here shows the monitor’s event code. Rename gives it one.' : 'Arrhythmia events not matched to Mindray’s screen yet show their code (ASYSTOLE and VFIB/VTAC are matched). Rename gives one a name for this patient.'}</p>}
       </aside>
 
       {cur && detail && (
         <section className="md-adetail">
           <div className="md-bar md-noprint">
             <h3 className="md-ahead"><span className={'md-lv md-lv-' + levelKey(cur)}>{levelName(cur)}</span> {eventTitle(cur, ed.names)}</h3>
-            <span className="md-fine">{fmtTime(cur.t)}{describe(cur, ed.names) ? ` · ${describe(cur, ed.names)}` : ''}{curDeleted ? ' · deleted' : ''}</span>
+            <span className="md-fine">{fmtTime(cur.t)}{describe(cur, ed.names, limitText) ? ` · ${describe(cur, ed.names, limitText)}` : ''}{curDeleted ? ' · deleted' : ''}</span>
             <span className="md-spacer" />
             {detail.waves.length > 0 && (
               <label className="md-field">Show

@@ -1,5 +1,5 @@
 /* Setup, as Mindray's Setup menu has it: units, parameter colours, the hospital and office names printed on every
-   printout and saved page, and the order of the trend parameters. These are the person's preferences for this
+   printout and saved page, and the order of the trend parameters; plus whether the monitor is a human or vet uMEC12. These are the person's preferences for this
    browser, not patient data, so they are kept in this browser (localStorage) on this computer; nothing about a
    patient is ever stored there. Plain functions, tested in tests/setup.test.mjs. */
 import { createContext, useContext } from 'react'
@@ -25,7 +25,11 @@ export const DEFAULT_SETUP = {
   hospital: '',
   office: '',
   order: [], // trend parameter keys in the person's order; missing ones follow in module order
+  monitor: 'human', // 'human' or 'vet': how to read the patient type (the export doesn't say; patient.js typeFromCode)
 }
+
+/** Which kind of uMEC12 the exports come from: the patient types each reads its numbers as. */
+export const MONITOR_CHOICES = [['human', 'Human (ADU, PED, NEO)'], ['vet', 'Vet (Canine, Feline, Other)']]
 
 /** A setup read back from storage, with anything unknown or out of range replaced by the default. */
 export function cleanSetup(s) {
@@ -40,6 +44,7 @@ export function cleanSetup(s) {
     hospital: typeof s?.hospital === 'string' ? s.hospital.slice(0, 120) : '',
     office: typeof s?.office === 'string' ? s.office.slice(0, 120) : '',
     order: Array.isArray(s?.order) ? s.order.filter(k => typeof k === 'string').slice(0, 200) : [],
+    monitor: s?.monitor === 'vet' ? 'vet' : 'human',
   }
 }
 

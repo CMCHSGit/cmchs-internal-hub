@@ -1,13 +1,22 @@
 // The patient's edited details and the details file kept beside the export (src/patient.js). Made-up values only.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { DETAILS_FILE, FIELDS, belongsTo, bsa, detailsFileText, diffDetails, emptyEdits, fmtDay, fmtStamp, fromExport, matchesSearch, mergeDetails, readDetailsFile, sameEdits, showValue, whoOf } from '../src/patient.js'
+import { DETAILS_FILE, FIELDS, belongsTo, bsa, bsaMethod, detailsFileText, diffDetails, emptyEdits, fmtDay, fmtStamp, fromExport, isVetType, matchesSearch, typeFromCode, mergeDetails, readDetailsFile, sameEdits, showValue, whoOf } from '../src/patient.js'
 
 const exported = fromExport({ name: 'Testpatient Alex', medicalId: 'TEST-001', weight: 56, height: null, gender: '', type: 'ADU' })
 
 test('the form starts from what the export says, and keeps only what was changed', () => {
-  assert.deepEqual(exported, { name: 'Testpatient Alex', medicalId: 'TEST-001', gender: '', type: 'ADU', height: '', weight: '56.0' })
-  assert.deepEqual(fromExport({ height: 170, weight: 70, gender: 'male', type: 'PED' }), { name: '', medicalId: '', gender: 'male', type: 'PED', height: '170.0', weight: '70.0' })
+  assert.deepEqual(exported, { name: 'Testpatient Alex', medicalId: 'TEST-001', gender: '', type: 'ADU', pace: '', height: '', weight: '56.0' })
+  assert.deepEqual(fromExport({ height: 170, weight: 70, gender: 'male', type: 'PED', pace: 'off' }), { name: '', medicalId: '', gender: 'male', type: 'PED', pace: 'off', height: '170.0', weight: '70.0' })
+})
+
+test('patient type from the export’s number: a vet uMEC12 uses ADU’s and PED’s numbers for Canine and Feline', () => {
+  assert.equal(typeFromCode(0), 'ADU'); assert.equal(typeFromCode(1, 'human'), 'PED')
+  assert.equal(typeFromCode(0, 'vet'), 'CANINE'); assert.equal(typeFromCode(1, 'vet'), 'FELINE')
+  assert.equal(typeFromCode(2, 'vet'), ''); assert.equal(typeFromCode(2), '') // Other and NEO: not seen in an export yet
+  assert.equal(typeFromCode(null, 'vet'), '')
+  assert.equal(fromExport({ typeCode: 1, type: 'PED' }, 'vet').type, 'FELINE')
+  assert.equal(fromExport({ typeCode: 1, type: 'PED' }).type, 'PED')
   assert.equal(fromExport(null).admitDate, undefined) // Mindray leaves the admit date blank, and so does this
   const merged = mergeDetails(exported, { office: 'ICU', weight: '57.5' })
   assert.equal(merged.name, 'Testpatient Alex')
@@ -26,6 +35,21 @@ test('BSA by DuBois to six places, as Mindray shows it, only when both height an
   assert.equal(bsa(180, 80), '1.996421')
   assert.equal(bsa('', '70'), '')
   assert.equal(bsa('170', '0'), '')
+  assert.equal(bsa('20', '3'), '0.100552') // as Mindray's screen shows it, DuBois even for an animal (21-Dec-2026)
+})
+
+test('BSA for vet patient types: Meeh from weight alone for dogs and cats, none for other animals', () => {
+  assert.equal(bsa('', '10', 'CANINE'), '0.468800') // 10.1 × 10^(2/3) ÷ 100
+  assert.equal(bsa('20', '3', 'CANINE'), '0.210088')
+  assert.equal(bsa('', '4', 'FELINE'), '0.251984') // 10.0 × 4^(2/3) ÷ 100
+  assert.equal(bsa('', '0', 'FELINE'), '')
+  assert.equal(bsa('170', '70', 'OTHER'), '')
+  assert.equal(bsa('170', '70', 'ADU'), '1.809708')
+  assert.ok(isVetType('FELINE')); assert.ok(!isVetType('ADU')); assert.ok(!isVetType(''))
+  assert.match(bsaMethod('CANINE'), /Meeh.*10\.1/); assert.match(bsaMethod('OTHER'), /other animals/); assert.match(bsaMethod(''), /DuBois/)
+  const type = FIELDS.find(f => f.key === 'type')
+  assert.equal(showValue(type, 'FELINE'), 'Feline')
+  assert.deepEqual(type.options.map(o => o[2]), ['Human', 'Human', 'Human', 'Vet', 'Vet', 'Vet'])
 })
 
 test('names, dates and choices read as people write them', () => {
