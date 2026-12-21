@@ -3,7 +3,7 @@
    Archived jobs open here too, read-only, with Restore and Use as template. */
 
 import { useEffect, useMemo, useState } from 'react'
-import { X, Copy, Printer, Trash2, RotateCcw, Lock, RefreshCw, Plus, ClipboardList, AlertTriangle } from 'lucide-react'
+import { X, Copy, Printer, FolderOpen, Trash2, RotateCcw, Lock, RefreshCw, Plus, ClipboardList, AlertTriangle } from 'lucide-react'
 import { Alert, Badge, Button } from '../../schedule/src/components/ui'
 import { useStore } from './store.jsx'
 import { useUi } from './App.jsx'
@@ -26,6 +26,7 @@ export default function JobPanel({ job, onClose }) {
   const openActions = (job.actions || []).filter((a) => !a.done).length
   const comments = s.comments.filter((c) => c.jobId === job.id)
   const editors = s.online.filter((p) => p.jobId === job.id && p.id !== s.me.uid)
+  const folderHref = linkHref(job.links?.project) // the Project folder link, when it is a usable web address
 
   async function duplicate(template) {
     const fields = template ? { ...templateFrom(job), fromTemplate: job.name } : duplicateOf(job)
@@ -61,6 +62,11 @@ export default function JobPanel({ job, onClose }) {
             <span className="text-sm text-muted">{fmtRange(job.start, job.end)}</span>
             {job.archived && job.completedAt && <span className="text-sm text-muted">· completed {fmtY(job.completedAt)}</span>}
           </div>
+          {folderHref && (
+            <a className="pt-folder-btn" href={folderHref} target="_blank" rel="noopener noreferrer">
+              <FolderOpen size={22} aria-hidden="true" /> Project folder
+            </a>
+          )}
           {editors.length > 0 && (
             <div className="pt-editing">{editors.map((p) => p.name.split(' ')[0]).join(' and ')} {editors.length === 1 ? 'has' : 'have'} this job open too. Changes show for everyone as they're made.</div>
           )}
