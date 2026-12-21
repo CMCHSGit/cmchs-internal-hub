@@ -33,12 +33,14 @@ export function useSchedules(weekStarts) {
     const weeks = key ? key.split(',') : []
     if (!weeks.length) { setByWeek({}); setLoading(false); return }
     setLoading(true)
-    // Firestore's `in` takes up to 30 values — every caller asks for far fewer.
-    getDocs(query(collection(db, 'schedules'), where('weekStart', 'in', weeks)))
-      .then(snap => {
+    // Firestore's `in` takes up to 30 values. On call can ask for a year, so longer lists go in chunks.
+    const chunks = []
+    for (let i = 0; i < weeks.length; i += 30) chunks.push(weeks.slice(i, i + 30))
+    Promise.all(chunks.map(part => getDocs(query(collection(db, 'schedules'), where('weekStart', 'in', part)))))
+      .then(snaps => {
         if (cancelled) return
         const next = Object.fromEntries(weeks.map(w => [w, {}]))
-        for (const d of snap.docs) {
+        for (const d of snaps.flatMap(s => s.docs)) {
           const s = d.data()
           if (next[s.weekStart]) next[s.weekStart][s.uid] = { id: d.id, ...s }
         }

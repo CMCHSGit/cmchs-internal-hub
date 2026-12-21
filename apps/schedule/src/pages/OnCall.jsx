@@ -1,7 +1,8 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { ShieldAlert } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { weekStartOf, addDaysISO, dayMonth } from '../utils/week'
+import { ON_CALL_WINDOW_CHOICES, ON_CALL_WINDOW_DEFAULT, onCallWindow } from '../utils/onCallWindow'
 import { shortNames } from '../utils/names'
 import { weekConflicts } from '../utils/weekInsights'
 import { writeOnCall } from '../utils/scheduleStore'
@@ -11,13 +12,22 @@ import useFoldRosterCalls from '../hooks/useFoldRosterCalls'
 import Toast, { useToast } from '../components/Toast'
 import { Alert, Badge, Loading } from '../components/ui'
 
-const WEEKS_SHOWN = 8
+const SPAN_KEY = 'css_oncall_weeks'
 
 export default function OnCall() {
   const { user, profile } = useAuth()
   const isAdmin = profile?.role === 'admin'
   const thisWeek = weekStartOf(new Date()) // on call runs Monday to Sunday: a weekend is still this week
-  const weeks = useMemo(() => Array.from({ length: WEEKS_SHOWN }, (_, i) => addDaysISO(thisWeek, i * 7)), [thisWeek])
+  const [span, setSpan] = useState(() => {
+    try { return onCallWindow(localStorage.getItem(SPAN_KEY)) } catch { return ON_CALL_WINDOW_DEFAULT }
+  })
+  const weeks = useMemo(() => Array.from({ length: span }, (_, i) => addDaysISO(thisWeek, i * 7)), [thisWeek, span])
+
+  function chooseSpan(n) {
+    const next = onCallWindow(n)
+    setSpan(next)
+    try { localStorage.setItem(SPAN_KEY, String(next)) } catch { /* private mode — it just won't be remembered */ }
+  }
 
   const { users, loading: usersLoading } = useUsers()
   const { byWeek, loading: schedLoading, patch } = useSchedules(weeks)
@@ -87,13 +97,23 @@ export default function OnCall() {
 
   return (
     <div className="page">
-      <div className="page-head-text">
-        <h1 className="page-title">On-call roster</h1>
-        <span className="page-sub">
-          {isAdmin
-            ? 'One person on call per week, set here. The on-call workbook does not change these weeks. Customer calls are typed into the schedule — “Customer Calls” turns the cell yellow.'
-            : 'One engineer on call per week. Customer calls are in the schedule, in yellow.'}
-        </span>
+      <div className="page-head oc-head">
+        <div className="page-head-text">
+          <h1 className="page-title">On-call roster</h1>
+          <span className="page-sub">
+            {isAdmin
+              ? 'One person on call per week, set here. The on-call workbook does not change these weeks. Customer calls are typed into the schedule — “Customer Calls” turns the cell yellow.'
+              : 'One engineer on call per week. Customer calls are in the schedule, in yellow.'}
+          </span>
+        </div>
+        <label className="field oc-span">
+          <span className="field-label">Show</span>
+          <select value={span} aria-label="How many weeks to show" onChange={e => chooseSpan(Number(e.target.value))}>
+            {ON_CALL_WINDOW_CHOICES.map(n => (
+              <option key={n} value={n}>{n} weeks, through {dayMonth(addDaysISO(thisWeek, (n - 1) * 7))}</option>
+            ))}
+          </select>
+        </label>
       </div>
 
       {blocked && isAdmin && (
