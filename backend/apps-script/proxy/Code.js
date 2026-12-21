@@ -2278,6 +2278,24 @@ function simproJobsPositiveInt_(v) {
   return typeof v === 'number' && isFinite(v) && Math.floor(v) === v && v > 0 && v < 1e9;
 }
 
+// The technicians on a NEW job: a list of different staff ids (what Simpro wants: a bare number is a 422 "Must be an array"). A bare number
+// is still accepted, from a page opened before this changed, and simproJobsCreateBody_ turns it into a list of one. A new job has nobody on
+// it yet, so unlike assigning to an existing job there is no one to drop.
+function simproJobsNewTechnicianOk_(v) {
+  if (simproJobsPositiveInt_(v)) return true;
+  if (!Array.isArray(v) || !v.length || v.length > SIMPRO_JOBS_MAX_TECHNICIANS) return false;
+  const seen = {};
+  for (var i = 0; i < v.length; i++) {
+    if (!simproJobsPositiveInt_(v[i]) || seen[v[i]]) return false;
+    seen[v[i]] = true;
+  }
+  return true;
+}
+function simproJobsCreateBody_(method, path, body) {
+  if (method !== 'post' || !/^\/companies\/\d+\/jobs\/$/.test(path) || !body || typeof body !== 'object' || typeof body.Technicians !== 'number') return body;
+  return Object.assign({}, body, { Technicians: [body.Technicians] });
+}
+
 // The body of each write that makes a job. Returns '' when fine (or when the call is not one of these), else why not. Like
 // simproSyncJobPatchError_, this limits the values, so a call made from a browser console can't do anything the tool itself wouldn't.
 function simproSyncJobWriteError_(method, path, body, requestCount) {
@@ -2306,7 +2324,7 @@ function simproSyncJobWriteError_(method, path, body, requestCount) {
   if (body.Type !== 'Service') return 'makes a job that is not a Service job';
   if ('Name' in body && !simproJobsTitleOk_(body.Name)) return 'has a title that is not one line of plain text up to ' + SIMPRO_JOBS_MAX_TITLE + ' characters';
   if (!simproJobsPositiveInt_(body.Customer) || !simproJobsPositiveInt_(body.Site)) return 'has no customer or site';
-  if ('Technicians' in body && !simproJobsPositiveInt_(body.Technicians)) return 'has a technician that is not a staff id';
+  if ('Technicians' in body && !simproJobsNewTechnicianOk_(body.Technicians)) return 'has a technician that is not a staff id';
   if (typeof body.Description !== 'string' || !body.Description.trim() || body.Description.length > SIMPRO_JOBS_MAX_HTML) return 'has no description, or one that is too long';
   if ('Notes' in body && (typeof body.Notes !== 'string' || body.Notes.length > SIMPRO_JOBS_MAX_HTML)) return 'has notes that are not text or are too long';
   if (!simproJobsPlainHtml_(body.Description) || ('Notes' in body && !simproJobsPlainHtml_(body.Notes))) return 'has markup other than paragraphs and line breaks';
@@ -2814,7 +2832,7 @@ function simproSyncProxy_(payload) {
       }
     }
     const opts = { method: method, headers: apiHeaders_(), muteHttpExceptions: true };
-    if (r.body !== undefined && method !== 'get') opts.payload = JSON.stringify(r.body);
+    if (r.body !== undefined && method !== 'get') opts.payload = JSON.stringify(simproJobsCreateBody_(method, path.split('?')[0], r.body));
     fetchRequests.push(Object.assign({ url: SIMPRO_BASE_URL + path }, opts));
   }
 

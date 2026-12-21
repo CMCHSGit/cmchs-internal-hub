@@ -89,12 +89,19 @@ const FORM = {
 const SETUP = { jobType: { field: { id: 44, name: 'Job Type' } }, chargeCategory: { field: { id: 45, name: 'Charge category - CHS' } }, priority: { field: { id: 46, name: 'Priority' } } }
 
 test('a new job carries the technician when one is chosen, shows it, and is complete without one', () => {
-  assert.equal(jobBody({ ...FORM, technician: { id: 5, name: 'Peter Lin', type: 'employee' } }).Technicians, 5)
+  const peter = { id: 5, name: 'Peter Lin', type: 'employee' }, alex = { id: 6, name: 'Alex Admin', type: 'employee' }
+  assert.deepEqual(jobBody({ ...FORM, technicians: [peter] }).Technicians, [5])               // a list, even of one: a bare number is a 422
+  assert.deepEqual(jobBody({ ...FORM, technicians: [peter, alex] }).Technicians, [5, 6])      // any number of people
+  assert.deepEqual(jobBody({ ...FORM, technicians: [peter, peter] }).Technicians, [5])        // each once
+  assert.deepEqual(jobBody({ ...FORM, technician: peter }).Technicians, [5])                  // a form saved before there could be several
+  assert.equal('Technicians' in jobBody({ ...FORM, technicians: [] }), false)
   assert.equal('Technicians' in jobBody(FORM), false)
   assert.equal('Technicians' in jobBody({ ...FORM, technician: null }), false)
-  const withTech = buildPlan({ ...FORM, technician: { id: 5, name: 'Peter Lin', type: 'employee' } }, SETUP, 3)[0]
+  const two = buildPlan({ ...FORM, technicians: [peter, alex] }, SETUP, 3)[0]
+  assert.deepEqual(two.facts.find(([l]) => l === 'Technicians'), ['Technicians', 'Peter Lin, Alex Admin'])
+  const withTech = buildPlan({ ...FORM, technicians: [peter] }, SETUP, 3)[0]
   assert.deepEqual(withTech.facts.find(([l]) => l === 'Technician'), ['Technician', 'Peter Lin'])
-  assert.equal(withTech.request().body.Technicians, 5)
+  assert.deepEqual(withTech.request().body.Technicians, [5])   // a list: Simpro refuses a bare number (422 "Technicians: Must be an array")
   const without = buildPlan(FORM, SETUP, 3)[0] // not mandatory: the plan builds
   assert.deepEqual(without.facts.find(([l]) => l === 'Technician'), ['Technician', 'None'])
 })
@@ -113,10 +120,21 @@ test('the relay: the staff list is only ID, name and type; a technician on a new
   for (const p of ['/companies/3/staff/5', '/companies/3/employees/', '/companies/3/employees/5', '/companies/3/contractors/']) assert.equal(allowed('get', p), false, p)
   for (const m of ['post', 'patch', 'delete', 'put']) assert.equal(allowed(m, base), false, m)
   const good = { Type: 'Service', Customer: 12, Site: 34, Description: '<p>Fault</p>' }
-  assert.equal(createWhy({ ...good, Technicians: 5 }), '')
+  assert.equal(createWhy({ ...good, Technicians: 5 }), '')      // a page opened before the list change
+  assert.equal(createWhy({ ...good, Technicians: [5] }), '')
+  assert.equal(createWhy({ ...good, Technicians: [5, 6, 7] }), '')   // several people
   assert.equal(createWhy(good), '')
-  for (const bad of [0, -1, 1.5, '5', null, [5], {}, true, 1e12]) assert.match(createWhy({ ...good, Technicians: bad }), /technician that is not a staff id/, J(bad))
+  for (const bad of [0, -1, 1.5, '5', null, [], [5, 5], [5, 0], ['5'], [[5]], Array.from({ length: 31 }, (_, i) => i + 1), {}, true, 1e12]) assert.match(createWhy({ ...good, Technicians: bad }), /technician that is not a staff id/, J(bad))
   assert.match(createWhy({ ...good, Technician: 5 }), /field that is not allowed/) // the deprecated name is not accepted
   assert.match(createWhy({ ...good, Salesperson: 5 }), /field that is not allowed/)
   assert.match(createWhy({ ...good, ProjectManager: 5 }), /field that is not allowed/)
+})
+
+test('the relay sends a new job\'s technician to Simpro as a list, whichever way the page sent it', () => {
+  const wrap = (body, method = 'post', path = '/companies/3/jobs/') => JSON.parse(vm.runInContext(`JSON.stringify(simproJobsCreateBody_(${J(method)}, ${J(path)}, ${J(body)}))`, ctx))
+  const b = { Type: 'Service', Customer: 12, Site: 34, Description: '<p>x</p>' }
+  assert.deepEqual(wrap({ ...b, Technicians: 5 }).Technicians, [5])            // an older page: a bare number becomes a list
+  assert.deepEqual(wrap({ ...b, Technicians: [5] }).Technicians, [5])          // already a list
+  assert.equal('Technicians' in wrap(b), false)
+  assert.deepEqual(wrap({ Technicians: [5, 6] }, 'patch', '/companies/3/jobs/77').Technicians, [5, 6])   // assigning on an existing job is untouched
 })

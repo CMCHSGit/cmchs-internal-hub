@@ -165,22 +165,25 @@ export function OptionSheet({ title, options, selected, onPick, onClose, default
 
 // ── The technician (optional) ──────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Simpro's staff, filtered as you type, with "No technician" first so the choice can always be undone. `you` marks the person signed in. */
-export function StaffSheet({ staff, selected, you, onPick, onClose }) {
+/** Simpro's staff, filtered as you type: tap each person to add or take them off (any number), "No technician" first so the choice can always be undone,
+ *  Done to close. `selected` is the chosen people; `you` marks the person signed in. */
+export function StaffSheet({ staff, selected, you, onToggle, onClear, onClose }) {
+  const chosen = new Set(selected.map((s) => s.id))
   const [q, setQ] = useState('')
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase()
     return t ? staff.filter((s) => s.name.toLowerCase().includes(t)) : staff
   }, [q, staff])
   return (
-    <Sheet title="Technician" onClose={onClose} search={staff.length > 8 ? { value: q, onChange: setQ, placeholder: 'Search staff by name', autoFocus: false } : null}>
+    <Sheet title="Technicians" onClose={onClose} search={staff.length > 8 ? { value: q, onChange: setQ, placeholder: 'Search staff by name', autoFocus: false } : null}>
       <ul className="sj-list">
-        <Row primary="No technician" sub="Leave it for the office to assign" selected={!selected} onClick={() => onPick(null)} />
+        <Row primary="No technician" sub="Leave it for the office to assign" selected={!selected.length} onClick={onClear} />
         {shown.map((s) => (
-          <Row key={s.id} primary={s.name} sub={[you?.id === s.id ? 'You' : '', s.type === 'contractor' ? 'Contractor' : ''].filter(Boolean).join(' · ')} selected={selected?.id === s.id} onClick={() => onPick(s)} />
+          <Row key={s.id} primary={s.name} sub={[you?.id === s.id ? 'You' : '', s.type === 'contractor' ? 'Contractor' : ''].filter(Boolean).join(' · ')} selected={chosen.has(s.id)} onClick={() => onToggle(s)} />
         ))}
       </ul>
       {!shown.length && <p className="sj-empty">No one matches “{q.trim()}”.</p>}
+      <div className="sj-actions"><button type="button" className="btn btn-primary" onClick={onClose}>Done{selected.length ? ` (${selected.length} chosen)` : ''}</button></div>
     </Sheet>
   )
 }

@@ -11,7 +11,7 @@ import { COMPANY_KEY, DEFAULT_COMPANY, SendError, listCompanies, makeCall } from
 import { makeBatchGet } from './search/bulk.js'
 import { DEFAULTS, friendly, loadSetup, loadStaff, matchStaff, pickDefault, runChecks } from './lookups.js'
 import { MAX_TEXT, MAX_TITLE, cleanTitle, hasWork, missing, preview, titleProblem } from './draft.js'
-import { buildPlan, describeRun, runPlan, settleRun } from './plan.js'
+import { buildPlan, describeRun, runPlan, settleRun, techsOf } from './plan.js'
 import { ReviewSheet } from './Review.jsx'
 import { CustomerSheet, OptionSheet, SiteSheet, StaffSheet } from './Sheets.jsx'
 import { readSetup, readStaff, writeSetup, writeStaff } from './setupCache.js'
@@ -110,10 +110,10 @@ function NewJob({ call, companyId, who }) {
     return () => { live = false }
   }, [call, companyId, staff])
   const me = useMemo(() => (staff && who ? matchStaff(staff, who)?.person || null : null), [staff, who])
-  const withTechnician = (f) => (me ? { ...f, technician: { id: me.id, name: me.name, type: me.type } } : f)
+  const withTechnician = (f) => (me ? { ...f, technicians: [{ id: me.id, name: me.name, type: me.type }] } : f)
   useEffect(() => {
-    // Only a form nobody has decided on: an explicit "No technician" is null, and stays that way.
-    if (me) setForm((f) => (f.technician === undefined ? withTechnician(f) : f))
+    // Only a form nobody has decided on: an explicit "No technician" is an empty list, and stays that way.
+    if (me) setForm((f) => (f.technicians === undefined && f.technician === undefined ? withTechnician(f) : f))
   }, [me]) // eslint-disable-line react-hooks/exhaustive-deps
   const [confirmDialog, confirm] = useConfirm()
   const startAgain = async () => {
@@ -211,9 +211,9 @@ function NewJob({ call, companyId, who }) {
           )
         })}
         <PickRow
-          label="Technician (optional)" value={form.technician?.name}
+          label="Technicians (optional)" value={techsOf(form).map((t) => t.name).join(', ')}
           placeholder={staffError ? 'Not available' : !staff ? 'Loading from Simpro…' : 'No technician'}
-          disabled={!staff} note={me && form.technician?.id === me.id ? <Badge tone="neutral">You</Badge> : null} error={staffError}
+          disabled={!staff} note={me && techsOf(form).some((t) => t.id === me.id) ? <Badge tone="neutral">You</Badge> : null} error={staffError}
           onClick={() => open('technician')}
         />
         {setupBusy && <p className="sj-hint"><span className="sj-dot" aria-hidden="true" /> Refreshing the lists from Simpro…</p>}
@@ -254,7 +254,7 @@ function NewJob({ call, companyId, who }) {
           <div><dt>Customer</dt><dd>{form.customer?.name || '—'}</dd></div>
           <div><dt>Site</dt><dd>{form.site?.name || '—'}</dd></div>
           {OPTION_FIELDS.map(({ key, label }) => <div key={key}><dt>{label}</dt><dd>{form[key]?.name || '—'}</dd></div>)}
-          <div><dt>Technician</dt><dd>{form.technician?.name || 'None'}</dd></div>
+          <div><dt>{techsOf(form).length > 1 ? 'Technicians' : 'Technician'}</dt><dd>{techsOf(form).map((t) => t.name).join(', ') || 'None'}</dd></div>
           <div><dt>Title</dt><dd>{cleanTitle(form.title) || '—'}</dd></div>
           <div><dt>Description</dt><dd>{preview(form.description) || '—'}</dd></div>
           <div><dt>Notes</dt><dd>{preview(form.notes) || 'None'}</dd></div>
@@ -282,7 +282,7 @@ function NewJob({ call, companyId, who }) {
       </details>
 
       {confirmDialog}
-      {sheet === 'technician' && staff && <StaffSheet staff={staff} selected={form.technician} you={me} onPick={(p) => { set('technician', p ? { id: p.id, name: p.name, type: p.type } : null); close() }} onClose={close} />}
+      {sheet === 'technician' && staff && <StaffSheet staff={staff} selected={techsOf(form)} you={me} onToggle={(p) => set('technicians', techsOf(form).some((t) => t.id === p.id) ? techsOf(form).filter((t) => t.id !== p.id) : [...techsOf(form), { id: p.id, name: p.name, type: p.type }])} onClear={() => set('technicians', [])} onClose={close} />}
       {sheet === 'review' && plan && <ReviewSheet plan={plan} run={run} running={running} onCreate={create} onDiscard={discardRun} onNew={newJob} onClose={close} />}
       {sheet === 'customer' && <CustomerSheet call={call} companyId={companyId} selected={form.customer} onPick={chooseCustomer} onClose={close} />}
       {sheet === 'site' && form.customer && <SiteSheet call={call} companyId={companyId} customer={form.customer} selected={form.site} onPick={pickSite} onClose={close} />}
