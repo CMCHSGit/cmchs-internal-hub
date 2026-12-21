@@ -16,11 +16,19 @@ export const JOB_TYPE = 'Service'
  * lets this tool add to a Pending job), and the technician (a Simpro staff id) if one was chosen: that is optional. No dates or status: Simpro's
  * own defaults apply.
  */
+/** The technicians chosen on the form, [{ id, name, type }], each person once: form.technicians, or form.technician in a form saved before there could be several. */
+export function techsOf(form) {
+  const list = Array.isArray(form?.technicians) ? form.technicians : form?.technician ? [form.technician] : []
+  const seen = new Set()
+  return list.filter((t) => t && t.id && !seen.has(t.id) && seen.add(t.id))
+}
+
 export function jobBody(form) {
   const body = { Type: JOB_TYPE, Name: cleanTitle(form.title), Customer: form.customer.ID, Site: form.site.id, Description: toHtml(form.description), Stage: 'Pending' }
   const notes = toHtml(form.notes)
   if (notes) body.Notes = notes
-  if (form.technician?.id) body.Technicians = form.technician.id
+  const techs = techsOf(form)
+  if (techs.length) body.Technicians = techs.map((t) => t.id)   // a list, even of one: a bare number is a 422 ("Technicians: Must be an array")
   return body
 }
 
@@ -46,7 +54,7 @@ export function buildPlan(form, setup, companyId) {
     {
       id: 'job', title: 'Create the job in Simpro',
       facts: [
-        ['Type', JOB_TYPE], ['Stage', 'Pending'], ['Title', cleanTitle(form.title)], ['Customer', form.customer.name], ['Site', form.site.name], ['Technician', form.technician?.name || 'None'],
+        ['Type', JOB_TYPE], ['Stage', 'Pending'], ['Title', cleanTitle(form.title)], ['Customer', form.customer.name], ['Site', form.site.name], [techsOf(form).length > 1 ? 'Technicians' : 'Technician', techsOf(form).map((t) => t.name).join(', ') || 'None'],
         ['Description', cleanText(form.description)], ['Notes', notes || 'None'],
       ],
       request: () => ({ method: 'POST', path: base, body: jobBody(form) }),

@@ -139,13 +139,13 @@ cd apps/simprojobs && npm test        # invented customers and sites only; nothi
 
 ## Technician (optional, on a new job)
 
-The New job form has an optional **Technician** (a Simpro staff member: employees and contractors, not plant). It starts on **the person signed in** when they are
+The New job form has an optional **Technicians** (any number of Simpro staff: employees and contractors, not plant). It starts on **the person signed in** when they are
 exactly one Simpro employee: their Microsoft name is matched to Simpro's staff names (words in any order, accents and case ignored), else the name part of their email
 (`peter.lin@…`); two employees with the same name, or none, means no guess and it starts empty. They can pick someone else or "No technician" (a cleared choice stays
-cleared). It goes in the create request as `Technicians` (the staff id; Simpro's docs give the job's technician as one staff id, so one person, not several).
+cleared). It goes in the create request as `Technicians`, **a list of staff ids** (a list even for one person: a bare number is refused by Simpro with 422 "Technicians: Must be an array"). The relay accepts a list of different ids, and still a bare number from a page opened before this changed (it wraps it).
 Not on the Edit screen yet: Simpro's docs describe a job's technicians as a list, and replacing it could drop people, so that waits for a look at a real job.
 - Relay: `GET /staff/` is read for the list with a whitelist of query pieces (columns `ID,Name,Type,TypeId` only, paging, ordering, staff type), never a staff member's own
-  record; `Technicians` is accepted on create as a whole-number id only. Needs the relay redeploy. Check Simpro shows how many staff were found and whether you were matched.
+  record; `Technicians` is accepted on create as a list of different whole-number ids (or one, from an older page). Needs the relay redeploy. Check Simpro shows how many staff were found and whether you were matched.
 
 ## Filtering jobs by technician (the Find tab)
 
