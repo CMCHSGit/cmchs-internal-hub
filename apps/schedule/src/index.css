@@ -433,6 +433,8 @@ button.wkw-main { cursor: pointer; }
 /* ════════════════════════════════════════════════════════════════════
    On call
    ════════════════════════════════════════════════════════════════════ */
+.oc-head { flex-wrap: wrap; }
+.oc-span { width: 220px; flex: 0 0 auto; }
 .oc-table { display: none; border: 1px solid var(--chs-black-40); border-radius: var(--radius-md); overflow: auto; }
 .oc-cards { display: flex; flex-direction: column; gap: 10px; }
 @media (min-width: 760px) { .oc-table { display: block; } .oc-cards { display: none; } }
