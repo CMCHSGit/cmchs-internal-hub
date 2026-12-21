@@ -79,7 +79,7 @@ function PcFolderSetup({ why, onClose }) {
         {error && <p className="pt-pc-error" role="alert">{error}</p>}
         {canCheck() && (
           <div className="pt-pc-check">
-            <p className="text-sm text-muted">Optional, Chrome and Edge: pick that same folder here as well, and the hub can tell you when a job’s folder isn’t on this PC, or when this folder has moved. It only looks at folder names.</p>
+            <p className="text-sm text-muted">Optional, Chrome and Edge: pick that same folder here as well, and the hub can tell you when a job’s folder isn’t on this PC, or when this folder has moved. The Test Bench uses it too, to find a customer’s folder. It only looks at folder names.</p>
             <Button size="sm" variant="secondary" onClick={link} disabled={busy}>{linked ? 'Pick the folder again' : 'Pick the folder'}</Button>
             {linked && !linked.matches && <p className="pt-pc-error">You picked “{linked.name}”, but the path ends in a different folder name. Check they are the same folder.</p>}
             {linked && linked.matches && <p className="text-sm">Checking is on for “{linked.name}”.</p>}

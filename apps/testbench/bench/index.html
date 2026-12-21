@@ -478,6 +478,7 @@ dl.kv dt{color:var(--text-muted)} dl.kv dd{margin:0;color:var(--text-strong);fon
           <span class="hint" id="startHint"></span>
         </div>
         <p class="hint" style="margin:10px 0 0">Press Enter to move to the next field. You can change these details at any time during the test.</p>
+        <p class="hint" style="margin:6px 0 0"><button class="btn quiet sm" id="custFolder" type="button">Copy the customer’s folder path</button> <span id="custFolderHint">for File Explorer: their customer files, EST reports and asset list.</span></p>
         <div hidden>
         </div>
       </div>
@@ -2061,7 +2062,9 @@ const Store = {
    folder can't be found later (moved, renamed, or not synced here). It is only ever text: nothing is opened from it. */
 /* PcPath begin */
 const PcPath = {
-  KEY: 'hub:pc-folder-testbench', BASE: 'hub:pc-folder-base',
+  KEY: 'hub:pc-folder-testbench', BASE: 'hub:pc-folder-base', WHERE: 'hub:pc-customer-where',
+  BENCH_REL: ['CMCHS Files', 'Service', 'Test Software', 'CHS Test Bench'],
+  CUSTOMERS_REL: ['CMCHS Files', 'Service', 'Customer Data'],   // then Human | Vet, Public | Private, the region or DHB, the customer
   /** A pasted Windows folder path, tidied: → { path } or { error }. The same rules as the hub's cleanPcPath (a test keeps them equal). */
   clean(input) {
     let t = String(input == null ? '' : input).trim().replace(/^["'“”‘’]+|["'“”‘’]+$/g, '').trim().replace(/\//g, '\\');
@@ -2083,8 +2086,41 @@ const PcPath = {
     try { localStorage.setItem(this.KEY, c.path); } catch { return { error: 'This browser wouldn’t keep it.' }; }
     return c;
   },
-  /** What the box starts with: the saved path, or the SharePoint library the hub was told about, to add the rest to. */
-  suggestion() { return this.get() || (this.read(this.BASE) ? this.read(this.BASE) + '\\' : ''); },
+  /** What the box starts with: the saved path, or, when the library's address is known, where the Test Bench folder is expected to be in it. */
+  suggestion() { const b = this.read(this.BASE); return this.get() || (b ? [b, ...this.BENCH_REL].join('\\') : ''); },
+  /** The folder names that fit a customer, best first: the exact name, then names that contain it or are contained in it (4+ letters). */
+  norm(s) { return String(s == null ? '' : s).toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim(); },
+  rank(names, customer) {
+    const c = this.norm(customer); if (!c) return [];
+    const exact = names.filter(n => this.norm(n) === c); if (exact.length) return exact;
+    return names.filter(n => { const x = this.norm(n); return x && Math.min(x.length, c.length) >= 4 && (x.includes(c) || c.includes(x)); })
+      .sort((a, b) => Math.abs(this.norm(a).length - c.length) - Math.abs(this.norm(b).length - c.length));
+  },
+  /** The library folder the person picked (here or in the hub's Projects: the same place), asking for it when `ask`. */
+  async library(ask) {
+    const open = () => new Promise((res, rej) => { const r = indexedDB.open('chs-pc-folder', 1); r.onupgradeneeded = () => r.result.createObjectStore('handles'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    const run = async (mode, fn) => { const db = await open(); try { return await new Promise((res, rej) => { const q = fn(db.transaction('handles', mode).objectStore('handles')); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); } finally { db.close(); } };
+    let h = null; try { h = await run('readonly', s => s.get('library')); } catch {}
+    if (!h && ask && typeof window.showDirectoryPicker === 'function') { h = await window.showDirectoryPicker({ id: 'chs-sharepoint-library', mode: 'read' }); try { await run('readwrite', s => s.put(h, 'library')); } catch {} }
+    if (!h) return null;
+    let p = 'prompt'; try { p = await h.queryPermission({ mode: 'read' }); if (p !== 'granted') p = await h.requestPermission({ mode: 'read' }); } catch { p = 'denied'; }
+    return p === 'granted' ? h : null;
+  },
+  async sub(dir, name) { for await (const [n, h] of dir.entries()) if (h.kind === 'directory' && this.norm(n) === this.norm(name)) return h; return null; },
+  async kids(dir) { const out = []; for await (const [n, h] of dir.entries()) if (h.kind === 'directory') out.push([n, h]); return out; },
+  /** The customer's folder under Customer Data › Human|Vet › Public|Private, which holds the regions and DHBs: looked for one level down, then in the
+      region folders. → { found: [{ rel, dir }], at: the Public/Private folder's names } (or throws NotFound when that folder isn't there). */
+  async findCustomer(lib, kind, access, customer) {
+    const at = [...this.CUSTOMERS_REL, kind, access];
+    let dir = lib;
+    for (const s of at) { const d = await this.sub(dir, s); if (!d) { const e = new Error(s + ' not found'); e.name = 'NotFoundError'; e.seg = s; throw e; } dir = d; }
+    const top = await this.kids(dir), found = [];
+    for (const [rn, rh] of top) { for (const n of this.rank((await this.kids(rh)).map(k => k[0]), customer)) found.push({ rel: [...at, rn, n], depth: 2 }); }
+    if (!found.length) for (const n of this.rank(top.map(k => k[0]), customer)) found.push({ rel: [...at, n], depth: 1 });
+    return { found, at, dir };
+  },
+  /** Keeps what was in the box when the folder was chosen (the suggestion, if it wasn't touched). A path that isn't valid is dropped. */
+  commit() { const t = this.last; this.last = ''; if (t && String(t).trim()) this.set(t); },
   async copy(text) { try { await navigator.clipboard.writeText(text); return true; } catch { return false; } },
   field() {
     return `<div style="margin-top:12px"><label for="pcPath" style="display:block;font-weight:600;margin-bottom:4px">Where it is on this PC (optional)</label>
@@ -2093,6 +2129,7 @@ const PcPath = {
   },
   wire(ov) {
     const inp = $('#pcPath', ov), note = $('#pcNote', ov); if (!inp || !note) return;
+    this.last = inp.value; inp.addEventListener('input', () => { this.last = inp.value; });
     const show = (msg, bad) => { note.textContent = msg; note.style.color = bad ? '#c0392b' : ''; };
     inp.addEventListener('change', () => { const r = this.set(inp.value); if (r.error) show(r.error, true); else if (r.path) inp.value = r.path; });
     const copy = $('#pcCopy', ov);
@@ -2104,6 +2141,48 @@ const PcPath = {
   },
 };
 /* PcPath end */
+
+/** "Copy the customer's folder path" on the start screen: finds the customer typed in the library folder on this PC (Customer Data › Human or Vet ›
+    Public or Private › region or DHB › customer) and copies its path for File Explorer, or the path of its EST reports folder. Reads folder names only. */
+const CustomerFolder = {
+  where() { let w = {}; try { w = JSON.parse(localStorage.getItem(PcPath.WHERE) || '{}'); } catch {} return { kind: w.kind === 'Vet' ? 'Vet' : 'Human', access: w.access === 'Private' ? 'Private' : 'Public' }; },
+  async copy() {
+    const typed = BenchOrders.customer();
+    const base = PcPath.read(PcPath.BASE);
+    if (!base) { dialog({ title: 'Where is your SharePoint folder?', body: '<p>The hub needs to know where the SharePoint library is on this PC, once. In <b>Projects</b>, open a job that has a Project folder link, click <b>Set up PC path</b> and paste the path of your library folder. Then this button works here too.</p>' }); return; }
+    const now = this.where();
+    const sel = (id, opts, cur) => `<select class="select" id="${id}" style="width:auto">${opts.map(o => `<option${o === cur ? ' selected' : ''}>${o}</option>`).join('')}</select>`;
+    const ask = await dialog({ title: 'Which customer folder?', body: `<p><label for="cfCust" style="display:block;font-weight:600;margin-bottom:4px">Customer</label><input class="input" id="cfCust" type="text" value="${esc(typed)}" placeholder="e.g. Waikato Hospital" autocomplete="off"></p><p class="muted" style="margin:0 0 6px">Looked for in <b>Service › Customer Data</b>.</p><p style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${sel('cfKind', ['Human', 'Vet'], now.kind)} ${sel('cfAccess', ['Public', 'Private'], now.access)}</p><p class="muted">Needs your SharePoint library folder to be picked once, so the Test Bench can look at its folder names (Chrome or Edge).</p>`,
+      collect: (ov) => ({ kind: $('#cfKind', ov).value, access: $('#cfAccess', ov).value, cust: $('#cfCust', ov).value.trim() }), focus: '#cfCust', enterNext: true, refuse: (d) => (d && d.cust ? '' : 'Enter the customer’s name.'),
+      buttons: [{ label: 'Cancel', value: false, cls: 'quiet', cancel: true }, { label: 'Find it', value: true }] });
+    if (!ask || !ask.value) return;
+    const w = ask.data, cust = w.cust; try { localStorage.setItem(PcPath.WHERE, JSON.stringify(w)); } catch {}
+    let lib = null;
+    try { lib = await PcPath.library(true); } catch (e) { if (e.name !== 'AbortError') toast('Couldn’t open that folder: ' + e.message, 4000); return; }
+    if (!lib) { toast('The browser wasn’t allowed to look at the library folder, or this browser can’t.', 5000); return; }
+    let r;
+    try { r = await PcPath.findCustomer(lib, w.kind, w.access, cust); }
+    catch (e) {
+      if (e.name === 'NotFoundError') { const p = [base, ...PcPath.CUSTOMERS_REL, w.kind, w.access].join('\\'); const ok = await dialog({ title: 'Folder not found', body: `<p>“${esc(e.seg || '')}” isn’t in the library folder you picked, so the path may have changed (moved, renamed or not synced), or you picked a different folder. Expected: <b>${esc(p)}</b></p>`, buttons: [{ label: 'Close', value: false, cls: 'quiet', cancel: true }, { label: 'Pick the library folder again', value: true }] }); if (ok) { try { await PcPath.library(true); } catch {} } return; }
+      toast('Couldn’t look in the library folder: ' + e.message, 5000); return;
+    }
+    const at = [base, ...r.at].join('\\');
+    if (!r.found.length) { toast(await PcPath.copy(at) ? `No folder for “${cust}” under ${w.kind} › ${w.access}. Copied that folder’s path instead.` : 'No folder found.', 7000); return; }
+    let pick = r.found[0];
+    if (r.found.length > 1) {
+      const list = r.found.slice(0, 6);
+      const v = await dialog({ title: 'Which one?', body: '<p>More than one folder fits. Choose the customer.</p>', buttons: [{ label: 'Cancel', value: null, cls: 'quiet', cancel: true }, ...list.map((f, i) => ({ label: f.rel.slice(r.at.length).join(' › '), value: i, cls: 'secondary' }))] });
+      if (v == null || v === false) return; pick = list[v];
+    }
+    let dir = r.dir; for (const s of pick.rel.slice(r.at.length)) dir = (await PcPath.sub(dir, s)) || dir;
+    const est = (await PcPath.kids(dir)).map(k => k[0]).find(n => /est/i.test(n) && /report/i.test(n));
+    const cust2 = [base, ...pick.rel].join('\\'), estPath = est ? cust2 + '\\' + est : '';
+    const which = estPath ? await dialog({ title: 'Copy which folder?', body: `<p><b>${esc(pick.rel[pick.rel.length - 1])}</b></p>`, buttons: [{ label: 'Cancel', value: null, cls: 'quiet', cancel: true }, { label: 'Customer folder', value: 'cust', cls: 'secondary' }, { label: est, value: 'est' }] }) : 'cust';
+    if (!which) return;
+    const out = which === 'est' ? estPath : cust2;
+    toast(await PcPath.copy(out) ? 'Copied. In File Explorer press Ctrl+L, paste and press Enter.' : 'The browser wouldn’t copy it.', 5000);
+  },
+};
 
 /* ======================= shared templates folder ======================= */
 /* Templates can live as JSON files in a shared folder (e.g. SharePoint \Service\Test Software\CHS Test Bench\Templates).
@@ -2162,7 +2241,8 @@ const Shared = {
     const go = await dialog({ title: 'Choose the CHS Test Bench folder', body: '<p>In the next window, open SharePoint and choose the <b>CHS Test Bench</b> folder:<br><b>Service › Test Software › CHS Test Bench</b></p><p>Templates are loaded from its <b>Templates</b> folder, and reports, results files and Ansur records are saved to its <b>Results</b> folder.</p><p class="muted">The browser asks once to let the Test Bench see and save files in that folder.</p>' + PcPath.field(),
       onOpen: (ov) => PcPath.wire(ov),
       buttons: [{ label: 'Cancel', value: false, cls: 'quiet', cancel: true }, { label: 'Choose folder', value: true }] });
-    if (!go) return;
+    if (!go) { PcPath.last = ''; return; }
+    PcPath.commit();
     let h;
     try { h = await window.showDirectoryPicker({ id: 'chs-test-bench-templates', mode: 'readwrite' }); }
     catch (e) { if (e.name !== 'AbortError') toast('Couldn’t open that folder: ' + e.message, 4000); return; }
@@ -6206,6 +6286,7 @@ const App = {
     $('#sumDownload').addEventListener('click', () => saveReportFiles(null, 'download'));
     $('#sumFolder').addEventListener('click', () => saveReportFiles(null, 'download', true));
     $('#dutFields').addEventListener('input', () => { BenchOrders.render(); Draft.save(); });
+    $('#custFolder').addEventListener('click', () => CustomerFolder.copy());
     $('#dutOrder').addEventListener('change', (e) => { e.target.dataset.touched = '1'; BenchOrders.hint(); Draft.save(); });
     $('#tplCollapse').addEventListener('click', () => { Collapsed.all('run', groupTemplates(Store.templates).map(g => g[0]), true); this.refreshRunPicker(); });
     $('#tplExpand').addEventListener('click', () => { Collapsed.all('run', [], false); this.refreshRunPicker(); });

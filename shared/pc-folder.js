@@ -14,6 +14,9 @@
 
 export const BASE_KEY = 'hub:pc-folder-base'       // the SharePoint library on this PC
 export const BENCH_KEY = 'hub:pc-folder-testbench' // the CHS Test Bench folder on this PC (used by the Test Bench)
+/* Where things are in the SharePoint library ("Cass & CHS SharePoint - Documents"). The Test Bench keeps its own copy of these (a test keeps them equal). */
+export const BENCH_REL = ['CMCHS Files', 'Service', 'Test Software', 'CHS Test Bench']
+export const CUSTOMERS_REL = ['CMCHS Files', 'Service', 'Customer Data'] // then Human | Vet, then Public | Private, then the region or DHB, then the customer
 export const MAX_PATH = 259                         // Windows stops opening folders past this many characters
 
 const BAD_CHARS = /[<>:"|?*\u0000-\u001f]/
