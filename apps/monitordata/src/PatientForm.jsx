@@ -1,11 +1,11 @@
 /* The Patient tab, as Mindray's "Patient Mgt.": every field editable (the export's name, medical ID and weight to
-   start with), BSA worked out from height and weight, the export date, and a comment. "Save details" writes them to
+   start with), BSA worked out (from height and weight, or for dogs and cats from weight), the export date, and a comment. "Save details" writes them to
    a small file in the patient's folder on this computer (save.js); nothing is sent anywhere. Below the form, what
    the export holds. */
 import { useEffect, useRef, useState } from 'react'
 import { FileUp, RotateCcw, Save } from 'lucide-react'
 import { Button } from '../../../shared/ui/index.jsx'
-import { FIELDS, bsa, dayOfMonitor, fmtDay, showValue, DETAILS_FILE } from './patient.js'
+import { FIELDS, bsa, bsaMethod, isVetType, dayOfMonitor, fmtDay, showValue, DETAILS_FILE } from './patient.js'
 import { bodyUnit, useSetup } from './setup.js'
 import { fmtSpan, fmtTime } from './format.js'
 import { esc, printDoc, printHtml } from './printdoc.js'
@@ -22,7 +22,7 @@ export default function PatientForm({ x, pt, who, onChange, dirty, onSave, onUnd
   const before = FIELDS.filter(f => f.key !== 'comment' && f.key !== 'doctor')
   const area = FIELDS.find(f => f.key === 'comment')
   const doctor = FIELDS.find(f => f.key === 'doctor')
-  const bsaVal = bsa(pt.height, pt.weight)
+  const bsaVal = bsa(pt.height, pt.weight, pt.type)
   const c = x.combined
 
   const about = [
@@ -44,7 +44,7 @@ export default function PatientForm({ x, pt, who, onChange, dirty, onSave, onUnd
   }
   const build = () => {
     const rows = [...before, doctor].map(f => [f.label, shown(f)])
-    rows.splice(rows.findIndex(r => r[0] === 'Blood type') + 1, 0, ['BSA (m²)', bsaVal])
+    rows.splice(rows.findIndex(r => r[0] === 'Blood type') + 1, 0, ['BSA (m²)', bsaVal && isVetType(pt.type) ? `${bsaVal} (from weight, Meeh formula)` : bsaVal])
     rows.push(['Export date', exportDay(x.exported)])
     const dl = (list) => `<dl>${list.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v) || '&nbsp;'}</dd>`).join('')}</dl>`
     return printDoc({
@@ -59,7 +59,7 @@ export default function PatientForm({ x, pt, who, onChange, dirty, onSave, onUnd
       <div className="md-pm-grid">
         <div className="md-pm-fields">
           {before.map(field)}
-          <div className="md-pm-row"><span className="md-pm-l">BSA (m²)</span><output className="md-pm-ro" title="Worked out from height and weight (DuBois formula); it can't be typed in, as on Mindray's screen">{bsaVal}</output></div>
+          <div className="md-pm-row"><span className="md-pm-l">BSA (m²)</span><output className="md-pm-ro" title={`${bsaMethod(pt.type)}. It can't be typed in.`}>{bsaVal}</output></div>
           {field(doctor)}
           <div className="md-pm-row"><span className="md-pm-l">Export date</span><output className="md-pm-ro" title="The export date saved in the patient's details. Blank when the export came straight from the monitor, as in Mindray's software">{exportDay(x.exported)}</output></div>
         </div>
@@ -76,6 +76,9 @@ export default function PatientForm({ x, pt, who, onChange, dirty, onSave, onUnd
         <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={e => { const f = e.target.files[0]; e.target.value = ''; if (f) onLoadFile(f) }} />
         <span className={'md-pm-status' + (dirty ? ' md-pm-dirty' : '')} role="status">{dirty ? 'Unsaved changes' : status}</span>
       </div>
+      <p className="md-fine">
+        Patient type is read as a {setup.monitor === 'vet' ? 'vet' : 'human'} uMEC12 saves it ({setup.monitor === 'vet' ? 'Canine, Feline, Other' : 'ADU, PED, NEO'}): the export doesn’t say which kind of monitor it came from, so <b>Setup</b> does.
+      </p>
       <p className="md-fine">
         Changes are kept only when you choose <b>Save details</b>: they go in a small file ({DETAILS_FILE}) in this patient’s folder on {customer ? 'your' : 'this'} computer, and come back whenever the folder is opened here.
         The monitor’s export itself isn’t changed, and nothing is sent to {customer ? 'us' : 'CMCHS'} or anyone else.
@@ -103,7 +106,9 @@ function Field({ f, value, onChange, setup, doctors }) {
     control = (
       <select id={id} value={value} onChange={e => onChange(e.target.value)}>
         <option value="">–</option>
-        {f.options.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        {groupsOf(f.options).map(([g, opts]) => g
+          ? <optgroup key={g} label={g}>{opts.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</optgroup>
+          : opts.map(([k, l]) => <option key={k} value={k}>{l}</option>))}
         {value && !f.options.some(([k]) => k === value) && <option value={value}>{value}</option>}
       </select>
     )
@@ -123,6 +128,17 @@ function Field({ f, value, onChange, setup, doctors }) {
     control = <input id={id} type="text" value={value} maxLength={f.key === 'address' ? 400 : 200} onChange={e => onChange(e.target.value)} autoComplete="off" />
   }
   return <div className="md-pm-row"><label className="md-pm-l" htmlFor={id}>{f.label}</label>{control}</div>
+}
+
+/** A select's options in their groups (Human / Vet for patient type), in order; [['', options]] when not grouped. */
+function groupsOf(options) {
+  const out = []
+  for (const o of options) {
+    const g = o[2] || ''
+    if (!out.length || out[out.length - 1][0] !== g) out.push([g, []])
+    out[out.length - 1][1].push(o)
+  }
+  return out
 }
 
 /** Height or weight: stored metric to one decimal, typed and shown in the unit chosen in Setup. */

@@ -150,7 +150,7 @@ export default function App({ incoming = null }) {
   const pid = x?.pid
   const rec = (pid != null && edits[pid]) || null
   const cur = rec?.cur || NO_EDITS
-  const exported = useMemo(() => fromExport(x?.info), [x])
+  const exported = useMemo(() => fromExport(x?.info, setup.monitor), [x, setup.monitor])
   const pt = useMemo(() => mergeDetails(exported, cur.details), [exported, cur.details])
   const who = x ? whoOf(pt, x.folder) : ''
   const hidden = useMemo(() => new Set(cur.hidden), [cur.hidden])
@@ -262,6 +262,7 @@ export default function App({ incoming = null }) {
               <Activity size={40} aria-hidden />
               <h2>Open a uMEC12’s patient data</h2>
               <p>Drop the <b>PAT</b> folder the monitor exported to a USB stick here, or one patient’s folder inside it. Mindray’s <b>Patient Data Management and Review</b> keeps the same folders in its <b>DATA\PAT</b> folder.</p>
+              <p className="md-fine">Works with human and vet uMEC12 monitors alike: their exports are the same.</p>
               <Button iconLeft={<FolderOpen size={16} />} onClick={openFolder} disabled={!!busy}>Open a folder</Button>
               {typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function' && (
                 <button type="button" className="md-linkbtn" onClick={() => dirRef.current.click()}>Choose with the file chooser instead</button>

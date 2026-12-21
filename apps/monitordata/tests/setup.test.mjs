@@ -28,6 +28,9 @@ test('a stored setup is cleaned: unknown units, colours and sizes fall back to t
   assert.deepEqual(s.colours, { ecg: '#00ff00' })
   assert.equal(s.atm, 760); assert.equal(s.hospital.length, 120); assert.deepEqual(s.order, ['HR'])
   assert.deepEqual(cleanSetup(null), DEFAULT_SETUP)
+  assert.equal(s.monitor, 'human') // a human monitor unless the person chose vet
+  assert.equal(cleanSetup({ monitor: 'vet' }).monitor, 'vet')
+  assert.equal(cleanSetup({ monitor: 'horse' }).monitor, 'human')
 })
 
 test('trend parameters in the person’s order, the rest after in their own order', () => {

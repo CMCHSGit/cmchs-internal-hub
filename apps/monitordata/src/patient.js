@@ -21,7 +21,7 @@ export const FIELDS = [
   { key: 'medicalId', label: 'Medical ID', kind: 'text' },
   { key: 'name', label: 'Name', kind: 'text' },
   { key: 'gender', label: 'Gender', kind: 'select', options: [['male', 'Male'], ['female', 'Female']] },
-  { key: 'type', label: 'Patient type', kind: 'select', options: [['ADU', 'Adult (ADU)'], ['PED', 'Paediatric (PED)'], ['NEO', 'Neonate (NEO)']] },
+  { key: 'type', label: 'Patient type', kind: 'select', options: [['ADU', 'Adult (ADU)', 'Human'], ['PED', 'Paediatric (PED)', 'Human'], ['NEO', 'Neonate (NEO)', 'Human'], ['CANINE', 'Canine', 'Vet'], ['FELINE', 'Feline', 'Vet'], ['OTHER', 'Other animal', 'Vet']] },
   { key: 'birthday', label: 'Birthday', kind: 'date' },
   { key: 'admitDate', label: 'Admit date', kind: 'date' },
   { key: 'pace', label: 'Paced', kind: 'select', options: [['off', 'Off'], ['on', 'On']] },
@@ -38,16 +38,27 @@ const KEYS = new Set(FIELDS.map(f => f.key))
 const MAX_LEN = { comment: 4000, address: 400 }
 
 /**
+ * The patient type the export's number stands for. A vet uMEC12 stores its categories in the same field, with the same
+ * numbers, as a human one (Canine as ADU's 0, Feline as PED's 1: test animals, 21-Dec-2026), and nothing in the export
+ * says which kind of monitor wrote it (Mindray's own software shows a dog as ADU). So Setup says which this is: `monitor`
+ * 'human' or 'vet'. Numbers not matched on either yet give ''.
+ */
+const TYPE_CODES = { human: { 0: 'ADU', 1: 'PED' }, vet: { 0: 'CANINE', 1: 'FELINE' } }
+export const typeFromCode = (code, monitor = 'human') => (code == null ? '' : TYPE_CODES[monitor === 'vet' ? 'vet' : 'human'][code] || '')
+
+/**
  * What the monitor's export already says, as the form's starting values: only fields matched to PDMR's Patient Mgt.
  * (records.js parseInfo). PDMR leaves the rest blank for these exports (birthday, admit date…), and so does this.
+ * `monitor`: Setup's 'human' or 'vet', for the patient type.
  */
-export function fromExport(info) {
+export function fromExport(info, monitor = 'human') {
   const num = (v) => (v != null ? v.toFixed(1) : '')
   return {
     name: info?.name || '',
     medicalId: info?.medicalId || '',
     gender: info?.gender || '',
-    type: info?.type || '',
+    type: info?.typeCode !== undefined ? typeFromCode(info.typeCode, monitor) : info?.type || '',
+    pace: info?.pace || '',
     height: num(info?.height),
     weight: num(info?.weight),
   }
@@ -70,14 +81,29 @@ export function diffDetails(exported, merged) {
   return out
 }
 
+/** The vet monitor's patient categories (the uMEC12 Vet: Canine, Feline, Other); the rest are human. */
+export const isVetType = (type) => type === 'CANINE' || type === 'FELINE' || type === 'OTHER'
+/** Meeh's constant K for the vet formula, by category; Other has no single one. */
+const MEEH_K = { CANINE: 10.1, FELINE: 10.0 }
+
 /**
- * Body surface area in m², from height (cm) and weight (kg), DuBois and DuBois: 0.007184 × W^0.425 × H^0.725, to six
- * places as PDMR shows it (170 cm, 70 kg: 1.809708 on its screen, 21-Dec-2026). Read-only. '' until both are given.
+ * Body surface area in m², to six places as PDMR shows it. Read-only; '' until the figures it needs are given.
+ * - Human (or type not set): DuBois and DuBois, 0.007184 × W^0.425 × H^0.725 from weight (kg) and height (cm), as PDMR
+ *   (170 cm, 70 kg: 1.809708 on its screen, 21-Dec-2026). PDMR uses this for animals too (it has no vet categories).
+ * - Canine and Feline: Meeh's formula from weight alone, K × W^(2/3) ÷ 100 (W in kg), K = 10.1 dog, 10.0 cat.
+ * - Other animal: '' (no one formula fits every species).
  */
-export function bsa(heightCm, weightKg) {
+export function bsa(heightCm, weightKg, type = '') {
   const h = parseFloat(heightCm), w = parseFloat(weightKg)
+  if (isVetType(type)) return MEEH_K[type] && w > 0 ? (MEEH_K[type] * Math.pow(w, 2 / 3) / 100).toFixed(6) : ''
   if (!(h > 0 && w > 0)) return ''
   return (0.007184 * Math.pow(w, 0.425) * Math.pow(h, 0.725)).toFixed(6)
+}
+/** How BSA was worked out for this patient type, for the field's tooltip and printouts. */
+export function bsaMethod(type = '') {
+  if (type === 'OTHER') return 'Not worked out for other animals: no one formula fits every species'
+  if (isVetType(type)) return `Worked out from weight (Meeh formula, K = ${MEEH_K[type]} for ${type === 'CANINE' ? 'dogs' : 'cats'})`
+  return 'Worked out from height and weight (DuBois formula, as on Mindray’s screen)'
 }
 
 /** The name, medical ID or folder: how a patient is called on screen, in file names and printouts. */

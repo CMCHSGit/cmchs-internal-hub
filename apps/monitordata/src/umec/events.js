@@ -17,14 +17,14 @@
    16-bit samples padded with 0x5555 (0xCDCD in newer software). */
 import { i16, i32, u16, u32, looksLikeTime, text } from './bin.js'
 import { readRecord } from './desp.js'
-import { paramFor, digitsFor } from './labels.js'
+import { PARAMS, paramFor, digitsFor } from './labels.js'
 
 const PAD = new Set([0x5555, 0xcdcd]) // unused sample space: 0x5555 in older software, 0xCDCD in newer
 
 /* Priority, as Mindray's viewer names it. A parameter alarm keeps it in field 2 (3 = MED); an arrhythmia event's
-   field 2 is always 3, and its priority is field 133 (6 = HIGH: ASYSTOLE, 17-Dec-2026). Only values seen on
-   Mindray's screen are named; any other prints as its number. */
-const LEVELS = { alarm: { 3: 'MED' }, arr: { 6: 'HIGH' } }
+   field 2 is always 3, and its priority is field 133 (6 = HIGH: ASYSTOLE, 17-Dec-2026; 7 = HIGH: VFIB/VTAC,
+   21-Dec-2026). Only values seen on Mindray's screen are named; any other prints as its number. */
+const LEVELS = { alarm: { 3: 'MED' }, arr: { 6: 'HIGH', 7: 'HIGH' } }
 /** HIGH / MED / LOW for an event, or '' when its number has not been matched yet. */
 export const priorityOf = (e) => (e && LEVELS[e.kind]?.[e.level]) || ''
 /** The priority's name, or "Level n" for one not matched yet. `e` is an event (or, as before, a parameter alarm's number). */
@@ -33,13 +33,13 @@ export function levelName(e) {
   return priorityOf(ev) || (ev.level == null ? '' : `Level ${ev.level}`)
 }
 
-/** Arrhythmia names matched against Mindray's Alarm Review (code 1 = ASYSTOLE, 17-Dec-2026); others show their code. */
-export const ARR_NAMES = { 1: 'ASYSTOLE' }
+/** Arrhythmia names matched against Mindray's Alarm Review (1 = ASYSTOLE, 17-Dec-2026; 2 = VFIB/VTAC, 21-Dec-2026); others show their code. */
+export const ARR_NAMES = { 1: 'ASYSTOLE', 2: 'VFIB/VTAC' }
 
 /**
  * Whether Mindray's Alarm Review lists this event. It leaves out arrhythmia events whose priority (field 133) is not
  * one of its levels: codes 22 and 23, field 133 = 3, were missing from its list for two test patients (17 and
- * 21-Dec-2026) while ASYSTOLE (6 = HIGH) and every parameter alarm were there.
+ * 21-Dec-2026) while ASYSTOLE (6 = HIGH), VFIB/VTAC (7 = HIGH) and every parameter alarm were there.
  */
 export const listedByMindray = (e) => !!e && (e.kind !== 'arr' || !!priorityOf(e))
 
@@ -51,6 +51,24 @@ export function typeOf(e) {
   if (e.kind === 'arr') return 'ARR Analysis'
   const head = (e.text || '').split(/[\s-]/)[0]
   return TYPE_OF[head] || TYPE_OF[head.replace(/\d+$/, '')] || 'Other'
+}
+
+/**
+ * A parameter alarm's limit in its parameter's own units: `{ value, digits, unit, group }`. The record keeps it in the
+ * monitor's scale (a T2 low limit of 36.0 °C is 360, a test animal, 21-Dec-2026), so it is scaled as that parameter's
+ * readings are; null when the parameter its message names isn't known, rather than show a number that may be ×10.
+ */
+export function limitOf(e, mods) {
+  if (!e || e.kind !== 'alarm' || e.limit == null) return null
+  const head = (e.text || '').split(/\s/)[0]
+  const known = PARAMS.find(p => !p.nibp && (p.label === head || p.key === head))
+  if (!known) return null
+  for (const m of mods || []) {
+    if (m.type !== known.type) continue
+    const prm = m.params.find(q => q.id === known.id)
+    if (prm?.scale > 0) return { value: e.limit / prm.scale, digits: digitsFor(prm.scale), unit: known.unit, group: known.group }
+  }
+  return null
 }
 
 function slots(b, desp) {
