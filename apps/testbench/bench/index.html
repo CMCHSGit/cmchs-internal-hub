@@ -2054,6 +2054,57 @@ const Store = {
 };
 
 
+/* ======================= the folders' place on this PC ======================= */
+/* The browser's folder window can't be sent to a folder, but it takes a pasted path in its address bar. So the CHS Test Bench folder's
+   path on this PC is asked for once, kept (this browser's localStorage, the same one the hub uses: "Copy PC path" in Projects keeps the
+   SharePoint library's address the same way, hub shared/pc-folder.js), offered to copy when the folder has to be chosen, and shown if the
+   folder can't be found later (moved, renamed, or not synced here). It is only ever text: nothing is opened from it. */
+/* PcPath begin */
+const PcPath = {
+  KEY: 'hub:pc-folder-testbench', BASE: 'hub:pc-folder-base',
+  /** A pasted Windows folder path, tidied: → { path } or { error }. The same rules as the hub's cleanPcPath (a test keeps them equal). */
+  clean(input) {
+    let t = String(input == null ? '' : input).trim().replace(/^["'“”‘’]+|["'“”‘’]+$/g, '').trim().replace(/\//g, '\\');
+    if (/^\\\\/.test(t)) return { error: 'That is a network address. Paste the folder’s path on this PC, which starts with the drive, like C:\\Users\\…' };
+    if (!/^[A-Za-z]:\\/.test(t)) return { error: 'Paste the full path, starting with the drive, like C:\\Users\\…' };
+    const segs = t.slice(3).split('\\').filter(Boolean);
+    if (!segs.length) return { error: 'That is a whole drive. Paste the path of the folder itself.' };
+    for (const s of segs) {
+      if (s === '.' || s === '..' || /[<>:"|?*\u0000-\u001f]/.test(s) || /[. ]$/.test(s) || /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i.test(s)) return { error: `“${s}” can’t be part of a Windows folder path.` };
+    }
+    return { path: t.slice(0, 1).toUpperCase() + ':\\' + segs.join('\\') };
+  },
+  read(key) { try { return this.clean(localStorage.getItem(key) || '').path || ''; } catch { return ''; } },
+  get() { return this.read(this.KEY); },
+  /** Keeps a pasted path (an empty box forgets it). → { path } or { error }. */
+  set(input) {
+    if (!String(input || '').trim()) { try { localStorage.removeItem(this.KEY); } catch {} return { path: '' }; }
+    const c = this.clean(input); if (c.error) return c;
+    try { localStorage.setItem(this.KEY, c.path); } catch { return { error: 'This browser wouldn’t keep it.' }; }
+    return c;
+  },
+  /** What the box starts with: the saved path, or the SharePoint library the hub was told about, to add the rest to. */
+  suggestion() { return this.get() || (this.read(this.BASE) ? this.read(this.BASE) + '\\' : ''); },
+  async copy(text) { try { await navigator.clipboard.writeText(text); return true; } catch { return false; } },
+  field() {
+    return `<div style="margin-top:12px"><label for="pcPath" style="display:block;font-weight:600;margin-bottom:4px">Where it is on this PC (optional)</label>
+      <div style="display:flex;gap:8px"><input id="pcPath" type="text" spellcheck="false" autocomplete="off" style="flex:1;min-width:0" placeholder="C:\\Users\\…" value="${esc(this.suggestion())}"><button type="button" class="btn secondary sm" id="pcCopy">Copy</button></div>
+      <p class="muted" id="pcNote" style="margin:6px 0 0">Copy the folder’s path from File Explorer’s address bar and paste it here once. Paste it into the address bar of the next window to get straight there. It is remembered on this PC, so if the folder can’t be found later the Test Bench can say where it was.</p></div>`;
+  },
+  wire(ov) {
+    const inp = $('#pcPath', ov), note = $('#pcNote', ov); if (!inp || !note) return;
+    const show = (msg, bad) => { note.textContent = msg; note.style.color = bad ? '#c0392b' : ''; };
+    inp.addEventListener('change', () => { const r = this.set(inp.value); if (r.error) show(r.error, true); else if (r.path) inp.value = r.path; });
+    const copy = $('#pcCopy', ov);
+    if (copy) copy.addEventListener('click', async () => {
+      const c = this.clean(inp.value); if (c.error) { show(c.error, true); return; }
+      this.set(c.path); inp.value = c.path;
+      toast(await this.copy(c.path) ? 'Path copied. Paste it into the folder window’s address bar.' : 'The browser wouldn’t copy it.');
+    });
+  },
+};
+/* PcPath end */
+
 /* ======================= shared templates folder ======================= */
 /* Templates can live as JSON files in a shared folder (e.g. SharePoint \Service\Test Software\CHS Test Bench\Templates).
    A page opened from disk can't read other files by itself, so the folder is picked once with the browser's folder picker;
@@ -2108,7 +2159,8 @@ const Shared = {
     if (v === 'forget') { await DB.delKV('sharedDir'); await DB.delKV('benchDir'); this.dir = this.root = null; this.state = 'none'; this.count = 0; this.render(); toast('Shared folder disconnected. Templates already loaded stay on this PC.'); }
   },
   async choose() {
-    const go = await dialog({ title: 'Choose the CHS Test Bench folder', body: '<p>In the next window, open SharePoint and choose the <b>CHS Test Bench</b> folder:<br><b>Service › Test Software › CHS Test Bench</b></p><p>Templates are loaded from its <b>Templates</b> folder, and reports, results files and Ansur records are saved to its <b>Results</b> folder.</p><p class="muted">The browser asks once to let the Test Bench see and save files in that folder.</p>',
+    const go = await dialog({ title: 'Choose the CHS Test Bench folder', body: '<p>In the next window, open SharePoint and choose the <b>CHS Test Bench</b> folder:<br><b>Service › Test Software › CHS Test Bench</b></p><p>Templates are loaded from its <b>Templates</b> folder, and reports, results files and Ansur records are saved to its <b>Results</b> folder.</p><p class="muted">The browser asks once to let the Test Bench see and save files in that folder.</p>' + PcPath.field(),
+      onOpen: (ov) => PcPath.wire(ov),
       buttons: [{ label: 'Cancel', value: false, cls: 'quiet', cancel: true }, { label: 'Choose folder', value: true }] });
     if (!go) return;
     let h;
@@ -2178,7 +2230,7 @@ const Shared = {
       if (!quiet || added || updated || removed) toast(added || updated || removed ? `Shared templates: ${added} new, ${updated} updated${removed ? `, ${removed} removed` : ''}` : 'Shared templates are up to date');
       if (problems.length && !quiet) dialog({ title: 'Some files were skipped', body: `<ul style="margin:0;padding-left:20px">${problems.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` });
     } catch (e) {
-      this.state = e.name === 'NotAllowedError' || e.name === 'SecurityError' ? 'needs-permission' : 'error'; this.error = e.message;
+      this.state = e.name === 'NotAllowedError' || e.name === 'SecurityError' ? 'needs-permission' : (e.name === 'NotFoundError' || e.name === 'TypeMismatchError') ? 'missing' : 'error'; this.error = e.message;   // missing: moved, renamed or not synced here
       log('er', 'APP', 'Shared templates folder: ' + e.message);
     }
     this.render(); App.refreshRunPicker(); if (!$('#view-templates').hidden) Builder.renderAll();
@@ -2224,12 +2276,18 @@ const Shared = {
     if (st) st.innerHTML = this.state === 'published' ? `Templates from the hub: ${this.count}. This browser can’t use the shared SharePoint folder, so these are read-only copies (change them in Chrome or Edge).` : this.state === 'unsupported' ? '' : !this.access ? 'No shared templates folder set. Choose one to load the team’s templates from SharePoint.'
       : this.state === 'needs-permission' ? `Shared folder <b>${name}</b>: click <i>Shared templates folder</i> to load the latest templates.`
       : this.state === 'loading' ? `Checking <b>${name}</b> for templates…`
+      : this.state === 'missing' ? `Shared folder <b>${name}</b> can’t be found. It may have been moved or renamed, or isn’t synced on this PC.`
       : this.state === 'error' ? `Shared folder <b>${name}</b> couldn’t be read: ${esc(this.error)}`
       : `Shared folder <b>${name}</b>: ${this.count} template${this.count === 1 ? '' : 's'}${this.last ? `, checked ${esc(this.last.toLocaleTimeString('en-NZ', { hour: '2-digit', minute: '2-digit' }))}` : ''}.`;
     if (bn) {
+      const was = PcPath.get();
       bn.innerHTML = this.access && this.state === 'needs-permission'
-        ? `<div class="banner info" style="margin-bottom:14px">${icon('layers')}<div style="flex:1">Load the latest templates from the shared folder <b>${name}</b>?</div><button type="button" class="btn secondary sm" id="sharedLoad">Load templates</button></div>` : '';
+        ? `<div class="banner info" style="margin-bottom:14px">${icon('layers')}<div style="flex:1">Load the latest templates from the shared folder <b>${name}</b>?</div><button type="button" class="btn secondary sm" id="sharedLoad">Load templates</button></div>`
+        : this.access && this.state === 'missing'
+          ? `<div class="banner warn" style="margin-bottom:14px">${icon('alert')}<div style="flex:1">The shared folder <b>${name}</b> can’t be found any more. It may have been moved or renamed, or OneDrive hasn’t synced it on this PC. Templates already loaded stay here, and reports are downloaded until it is chosen again.${was ? ` It was at <b>${esc(was)}</b>.` : ''}</div>${was ? '<button type="button" class="btn quiet sm" id="sharedCopyOld">Copy that path</button>' : ''}<button type="button" class="btn secondary sm" id="sharedRechoose">Choose it again</button></div>` : '';
       $('#sharedLoad')?.addEventListener('click', () => this.connect());
+      $('#sharedRechoose')?.addEventListener('click', () => this.choose());
+      $('#sharedCopyOld')?.addEventListener('click', async () => toast(await PcPath.copy(was) ? 'Path copied. Paste it into File Explorer’s address bar to look for the folder.' : 'The browser wouldn’t copy it.'));
     }
     this.renderTpl();
   },
@@ -4933,7 +4991,7 @@ async function saveReportFiles(run, mode = 'download', change = false) {
       if (keep) { offerToHub(name, blob, true); continue; }
       if (dir) {
         try { const to = /\.pdf$/i.test(name) ? await dir.getDirectoryHandle('PDF reports', { create: true }) : dir; const w = await (await to.getFileHandle(name, { create: true })).createWritable(); await w.write(blob); await w.close(); }   // the PDFs in a folder of their own
-        catch (e) { log('er', 'RUN', `${name} couldn’t be written to ${dir.name} (${e.name || 'Error'}: ${e.message}); downloaded instead`); download(name, blob); fell++; }   // e.g. the browser's security check on the file
+        catch (e) { log('er', 'RUN', `${name} couldn’t be written to ${dir.name} (${e.name || 'Error'}: ${e.message}); downloaded instead`); download(name, blob); fell++; if (e && e.name === 'NotFoundError') DB.delKV('saveDir').catch(() => {}); }   // the folder has gone: ask for one next time   // e.g. the browser's security check on the file
       } else download(name, blob);
     }
     if (keep && !run.reportSaved) {   // remembered, so a later change of name (Edit details) saves them again under it
@@ -5948,6 +6006,15 @@ const Results = {
     this.cached = h; await DB.putKV('resultsDir', h);
     return h;
   },
+  isGone(e) { return !!e && (e.name === 'NotFoundError' || e.name === 'TypeMismatchError'); },
+  /** The folder reports go to isn't there any more (moved, renamed, or not synced on this PC). The stale folder is forgotten so the next save
+      asks again, and the person is told, with where it was if they gave its path. What was being saved has been downloaded instead. */
+  async lost() {
+    if (Shared.root) { Shared.state = 'missing'; Shared.error = ''; Shared.render(); }   // the CHS Test Bench folder itself: the banner offers to choose it again
+    else { this.cached = null; try { await DB.delKV('resultsDir'); } catch {} }
+    const was = PcPath.get();
+    toast('The Results folder can’t be found. It may have been moved or renamed, or isn’t synced on this PC, so this was downloaded instead.' + (was ? ` It was at ${was}.` : '') + ' Choose the folder again to save there.', 10000);
+  },
   async freeName(dir, name) {
     const m = name.match(/^(.*?)(\.[^.]+)?$/);
     for (let i = 2; i < 200; i++) { const n = `${m[1]} (${i})${m[2] || ''}`; try { await dir.getFileHandle(n); } catch { return n; } }
@@ -5955,9 +6022,9 @@ const Results = {
   },
   /** Save a file to the Results folder (or download it). `make` builds the Blob; it runs after the folder is sorted out. */
   async save(name, make) {
-    let dir = null; try { dir = await this.folder(); } catch (e) { log('er', 'APP', 'Results folder: ' + e.message); }
+    let dir = null, gone = false; try { dir = await this.folder(); } catch (e) { log('er', 'APP', 'Results folder: ' + e.message); if (this.isGone(e)) { gone = true; await this.lost(); } }
     const blob = await make();
-    if (!dir) { download(name, blob); offerToHub(name, blob); log('in', 'RUN', `Downloaded ${name}`); toast(`Downloaded ${name}`); return; }
+    if (!dir) { download(name, blob); offerToHub(name, blob); log('in', 'RUN', `Downloaded ${name}`); if (!gone) toast(`Downloaded ${name}`); return; }
     let out = name, exists = false;
     try { await dir.getFileHandle(name); exists = true; } catch {}
     if (exists) {
@@ -5971,7 +6038,8 @@ const Results = {
       offerToHub(out, blob); log('in', 'RUN', `Saved ${out} to the Results folder`); toast(`Saved to Results: ${out}`, 3500);
     } catch (e) {
       log('er', 'RUN', `Couldn’t write ${out} to the Results folder (${e.message}); downloaded instead`);
-      download(out, blob); offerToHub(out, blob); toast('Couldn’t save to the Results folder, so it was downloaded instead', 4500);
+      download(out, blob); offerToHub(out, blob);
+      if (this.isGone(e)) await this.lost(); else toast('Couldn’t save to the Results folder, so it was downloaded instead', 4500);
     }
   },
 };

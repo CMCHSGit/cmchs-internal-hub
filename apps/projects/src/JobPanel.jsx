@@ -14,6 +14,7 @@ import {
 } from './model.js'
 import { loanPlace, matchModel } from './feed.js'
 import { customerFor } from './customers.js'
+import PcFolder from './PcFolder.jsx'
 
 const TABS = [['details', 'Details'], ['equipment', 'Equipment'], ['notes', 'Notes & actions'], ['comments', 'Comments'], ['history', 'History']]
 
@@ -67,6 +68,7 @@ export default function JobPanel({ job, onClose }) {
               <FolderOpen size={22} aria-hidden="true" /> Project folder
             </a>
           )}
+          {folderHref && <PcFolder link={job.links.project} toast={ui.toast} />}
           {editors.length > 0 && (
             <div className="pt-editing">{editors.map((p) => p.name.split(' ')[0]).join(' and ')} {editors.length === 1 ? 'has' : 'have'} this job open too. Changes show for everyone as they're made.</div>
           )}
