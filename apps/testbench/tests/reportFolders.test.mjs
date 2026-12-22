@@ -111,3 +111,13 @@ test('the folder window’s id is one Chrome accepts, whatever the customer is c
   assert.notEqual(a, b, 'two long names that start the same still get their own')
   assert.ok(!read('../src/ReportFolders.jsx').includes('chs-bench-cust-') && read('../src/ReportFolders.jsx').includes('id: pickerId(called)'), 'the Report folders tab uses the same id')
 })
+
+test('the pages import every report-folder helper they use (a missing one stopped the Report folders tab, 21 to 23 Dec 2026)', () => {
+  const helpers = [...read('../src/reportFolders.js').matchAll(/export (?:async )?function (\w+)/g)].map((m) => m[1])
+  assert.ok(helpers.includes('folderKey') && helpers.length > 8)
+  for (const page of ['../src/ReportFolders.jsx', '../src/Reports.jsx']) {
+    const src = read(page), from = (src.match(/import \{([^}]*)\} from '\.\/reportFolders\.js'/) || [])[1] || ''
+    const have = from.split(',').map((x) => x.trim())
+    for (const name of helpers) if (new RegExp(`(?<![\\w.])${name}\\(`).test(src)) assert.ok(have.includes(name), `${page} uses ${name} without importing it`)
+  }
+})
