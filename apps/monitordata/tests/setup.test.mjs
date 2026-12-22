@@ -13,13 +13,25 @@ test('units convert only where Mindray’s Setup offers it, and back again', () 
   assert.equal(f.unit, '°F'); assert.equal(f.f(37), 98.6); assert.ok(Math.abs(f.back(98.6) - 37) < 1e-9)
   const k = converter('mmHg', 'NIBP', withUnits({ nibp: 'kPa' }))
   assert.equal(k.unit, 'kPa'); assert.equal(k.f(120).toFixed(1), '16.0')
-  assert.equal(converter('mmHg', 'IBP', withUnits({ nibp: 'kPa' })).changed, false) // NIBP's unit isn't IBP's
+  assert.equal(converter('mmHg', 'IBP', withUnits({ nibp: 'kPa', ibp: 'mmHg' })).changed, false) // NIBP's unit isn't IBP's
   const pc = converter('mmHg', 'CO2', cleanSetup({ units: { co2: '%' }, atm: 760 }))
   assert.equal(pc.f(38).toFixed(1), '5.0')
   assert.equal(converter('bpm', 'ECG', withUnits({ temp: '°F' })).changed, false)
   assert.equal(bodyUnit('height', withUnits({ height: 'inch' })).f(254), 100)
   assert.equal(bodyUnit('weight', withUnits({ weight: 'lb' })).f(45.359237).toFixed(1), '100.0')
   assert.equal(bodyUnit('weight', DEFAULT_SETUP).unit, 'kg')
+})
+
+test('Mindray’s other units (IBP, gas, CCO SVR) convert the same way', () => {
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 0.01, `${a} is not ${b}`)
+  const ibp = converter('mmHg', 'IBP', withUnits({ ibp: 'cmH2O' }))
+  assert.equal(ibp.unit, 'cmH2O'); near(ibp.f(100), 135.95); near(ibp.back(ibp.f(87)), 87)
+  near(converter('%', 'AG O2', withUnits({ agO2: 'kPa' })).f(21), 21.28) // 21 % of 760 mmHg
+  assert.equal(converter('%', 'AG CO2', withUnits({ agCo2: '%' })).changed, false)
+  near(converter('Ds/cm5', 'CCO', withUnits({ svr: 'kPa·s/L' })).f(1200), 120)
+  // a setup kept before these units existed gets their defaults, and other groups are left alone
+  assert.equal(cleanSetup({ units: { nibp: 'kPa' } }).units.ibp, DEFAULT_SETUP.units.ibp)
+  assert.equal(converter('mmHg', 'Other', withUnits({ nibp: 'kPa', ibp: 'kPa' })).changed, false)
 })
 
 test('a stored setup is cleaned: unknown units, colours and sizes fall back to the defaults', () => {

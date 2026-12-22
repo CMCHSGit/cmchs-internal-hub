@@ -24,11 +24,27 @@
 .md-alert { margin: 8px 14px 0; flex: none; }
 .md-busy { display: flex; align-items: center; gap: 8px; padding: 8px 14px; color: var(--text-muted); flex: none; }
 
-.md-start { flex: 1; display: grid; place-items: center; padding: 24px 14px; overflow: auto; }
+.md-start { flex: 1; display: grid; place-items: center; align-content: safe center; gap: 14px; padding: 24px 14px; overflow: auto; }
 .md-drop { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 560px; padding: 32px; text-align: center; background: var(--surface-card); border: 2px dashed var(--border-hairline); border-radius: 12px; }
 .md-drop > svg { color: var(--chs-purple); }
 .md-drop h2 { margin: 0; font: var(--type-h3); }
 .md-drop p { margin: 0; }
+
+/* The patient folder (Folder.jsx) */
+.md-home { display: flex; gap: 14px; width: 100%; max-width: 560px; box-sizing: border-box; padding: 18px 22px; background: var(--surface-card); border: 1px solid var(--border-hairline); border-radius: 12px; }
+.md-home > svg { flex: none; color: var(--chs-purple); }
+.md-home-text { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.md-home h2 { margin: 0; font: var(--type-h4); overflow-wrap: anywhere; }
+.md-home p { margin: 0; }
+.md-folder { margin-bottom: 10px; padding: 8px 12px; background: var(--surface-subtle); border-radius: 8px; }
+.md-folder-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.md-folder-row > svg { flex: none; color: var(--chs-purple); }
+.md-folder-row .md-fine, .md-remember { margin: 0; }
+.md-remember { margin-top: 4px; }
+.md-new { margin-left: 8px; padding: 0 7px; border-radius: 999px; background: var(--chs-purple); color: #fff; font: var(--weight-semibold) 11px/1.6 var(--font-body); }
+.md-import { max-height: 46vh; margin: 8px 0; }
+.md-setup-folder { overflow-wrap: anywhere; }
+.md-setup-more > summary { cursor: pointer; font-weight: var(--weight-semibold); color: var(--text-strong); }
 
 .md-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .md-tabs { display: flex; gap: 2px; padding: 6px 14px 0; overflow-x: auto; background: var(--surface-subtle); border-bottom: 1px solid var(--border-subtle); flex: none; }
@@ -188,6 +204,7 @@
 .md-setup-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--text-body); }
 .md-setup-row > span { display: inline-flex; align-items: center; gap: 6px; }
 .md-setup-row input[type=text], .md-setup-row input[type=number], .md-setup-row select { padding: 4px 6px; border: 1px solid var(--border-hairline); border-radius: 6px; background: var(--surface-card); color: var(--text-body); font: inherit; }
+.md-setup-row select { width: auto; min-width: 9em; }
 .md-setup-row input[type=text] { flex: 1; max-width: 340px; }
 .md-setup-row input[type=number] { width: 6em; }
 .md-setup-row input[type=color] { width: 44px; height: 28px; padding: 0 2px; border: 1px solid var(--border-hairline); border-radius: 6px; background: var(--surface-card); }

@@ -26,7 +26,7 @@ export async function itemsFromHandle(root) {
   return { items, dirs }
 }
 
-/** Items from a drop (files and/or folders): `{ items, dirs }`. Must be called inside the drop event, before any await. */
+/** Items from a drop (files and/or folders): `{ items, dirs, root }` (`root`: the folder's handle when one folder was dropped). Must be called inside the drop event, before any await. */
 export function itemsFromDrop(dataTransfer) {
   const list = [...(dataTransfer.items || [])].filter(it => it.kind === 'file')
   // Both are asked for now, while the drop is still live; the handles are used if the browser gives them for everything.
@@ -38,13 +38,14 @@ export function itemsFromDrop(dataTransfer) {
     if (hs.length && hs.every(Boolean)) {
       try {
         const items = [], dirs = new Map()
+        const root = hs.length === 1 && hs[0].kind === 'directory' ? hs[0] : null // one folder: it can be read again (Refresh)
         for (const h of hs) {
           if (h.kind === 'file') { items.push({ file: await h.getFile(), path: h.name }); continue }
           const r = await itemsFromHandle(h)
           items.push(...r.items)
           r.dirs.forEach((v, k) => dirs.set(k, v))
         }
-        return { items, dirs }
+        return { items, dirs, root }
       } catch { /* a folder the browser won't open this way: read it the older way below */ }
     }
     if (!entries.length) return { items: itemsFromInput(plain), dirs: new Map() }

@@ -6,9 +6,10 @@
 
    This is patient information. The export is read in this browser tab's memory: never uploaded, never sent
    anywhere, never cached. What the person edits is kept only if they choose Save details, in a small file in the
-   patient's folder on their own computer (patient.js, save.js); closing the tab or "Close" forgets the rest. */
+   patient's folder on their own computer (patient.js, save.js); closing the tab or "Close" forgets the rest. They can
+   also name a patient folder on their computer (folder.js): this browser remembers which folder, not what is in it. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Activity, FolderOpen, Lock, Moon, Save, Settings2, Sun, X } from 'lucide-react'
+import { Activity, FolderCheck, FolderOpen, Lock, Moon, Save, Settings2, Sun, X } from 'lucide-react'
 import { Alert, Button, Logo, Spinner, useConfirm } from '../../../shared/ui/index.jsx'
 import { currentTheme, setTheme } from '../../../shared/tool-chrome.js'
 import { CUSTOMER_APPROVED, isCustomer, useEdition } from './edition.js'
@@ -19,6 +20,8 @@ import { parseInfo } from './umec/records.js'
 import { itemsFromDrop, itemsFromHandle, itemsFromInput, readItem, readText } from './files.js'
 import { DETAILS_FILE, belongsTo, detailsFileText, diffDetails, emptyEdits, fmtStamp, fromExport, mergeDetails, readDetailsFile, sameEdits, whoOf } from './patient.js'
 import { saveDetailsFile } from './save.js'
+import { allow, canKeepFolder, folderProblem, forgetFolder, keepFolder, keptFolder, pickFolder, refreshPatients, refreshText } from './folder.js'
+import { FolderBar, FolderCard, ImportDialog } from './Folder.jsx'
 import { SetupContext, cleanSetup, loadSetup, storeSetup } from './setup.js'
 import { nowText } from './printdoc.js'
 import TrendView, { defaultView } from './TrendView.jsx'
@@ -48,7 +51,7 @@ async function readSavedDetails(list) {
     try {
       const r = readDetailsFile(await readText(it))
       const about = await exportAbout(p)
-      if (!belongsTo(r.about, about)) { out[p.id] = { cur: emptyEdits(), saved: emptyEdits(), warning: `The ${DETAILS_FILE} in this folder was saved for another patient (folder ${r.about.folder || '?'}), so it isn’t used. Saving here will replace it.` }; continue }
+      if (!belongsTo(r.about, about)) { out[p.id] = { cur: emptyEdits(), saved: emptyEdits(), warning: `The ${DETAILS_FILE} in this folder was saved for another patient${r.about.folder && r.about.folder !== p.folder ? ` (folder ${r.about.folder})` : ''}, so it isn’t used. Saving here will replace it.` }; continue }
       out[p.id] = { cur: r.edits, saved: r.edits, how: 'file', savedAt: r.saved }
     } catch (e) {
       out[p.id] = { cur: emptyEdits(), saved: emptyEdits(), warning: `The ${DETAILS_FILE} in this folder couldn’t be used: ${e.message}` }
@@ -59,7 +62,10 @@ async function readSavedDetails(list) {
 
 /** `incoming`: files the Log Viewer's start page sorted out for this reader (apps/logreader/src/LogViewer.jsx), `{ items, label }`. */
 export default function App({ incoming = null }) {
-  const [found, setFound] = useState(null) // { list, label, dirs }
+  // { list, label, dirs, root (the folder's handle, when the browser gave one), home (it is the patient folder), nextId, fresh (ids), checked }
+  const [found, setFound] = useState(null)
+  const [home, setHome] = useState(null) // the remembered patient folder's handle
+  const [importing, setImporting] = useState(false)
   const [summaries, setSummaries] = useState({})
   const [edits, setEdits] = useState({}) // pid → { cur, saved, how, savedAt, name, warning }
   const [x, setX] = useState(null) // the open patient
@@ -79,6 +85,8 @@ export default function App({ incoming = null }) {
   const customer = isCustomer(useEdition())
   const setSetup = useCallback((s) => { const c = cleanSetup(s); setSetupState(c); storeSetup(c) }, [])
   const setupValue = useMemo(() => ({ setup, setSetup }), [setup, setSetup])
+
+  useEffect(() => { if (canKeepFolder()) keptFolder().then(h => setHome(cur => cur || h)) }, [])
 
   const dirty = (pid) => { const r = edits[pid]; return !!r && !sameEdits(r.cur, r.saved) }
   const dirtyCount = Object.keys(edits).filter(dirty).length
@@ -106,20 +114,23 @@ export default function App({ incoming = null }) {
     } finally { setBusy('') }
   }, [])
 
-  const ingest = useCallback(async (items, label, dirs = new Map()) => {
+  const summarise = async (list) => {
+    const out = {}
+    for (const p of list) out[p.id] = await summarisePatient(p, readItem).catch(() => ({ error: 'Could not be read' }))
+    return out
+  }
+  const ingest = useCallback(async (items, label, { dirs = new Map(), root = null, home: isHome = false } = {}) => {
     if (!(await okToDrop())) return
     setError(''); setNotice(''); setX(null); setView(null); setEdits({})
     const list = findPatients(items)
-    if (!list.length) { setFound(null); setError(`No uMEC12 patient data was found in that (${items.length.toLocaleString('en-NZ')} files looked at). Choose the PAT folder the uMEC12 exported, or one patient’s folder inside it.`); return }
-    setFound({ list, label, dirs }); setSummaries({})
+    // the patient folder opens even when it is empty: it is where the exports are about to go
+    if (!list.length && !isHome) { setFound(null); setError(`No uMEC12 patient data was found in that (${items.length.toLocaleString('en-NZ')} files looked at). Choose the PAT folder the uMEC12 exported, or one patient’s folder inside it.`); return }
+    setFound({ list, label, dirs, root, home: isHome, nextId: list.length, fresh: new Set(), checked: nowText() }); setSummaries({})
+    if (isHome) setTab('list')
     setEdits(await readSavedDetails(list))
-    if (list.length === 1) { setTab('trends'); await open(list[0]); return }
+    if (list.length === 1 && !isHome) { setTab('trends'); await open(list[0]) }
     setBusy('Reading the patient list…')
-    try {
-      const out = {}
-      for (const p of list) out[p.id] = await summarisePatient(p, readItem).catch(() => ({ error: 'Could not be read' }))
-      setSummaries(out)
-    } finally { setBusy('') }
+    try { setSummaries(await summarise(list)) } finally { setBusy('') }
   }, [open, dirtyCount]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (incoming) ingest(incoming.items, incoming.label) }, [incoming]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -132,17 +143,70 @@ export default function App({ incoming = null }) {
   const openFolder = async () => {
     if (typeof window.showDirectoryPicker !== 'function') { dirRef.current.click(); return }
     let h
-    try { h = await window.showDirectoryPicker({ id: 'umec12-export', mode: 'read' }) } catch (e) {
-      if (e?.name !== 'AbortError') setError('Your browser wouldn’t open that folder this way (it may hold system files, like Mindray’s folder under Program Files). Drag the folder onto this page, or use “Choose with the file chooser”.')
+    try { h = await pickFolder('umec12-export') } catch (e) {
+      setError('Your browser wouldn’t open that folder this way (it may hold system files, like Mindray’s folder under Program Files). Drag the folder onto this page, or use “Choose with the file chooser”.')
       return
     }
-    setBusy('Looking through the folder…')
-    try { const { items, dirs } = await itemsFromHandle(h); await ingest(items, h.name, dirs) } catch (e) { setError(e.message || 'That folder could not be read.') } finally { setBusy(b => (b === 'Looking through the folder…' ? '' : b)) }
+    if (h) await openHandle(h, !!home && !!(await home.isSameEntry?.(h)))
+  }
+  const LOOKING = 'Looking through the folder…'
+  /** Opens a folder from its handle; `isHome` when it is the patient folder. */
+  const openHandle = async (h, isHome = false) => {
+    setError('')
+    try {
+      if (!(await allow(h))) { setError(`Your browser wasn’t allowed to open “${h.name}”. Try again and choose Allow.`); return }
+      setBusy(LOOKING)
+      const { items, dirs } = await itemsFromHandle(h)
+      await ingest(items, h.name, { dirs, root: h, home: isHome })
+    } catch (e) { setError(folderProblem(e, h.name)) } finally { setBusy(b => (b === LOOKING ? '' : b)) }
+  }
+  /** Makes a folder the patient folder (null forgets it), and opens it unless it is the one showing. */
+  const changeHome = async (h) => {
+    setError(''); setNotice('')
+    if (!h) { await forgetFolder(); setHome(null); setFound(f => f && { ...f, home: false }); setNotice('The patient folder is forgotten. Nothing in it was changed.'); return }
+    try { await keepFolder(h) } catch { setNotice(`This browser wouldn’t remember “${h.name}” (a private window doesn’t), so choose it again next time.`) }
+    setHome(h)
+    if (found?.root && await found.root.isSameEntry?.(h)) { setFound(f => f && { ...f, home: true }); return }
+    setFound(f => f && { ...f, home: false })
+    await openHandle(h, true)
+  }
+  const chooseHome = async () => {
+    try { const h = await pickFolder(); if (h) await changeHome(h) } catch (e) { setError(`Your browser wouldn’t open that folder: ${e.message || e}`) }
+  }
+  /** Reads the open folder again: new patients are added; the open patient and unsaved changes stay unless their files changed. */
+  const refresh = async (before = '') => {
+    const f = found
+    if (!f?.root) return
+    setError(''); setNotice('')
+    try {
+      if (!(await allow(f.root))) { setError(`Your browser wasn’t allowed to open “${f.root.name}”. Try again and choose Allow.`); return }
+      setBusy('Looking for new patients…')
+      const { items, dirs } = await itemsFromHandle(f.root)
+      const r = refreshPatients(f.list, findPatients(items), f.nextId)
+      const lost = f.list.filter(p => dirty(p.id) && !r.kept.has(p.id)).length
+      if (lost && !(await confirm({
+        title: 'Refresh and lose unsaved changes?',
+        message: `${lost === 1 ? 'A patient has' : `${lost} patients have`} unsaved changes, but the files in ${lost === 1 ? 'that folder' : 'those folders'} have been changed or taken away since you opened them. Refreshing forgets those changes. Cancel to save them first.`,
+        confirmLabel: 'Refresh', danger: true,
+      }))) return
+      const details = await readSavedDetails(r.list)
+      const news = await summarise(r.list.filter(p => !r.kept.has(p.id)))
+      setFound(cur => cur && { ...cur, list: r.list, dirs, nextId: r.nextId, fresh: new Set(r.added.map(p => p.id)), checked: nowText() })
+      setSummaries(m => ({ ...Object.fromEntries(Object.entries(m).filter(([id]) => r.kept.has(Number(id)))), ...news }))
+      // edits not saved yet, or saved somewhere other than the folder, stay as they are; the rest is as the folder has it
+      setEdits(m => Object.fromEntries(r.list.map(p => {
+        const mine = r.kept.has(p.id) ? m[p.id] : null
+        const keep = mine && (!sameEdits(mine.cur, mine.saved) || mine.how === 'picker' || mine.how === 'download')
+        return [p.id, keep ? mine : details[p.id] || mine]
+      }).filter(([, v]) => v)))
+      if (x && !r.kept.has(x.pid)) { setX(null); setView(null); setPicked(null) }
+      setNotice([before, before && !r.changed.length && !r.gone.length ? '' : refreshText(r, f.root.name)].filter(Boolean).join(' '))
+    } catch (e) { setError(folderProblem(e, f.root.name)) } finally { setBusy('') }
   }
   const dropFiles = (e) => {
     e.preventDefault(); setDrag(false)
     setBusy('Looking through what you dropped…')
-    itemsFromDrop(e.dataTransfer).then(({ items, dirs }) => ingest(items, 'what you dropped', dirs)).catch(err => setError(err.message || 'That could not be read.')).finally(() => setBusy(''))
+    itemsFromDrop(e.dataTransfer).then(({ items, dirs, root }) => ingest(items, root?.name || 'what you dropped', { dirs, root })).catch(err => setError(err.message || 'That could not be read.')).finally(() => setBusy(''))
   }
   const over = (e) => { if (e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); setDrag(true) } }
 
@@ -170,7 +234,7 @@ export default function App({ incoming = null }) {
 
   /** Saves a patient's edits in their folder (or where the person chooses). */
   const save = async (id, next = null) => {
-    const p = found?.list[id]
+    const p = found?.list.find(q => q.id === id)
     if (!p) return false
     const r = edits[id] || { cur: emptyEdits(), saved: emptyEdits() }
     const snapshot = next || r.cur
@@ -224,7 +288,8 @@ export default function App({ incoming = null }) {
   useEffect(() => { document.title = x ? `${who} · uMEC12 Patient Data` : 'uMEC12 Patient Data' }, [x, who])
   const colours = Object.fromEntries(Object.entries(setup.colours).map(([k, v]) => ['--md-' + k, v]))
   const list = found?.list || []
-  const listView = <PatientList list={list} summaries={summaries} edits={edits} onOpen={(p) => { open(p); if (tab === 'list') setTab('details') }} onHide={hidePatient} onRestore={restorePatient} busy={!!busy || saving} openId={pid} />
+  const folderBar = found?.root ? <FolderBar name={found.root.name} isHome={found.home} checked={found.checked} busy={!!busy || saving} onRefresh={() => refresh()} onImport={() => setImporting(true)} onKeep={canKeepFolder() ? () => changeHome(found.root) : null} /> : null
+  const listView = <PatientList top={folderBar} fresh={found?.fresh} list={list} summaries={summaries} edits={edits} onOpen={(p) => { open(p); if (tab === 'list') setTab('details') }} onHide={hidePatient} onRestore={restorePatient} busy={!!busy || saving} openId={pid} />
 
   // data-working: opened patient data exists only in this tab, so the app must not reload onto a new version under it (shared/updateGuard.js).
   return (
@@ -242,6 +307,7 @@ export default function App({ incoming = null }) {
           <span className="md-spacer" />
           <span className="md-actions">
             {x && dirty(pid) && <Button size="sm" iconLeft={<Save size={16} />} onClick={() => save(pid)} disabled={saving} title="Save this patient’s edited details in their folder">{saving ? 'Saving…' : 'Save details'}</Button>}
+            {home && found && !found.home && <Button variant="secondary" size="sm" iconLeft={<FolderCheck size={16} />} onClick={() => openHandle(home, true)} disabled={!!busy} title={`Open the patient folder (${home.name})`}>Patient folder</Button>}
             <Button variant="secondary" size="sm" iconLeft={<FolderOpen size={16} />} onClick={openFolder} disabled={!!busy}>Open folder</Button>
             <Button variant="ghost" size="sm" iconLeft={<Settings2 size={16} />} onClick={() => setShowSetup(true)}>Setup</Button>
             {(x || found) && <Button variant="ghost" size="sm" iconLeft={<X size={16} />} onClick={close}>Close</Button>}
@@ -254,13 +320,14 @@ export default function App({ incoming = null }) {
         {x && rec?.warning && <Alert tone="warning" className="md-alert">{rec.warning}</Alert>}
         {busy && <div className="md-busy" role="status"><Spinner size={18} /> {busy}</div>}
 
-        {!x && found && found.list.length > 1 ? (
+        {!x && found ? (
           <div className="md-main"><div className="md-body">{listView}</div></div>
         ) : !x ? (
           <div className="md-start">
+            {canKeepFolder() && <FolderCard home={home} busy={!!busy} onOpen={() => openHandle(home, true)} onChoose={chooseHome} onForget={() => changeHome(null)} />}
             <div className="md-drop">
               <Activity size={40} aria-hidden />
-              <h2>Open a uMEC12’s patient data</h2>
+              <h2>{canKeepFolder() ? 'Or open an export from anywhere' : 'Open a uMEC12’s patient data'}</h2>
               <p>Drop the <b>PAT</b> folder the monitor exported to a USB stick here, or one patient’s folder inside it. Mindray’s <b>Patient Data Management and Review</b> keeps the same folders in its <b>DATA\PAT</b> folder.</p>
               <p className="md-fine">Works with human and vet uMEC12 monitors alike: their exports are the same.</p>
               <Button iconLeft={<FolderOpen size={16} />} onClick={openFolder} disabled={!!busy}>Open a folder</Button>
@@ -279,7 +346,7 @@ export default function App({ incoming = null }) {
             <div className="md-tabs md-noprint" role="tablist">
               {TABS.map(([id, label]) => (
                 <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
-                  {label}{id === 'list' && list.length > 1 ? <span className="md-count">{list.length}</span> : ''}{id === 'alarms' && xv.alarms.length + xv.arr.length ? <span className="md-count">{xv.alarms.length + xv.arr.length}</span> : ''}{id === 'nibp' && x.nibp.length ? <span className="md-count">{x.nibp.length}</span> : ''}{id === 'details' && dirty(pid) ? <span className="md-count md-count-dirty" title="Unsaved changes">•</span> : ''}
+                  {label}{id === 'list' && (list.length > 1 || found?.home) ? <span className="md-count">{list.length}</span> : ''}{id === 'alarms' && xv.alarms.length + xv.arr.length ? <span className="md-count">{xv.alarms.length + xv.arr.length}</span> : ''}{id === 'nibp' && x.nibp.length ? <span className="md-count">{x.nibp.length}</span> : ''}{id === 'details' && dirty(pid) ? <span className="md-count md-count-dirty" title="Unsaved changes">•</span> : ''}
                 </button>
               ))}
             </div>
@@ -297,7 +364,8 @@ export default function App({ incoming = null }) {
             {customer && <p className="md-foot">For reviewing recorded monitor data only, not for diagnosis or treatment decisions. Times are the monitor’s own clock.</p>}
           </div>
         )}
-        {showSetup && <SetupDialog setup={setup} onSave={setSetup} onClose={() => setShowSetup(false)} />}
+        {showSetup && <SetupDialog setup={setup} home={home} onSave={setSetup} onHome={changeHome} onClose={() => setShowSetup(false)} />}
+        {importing && found?.root && <ImportDialog root={found.root} list={list} onClose={() => setImporting(false)} onDone={(n) => { setImporting(false); refresh(`${n} ${n === 1 ? 'patient' : 'patients'} imported.`) }} />}
         {confirmDialog}
       </div>
     </SetupContext.Provider>

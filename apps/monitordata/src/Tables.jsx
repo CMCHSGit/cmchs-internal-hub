@@ -141,7 +141,8 @@ export function patientRow(p, s = {}, edits = emptyEdits()) {
   return { p, gone: !!edits.gone, name: d.name, medicalId: d.medicalId, office: d.office, doctor: d.doctor, comment: d.comment, exported: s.exported ?? null, admit: d.admitDate, from: s.from, to: s.to, error: s.error }
 }
 
-export function PatientList({ list, summaries, edits, onOpen, onHide, onRestore, busy, openId }) {
+/** `top`: what goes above the list (the folder and its Refresh, Folder.jsx); `fresh`: ids of the patients the last Refresh added. */
+export function PatientList({ list, summaries, edits, onOpen, onHide, onRestore, busy, openId, top = null, fresh = new Set() }) {
   const customer = isCustomer(useEdition())
   const { setup } = useSetup()
   const [q, setQ] = useState(NO_SEARCH)
@@ -192,13 +193,14 @@ export function PatientList({ list, summaries, edits, onOpen, onHide, onRestore,
           <Button variant="ghost" size="sm" className="md-q-open" iconLeft={<Search size={15} />} onClick={() => setPanel(true)}>Search</Button>
         )}
         <div className="md-plist-main">
+          {top}
           <div className="md-table-wrap">
             <table className="md-table">
               <thead><tr>{head.map(h => <th key={h}>{h}</th>)}<th><span className="sr-only">Delete</span></th></tr></thead>
               <tbody>
                 {rows.map(r => (
                   <tr key={r.p.id} tabIndex={0} className={(r.p.id === openId ? 'on' : '') + (r.gone ? ' md-gone' : '')} onClick={() => !busy && !r.gone && onOpen(r.p)} onKeyDown={e => e.key === 'Enter' && !busy && !r.gone && onOpen(r.p)}>
-                    <td>{r.name || <span className="md-fine">{r.error || 'No name entered'}</span>}</td>
+                    <td>{r.name || <span className="md-fine">{r.error || 'No name entered'}</span>}{fresh.has(r.p.id) && <span className="md-new">New</span>}</td>
                     <td>{r.medicalId}</td>
                     <td>{r.office}</td>
                     <td>{r.doctor}</td>
@@ -215,7 +217,7 @@ export function PatientList({ list, summaries, edits, onOpen, onHide, onRestore,
                     </td>
                   </tr>
                 ))}
-                {!rows.length && <tr><td colSpan={head.length + 1} className="md-fine">No patient matches the search.</td></tr>}
+                {!rows.length && <tr><td colSpan={head.length + 1} className="md-fine">{all.length ? (searching || !gone.length ? 'No patient matches the search.' : 'Every patient here has been deleted from the list. Tick “Show deleted” to see them.') : 'No patients in this folder yet.'}</td></tr>}
               </tbody>
             </table>
           </div>

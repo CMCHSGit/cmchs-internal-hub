@@ -176,9 +176,13 @@ export function readDetailsFile(text) {
   return { edits: { details, hidden, names, gone: !!j.removedFromList }, about, saved: str(j.saved, 40) }
 }
 
-/** Whether a details file was saved for this export: the folder or the medical ID must match (either can be renamed on its own). */
+/** Whether a details file was saved for this export: the folder or the medical ID must match (the folder can be renamed).
+ * Monitors start their folder numbers again, so another patient's export can be copied over an older one with the same
+ * number, leaving the older one's details file in it: a different medical ID, or name, means it isn't theirs. */
 export function belongsTo(about, exportAbout) {
   if (!about.folder && !about.medicalId) return true
+  const differ = (k) => !!about[k] && !!exportAbout[k] && about[k] !== exportAbout[k]
+  if (differ('medicalId') || (differ('name') && !(about.medicalId && about.medicalId === exportAbout.medicalId))) return false
   return (!!about.folder && about.folder === exportAbout.folder) || (!!about.medicalId && about.medicalId === exportAbout.medicalId)
 }
 
