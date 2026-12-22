@@ -265,6 +265,8 @@ const byName = (a, b) => (!a.name ? (b.name ? 1 : 0) : !b.name ? -1 : collate(a.
 
 const RANK = { todo: 0, partial: 1, lost: 2, done: 3 }
 const SORT_VALUE = {
+  // The order things were added in. A batch shares one server time, so ties fall to the id, which is in typed order (below).
+  added: (it) => millis(it.addedAt) || Number.MAX_SAFE_INTEGER,
   department: (it) => it.department || '',
   facility: (it) => it.facility || '',
   status: (it) => { const i = STATUS_ORDER.indexOf(it.status); return i < 0 ? STATUS_ORDER.length : i },
@@ -288,6 +290,7 @@ export function sortItems(items, key = 'department', dir = 1, steps = DEFAULT_ST
       const c = typeof av === 'number' ? av - bv : collate(av, bv)
       if (c) return c * dir
     }
+    if (key === 'added') return (collate(a.id || '', b.id || '') || collate(a.name || '', b.name || '')) * dir
     return collate(a.department || '\uffff', b.department || '\uffff') || collate(a.name || '', b.name || '') || collate(a.id || '', b.id || '')
   })
 }
@@ -382,6 +385,54 @@ export function parseManualLines(text, { category = '', model = '', now = Date.n
     })
   })
   return out
+}
+
+/**
+ * Tasks typed or pasted, one a line, for a list that is not a list of devices. A line is the task's title, whole: commas
+ * stay in it ("Order cables, then email Bob"), and a leading bullet, dash or box ("- ", "[ ] ", "1. ") is dropped. A line
+ * with tabs came from Excel, so it is read as columns the way parseManualLines reads them: name, serial number,
+ * department, location. Ids are the same as parseManualLines makes, so they sort in the order typed.
+ */
+export function parseTaskLines(text, { category = '', model = '', now = Date.now(), rand = Math.random } = {}) {
+  const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 500)
+  const out = []
+  lines.forEach((line, i) => {
+    let name = ''
+    let serial = ''
+    let department = ''
+    let location = ''
+    if (line.includes('\t')) {
+      const cols = line.split('\t').map((c) => cell(c))
+      if (i === 0 && /^(device |task |item )?name$/i.test(cols[0]) && cols.some((c) => /serial|department|location/i.test(c))) return
+      ;[name = '', serial = '', department = '', location = ''] = cols
+    } else {
+      name = cell(line.replace(/^\s*(?:[-*•–](?:\s+|$)|\[[ xX]?\]\s*|\d{1,3}[.)]\s+)/, ''))
+    }
+    name = name.slice(0, 200)
+    if (!name && !serial) return
+    out.push({
+      id: 'manual-' + now.toString(36) + '-' + String(out.length).padStart(3, '0') + Math.floor(rand() * 1296).toString(36).padStart(2, '0'),
+      deviceId: '', category, model, serial, name: name || serial, status: '', statusSince: '', location, department, deptGuessed: false,
+      version: '', lastSeenAt: '', lastSeenIn: '',
+    })
+  })
+  return out
+}
+
+/**
+ * What an item carries beyond its title, across the list: { device, groups } — `device` when any item has a serial number,
+ * a status, a software version, a model or a Device ID (so the device columns, filters and scanner are worth showing), and
+ * `groups` when any has a department (so the list can be grouped). A plain list of tasks has neither.
+ */
+export function detailsOf(items) {
+  let device = false
+  let groups = false
+  for (const it of items) {
+    if (it.deviceId || it.serial || it.status || it.version || it.model || it.category) device = true
+    if (it.department) groups = true
+    if (device && groups) break
+  }
+  return { device, groups }
 }
 
 /** The devices not already on the list (same serial number, or with none the same name), ignoring case. */
@@ -479,9 +530,9 @@ export function niceStamp(s) {
 }
 
 /** The export's columns: the device, how far along it is, then each step (done, by, at), then the rest. */
-export function exportHeaders(steps = DEFAULT_STEPS) {
+export function exportHeaders(steps = DEFAULT_STEPS, nameLabel = 'Device name') {
   return [
-    'Department', 'Device type', 'Model', 'Device name', 'Serial number', 'Status', 'Status since', 'Last location',
+    'Department', 'Device type', 'Model', nameLabel, 'Serial number', 'Status', 'Status since', 'Last location',
     'Last seen', 'Software version', 'Progress',
     ...steps.flatMap((st) => [st.label, st.label + ' by', st.label + ' at']),
     'Note', 'Facility', 'Room', 'Bed',
@@ -509,6 +560,17 @@ export function exportRows(items, steps = DEFAULT_STEPS) {
     shared.has((it.serial || '').toLowerCase()) ? 'Yes' : '',
     it.addedOnSite ? 'Yes' : '', it.addedByName || '',
   ])
+}
+
+/**
+ * The export without the columns nobody filled in: a list of plain tasks has no serial numbers, MAC addresses or software
+ * versions, so those columns are left out. The name, Progress and every step's columns always stay. Returns { headers, rows }.
+ */
+export function compactExport(headers, rows, steps = DEFAULT_STEPS) {
+  const always = new Set([headers.indexOf('Progress'), ...headers.map((h, i) => (steps.some((st) => h === st.label || h === st.label + ' by' || h === st.label + ' at') ? i : -1))])
+  const nameAt = headers.findIndex((h) => h === 'Device name' || h === 'Task')
+  const keep = headers.map((_, i) => always.has(i) || i === nameAt || rows.some((r) => r[i] !== '' && r[i] != null))
+  return { headers: headers.filter((_, i) => keep[i]), rows: rows.map((r) => r.filter((_, i) => keep[i])) }
 }
 
 /** CSV text (with the BOM Excel wants for UTF-8, and a spreadsheet's formula characters defused). */
