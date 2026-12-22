@@ -14,6 +14,7 @@ import { registerRoute } from 'workbox-routing'
 import { CacheFirst, NetworkFirst } from 'workbox-strategies'
 import { ExpirationPlugin } from 'workbox-expiration'
 import { saveShare, shareText } from '../../../shared/share-queue.js'
+import { showWhileOpen } from './push-visible.js'
 
 // Activate a new deploy immediately instead of waiting for every open tab to
 // close first — otherwise people can be stuck on stale cached UI. This is also
@@ -114,9 +115,10 @@ registerRoute(
 )
 
 // ── Firebase Cloud Messaging ──────────────────────────────────────────────
-// Background push only (app closed, or tab not focused). Foreground messages
-// are handled in the schedule's src/utils/push.js via onMessage(), since the
-// browser suppresses OS notifications while the tab has focus.
+// Background push (app closed, or no window showing). With a window showing,
+// the message goes to the page instead: the schedule's src/utils/push.js
+// toasts it on My week and Asks, and on computers the push listener below
+// shows the notification too.
 //
 // Every sender (Asks, news, the schedule's and demo tracker's reminders) sends
 // a `notification` block, and for those the Firebase SDK shows the
@@ -150,6 +152,18 @@ self.addEventListener('notificationclick', (event) => {
       return
     }
     await self.clients.openWindow(target.href)
+  })())
+})
+
+// The SDK shows nothing while a hub window is showing, so on a computer this
+// does (push-visible.js). Its click is handled by the listener above.
+self.addEventListener('push', (event) => {
+  let payload
+  try { payload = event.data?.json() } catch { return }
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    const show = showWhileOpen(payload, windows, self.navigator.userAgent)
+    if (show) await self.registration.showNotification(show.title, show.options)
   })())
 })
 

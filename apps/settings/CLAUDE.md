@@ -120,8 +120,9 @@ Apps Script script properties (proxy: `SIMPRO_API_KEY`, `FCM_SERVICE_ACCOUNT_KEY
 - **The service worker** (`apps/hub/src/sw.js`, compat SDK via `importScripts`, which is why it is built on its own): on a tap,
   `notificationclick` opens `data.url` (fallback `/schedule/`), reusing a window already in that section, else any window of the app.
   `onBackgroundMessage` only acts on data-only messages; every sender today sends a `notification` block, which the browser shows.
-- **While the app is open,** a push shows as a toast only on the schedule's My week and in Asks (`onForegroundMessage`); on other
-  pages it shows nothing.
+- **While a hub window is showing,** the SDK shows no notification: it hands the push to the page, where only the schedule's
+  My week and Asks show a toast (`onForegroundMessage`). On computers the worker's own `push` listener shows the notification
+  too (`apps/hub/src/push-visible.js`, tested); on phones it still doesn't.
 
 ### Every sender
 
