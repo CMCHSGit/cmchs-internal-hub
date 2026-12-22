@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Button } from '../../../shared/ui/index.jsx'
 import { logActivity } from '../../../shared/activity.js'
 import { watchCustomers } from './newequip/customers-firebase.js'
-import { idbFolders, pickerId, savedFolder } from './reportFolders.js'
+import { folderKey, idbFolders, pickerId, savedFolder } from './reportFolders.js'
 
 const canPick = typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function'
 

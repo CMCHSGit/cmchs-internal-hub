@@ -567,3 +567,6 @@ A template can list **options a device may have** (Templates → Template settin
 
 ## Attaching: the customer folder opens for every customer (21/12/2026)
 Attach and Report folders stopped with "ID … contains invalid characters" for customers with a space in their name (e.g. "Animal Care Vet") or a long one: Chrome only accepts letters, numbers, - and _ (at most 32) in the folder window's id, and it was made from the name. The id is now made safe (`pickerId`, e.g. `chs-cust-animal-care-vet`; a long name is cut short with a code). Folders already saved for a customer are unaffected.
+
+## Report folders tab opens again (23/12/2026)
+The change of 21/12/2026 left out an import (`folderKey`), so the Report folders tab failed as soon as there was a customer to list. Attaching was not affected. A test now checks that the pages import every report-folder helper they use.
