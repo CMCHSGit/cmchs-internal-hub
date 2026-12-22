@@ -85,11 +85,35 @@ encrypted fields, `_alarm`, `_arr`, and rewritten `alarm` / `arr` / `nibp` / `tr
 write that copy: what someone deleted in PDMR still shows here from the export.
 
 **Setup** (units, colours, hospital and office names, trend order, human or vet monitor) is a preference, not patient data, so it is kept in
-this browser's localStorage (`umec12_setup`, `src/setup.js`). Nothing about a patient ever goes there.
+this browser's localStorage (`umec12_setup`, `src/setup.js`). Nothing about a patient ever goes there. All of PDMR's Unit
+and Color Setup can be set (22-Dec-2026); the ones for IBP, C.O., gas and CCO (`later` in `UNIT_CHOICES`, `LATER_COLOURS`)
+**change nothing yet**, because no export seen holds those readings and none is decoded: Setup says so in its folded
+section. When one is decoded, give its group in `PRESSURE` / `GROUP_CLASS` and take `later` off. PDMR's **Language** is
+not matched: the page is English only.
+
+## The patient folder, Refresh and Import (22-Dec-2026)
+
+PDMR's Storing Directory, Refresh and Import Data File, on both editions, beside dropping or opening a folder
+(`src/folder.js`, `src/Folder.jsx`). The person chooses a folder (start page, Setup, or "Use as my patient folder"); **this
+browser keeps only the folder's handle** (IndexedDB `umec12-folder`), never a file, name or ID, and the browser asks again
+before a later visit may read it. Chrome and Edge only (`canKeepFolder`): elsewhere the start page is as it was and Setup says so.
+
+- **Refresh** (any folder the browser gave a handle for, a dropped one included) reads it again. A patient whose files are
+  unchanged keeps its `id`, so edits and the open patient carry on; a new one, or one whose files changed, gets a new
+  `id` (`refreshPatients`). **Ids are not list positions any more:** find a patient by `id`. Unsaved changes to a patient
+  whose files changed are asked about first.
+- **Import** copies patients from a chosen folder (the USB stick's PAT) into the patient folder. It only adds folders:
+  an export already there (compared byte for byte) is not offered, and a folder number already used gets the next free
+  whole number (`freeName`), since monitors reuse numbers and PDMR reads only whole-number names. `info` is written last,
+  so a copy cut short is never listed.
+- Because an export can also be copied by hand over an older one with the same number, `belongsTo` refuses a details file
+  whose medical ID (or name) is another patient's, even when the folder matches.
+- To test without the real folder dialog: the browser's private file system (`navigator.storage.getDirectory()`) gives
+  real handles; set `window.showDirectoryPicker = async () => handle` in the page.
 
 **This is patient information (QP33).** It never leaves the tab: no upload, no Firestore, no localStorage / IndexedDB /
-cache, no activity-log line naming a patient. The one thing written is the details file, on the person's own computer,
-where they choose. Never commit an export, not even a test patient's: the tests build
+cache of it, no activity-log line naming a patient. Only two things are ever written, both on the person's own computer and
+only when they ask: the details file, and copies made by Import in their patient folder. Never commit an export, not even a test patient's: the tests build
 made-up files in code (`tests/fixture.mjs`). Never paste real exports into an AI tool; work from a test patient
 (the person must say it is one).
 
@@ -131,9 +155,10 @@ Mindray's viewer (installed on a service team PC).
 | `src/setup.js`, `src/SetupDialog.jsx` | Setup: units (converted for display; recorded values are never changed), colours, names on printouts, trend order. |
 | `src/printdoc.js`, `src/Output.jsx`, `src/xlsx.js` | Every printout and saved page is one self-contained HTML page (A4, page numbers, hospital and office names), printed from a hidden frame; Print preview shows it first. Excel is a one-sheet .xlsx written without a library. |
 | `src/WaveformsView.jsx`, `src/waveclip.js` | The **Waveforms** tab (3 Dec 2026): the clips saved with events as a viewer: channel ticks, time window (all / 8 / 4 / 2 / 1 s) with a slider, amplitude fit or zoom, grid, hover cursor reading every channel, two clicks to measure a time (shown as a rate), print, CSV. `waveclip.js` is the tested arithmetic. Only what the monitor saved with the event: **an event clip holds just the channels that were on the monitor's screen (3 in the test patient, II, Pleth, Resp) although the module file declares many more**; the test exports had no continuous (full-disclosure) wave data: `wave` was 520 bytes or missing, only `wavdesp` / `wavinfodesp`. The Full disclosure tab stays "not decoded yet" until an export with that data exists. |
+| `src/folder.js`, `src/Folder.jsx` | The remembered patient folder, Refresh, Import. |
 | `src/files.js`, `src/format.js` | Reading chosen or dropped files; times, CSV, axis ticks. |
 
 Tests: `npm test --prefix apps/monitordata` (`patient.test.mjs`: the details file, search, BSA; `setup.test.mjs`: units,
-resolutions, Excel). Checked in the dev server with Mindray's test patients (made-up names). Vite won't serve files
+resolutions, Excel; `folder.test.mjs`: Refresh and Import on an in-memory folder). Checked in the dev server with Mindray's test patients (made-up names). Vite won't serve files
 from under Program Files, so to feed PDMR's test folder to a dev page serve it on `127.0.0.1` with a static server
 and build `File`s (and, to test saving, a stand-in folder handle) in the page; never copy an export into the repo.

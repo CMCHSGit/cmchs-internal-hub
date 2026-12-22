@@ -94,6 +94,10 @@ test('a details file is used only with its own export: the folder or the medical
   assert.ok(belongsTo({ folder: 'renamed', medicalId: 'TEST-001' }, here))
   assert.ok(!belongsTo({ folder: '0000000002', medicalId: 'TEST-002' }, here))
   assert.ok(belongsTo({ folder: '', medicalId: '' }, here))
+  // another patient's export copied over a folder with the same number: the old details file isn't used for them
+  assert.ok(!belongsTo({ folder: '0000000006', medicalId: 'TEST-009' }, here))
+  assert.ok(!belongsTo({ folder: '0000000006', medicalId: '', name: 'Someone Else' }, { ...here, name: 'Testpatient Alex' }))
+  assert.ok(belongsTo({ folder: '0000000006', medicalId: 'TEST-001', name: 'Old Spelling' }, { ...here, name: 'Testpatient Alex' }))
 })
 
 test('All patients search: text anywhere ignoring case and spaces; dates as Mindray reads a range', () => {
