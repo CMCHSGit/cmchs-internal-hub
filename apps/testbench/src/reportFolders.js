@@ -150,8 +150,8 @@ export async function jobDirectory(yearHandle, name, { pause = (n) => new Promis
   throw last
 }
 
-/** Write these files into one folder. A file already there with the same bytes is left alone. One failure does not stop the rest. */
-export async function writeReports(dir, files, { same, write, pause = (n) => new Promise((r) => setTimeout(r, n)) } = {}) {
+/** Write these files into one folder. A file already there with the same bytes is left alone. One failure does not stop the rest. `each` is called after every file. */
+export async function writeReports(dir, files, { same, write, each, pause = (n) => new Promise((r) => setTimeout(r, n)) } = {}) {
   let saved = 0, unchanged = 0
   const failed = []
   for (const f of files || []) {
@@ -164,6 +164,7 @@ export async function writeReports(dir, files, { same, write, pause = (n) => new
       } catch (e) { why = `${e?.name || 'Error'}: ${e?.message || e}` }
     }
     if (why) failed.push({ name: f.name, why })
+    each?.()
   }
   return { saved, unchanged, failed }
 }

@@ -61,7 +61,7 @@ export default function ReportFolders() {
   return (
     <div className="tb-reports">
       <h2 className="tb-sec-title">Report folders</h2>
-      <p className="tb-muted">Each customer’s reports for a year are filed in that year’s folder, for example their 2026 folder. Choose that folder here. It stays on this laptop: another laptop chooses its own. Attaching reports saves them into a folder named with the sale’s PO number, inside this year folder. The PO number is entered on the test. A customer with no year folder yet is asked for one then. When the year changes, choose the new year’s folder.</p>
+      <p className="tb-muted">Each customer’s reports for a year are filed in that year’s folder, for example their 2026 folder. Choose that folder here. It stays on this laptop: another laptop chooses its own. Save to customer folder and Attach both save into a folder named with the sale’s PO number, inside this year folder. The PO number is entered on the test. A customer with no year folder yet is asked for one then. When the year changes, choose the new year’s folder.</p>
       {!canPick && <p className="tb-note tb-note-warning">This browser can’t choose a folder. Use Chrome or Edge.</p>}
       <div className="tb-filters">
         <label>Find a customer

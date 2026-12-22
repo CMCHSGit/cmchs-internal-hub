@@ -13,33 +13,9 @@ import { makeZip } from './zip.js'
 import { startJobFor } from './jobDraft.js'
 import { bookletsPdf, mergePdfs, printPdf } from './print.js'
 
-/** Downloaded PDFs go in a folder of their own (inside the folder chosen, or in the zip); the Ansur records stay beside it. */
+/** In a downloaded zip the PDFs go in a folder of their own; the Ansur records stay beside it. */
 export const PDF_FOLDER = 'PDF reports'
 const isPdf = (f) => f.ext === 'pdf' || /\.pdf$/i.test(f.name)
-/* The folder chosen for saving is remembered (a small store of its own), so the next Save goes straight to it: the browser's folder window
-   can take a long time to open (a synced OneDrive folder in particular), and it is only needed the first time or to change folder. */
-const FOLDER_DB = 'chs-bench-folder'
-function folderIdb(mode, fn) {
-  return new Promise((resolve, reject) => {
-    const o = indexedDB.open(FOLDER_DB, 1)
-    o.onupgradeneeded = () => o.result.createObjectStore('kv')
-    o.onerror = () => reject(o.error)
-    o.onsuccess = () => { const db = o.result; const tx = db.transaction('kv', mode); const r = fn(tx.objectStore('kv')); tx.oncomplete = () => { db.close(); resolve(r.result) }; tx.onerror = () => { db.close(); reject(tx.error) } }
-  })
-}
-const getFolder = () => folderIdb('readonly', (st) => st.get('saveDir')).catch(() => null)
-const putFolder = (h) => folderIdb('readwrite', (st) => st.put(h, 'saveDir')).catch(() => {})
-/** The remembered folder if the browser still lets us write to it (a quick prompt at most), else the folder window, once. */
-async function chooseFolder(change) {
-  let h = change ? null : await getFolder()
-  if (h) {
-    let p = 'denied'
-    try { p = await h.queryPermission({ mode: 'readwrite' }); if (p !== 'granted') p = await h.requestPermission({ mode: 'readwrite' }) } catch { p = 'denied' }
-    if (p !== 'granted') h = null
-  }
-  if (!h) { h = await window.showDirectoryPicker({ id: 'chs-test-bench-save', mode: 'readwrite', startIn: 'documents' }); putFolder(h) }
-  return h
-}
 /* Tests other engineers shared that this person has cleared from their list: hidden here only, on this laptop (the shared test stays for everyone,
    under Previous tests and in Orders). Removing a test from here also hides its shared copy, or it would simply come back. */
 const HIDDEN_KEY = 'chsBench.hiddenShared'
@@ -102,8 +78,6 @@ export default function Reports({ orders = [], status = {}, onClearShared, repor
   const [adding, setAdding] = useState(false)
   const [addNote, setAddNote] = useState({ text: '', tone: 'info' })
   const pick = useRef(null)
-  const [folderName, setFolderName] = useState('')
-  useEffect(() => { let live = true; getFolder().then((h) => { if (live && h) setFolderName(h.name) }); return () => { live = false } }, [])
   const customerFolders = useMemo(() => idbFolders(), [])
 
   // This laptop's own files, and the tests other engineers have finished that it has no files for yet (made when downloaded or attached).
@@ -180,48 +154,92 @@ Their files stay on this laptop and in Simpro, and orders still count them. If y
   const skippedNote = (n) => (n ? ` ${n} file${n === 1 ? '' : 's'} couldn’t be made (an older results file).` : '')
   const canPickFolder = typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function'
 
-  /** Saves the ticked tests' files (each with its PDF and Ansur record) into a folder chosen each time, one file apiece; where the browser can't choose a folder, as a zip. */
-  async function download(asZip = false, change = false) {
+  /** Downloads the ticked tests' files (each with its PDF and Ansur record): one file as it is, more as one zip. Nothing is written into a folder. */
+  async function download() {
     if (!count) return
-    let dir = null
-    if (canPickFolder && !asZip) {   // first, while the click still counts
-      try { dir = await chooseFolder(change); setFolderName(dir.name) } catch (e) { if (e.name === 'AbortError') return }
-    }
     setBusy(true); setProgress({ done: 0, total: count, label: 'Getting the files ready' })
     try {
       const { list, skipped } = await withMtr()
       if (!list.length) throw new Error('Nothing to download.' + skippedNote(skipped))
-      setProgress({ done: 0, total: list.length, label: dir ? 'Saving' : 'Making the zip' })
-      // Each file on its own: one the browser refuses to write into the folder ("Aborted due to security policy" is its security check on the file)
-      // doesn't stop the rest, and whatever could not be written there is downloaded instead.
-      const failed = []; let same = 0
-      let pdfDir = null
-      const where = async (f, fresh) => { if (!isPdf(f)) return dir; if (fresh) pdfDir = null; return (pdfDir ||= await dir.getDirectoryHandle(PDF_FOLDER, { create: true })) }   // the PDFs in a folder of their own; a fresh handle after a failure (OneDrive can recreate the folder under us)
-      if (dir) {
-        let n = 0
-        for (const f of list) {
-          // Up to three tries, each with the folder looked up again and a pause between: a file or folder OneDrive is syncing can be refused or briefly missing.
-          let why = ''
-          for (let attempt = 0; attempt < 3; attempt++) {
-            try {
-              if (attempt) await new Promise((r) => setTimeout(r, 1200 * attempt))
-              const to = await where(f, attempt > 0)
-              if (await sameFile(to, f)) { same++; why = ''; break }   // already there, unchanged: left alone (rewriting it only makes OneDrive upload it again)
-              await writeFile(to, f); why = ''; break
-            } catch (e) { why = `${e.name || 'Error'}: ${e.message || e}` }
-          }
-          if (why) failed.push({ f, why })
-          setProgress({ done: ++n, total: list.length, label: 'Saving' })
-        }
+      setProgress({ done: 0, total: list.length, label: 'Making the zip' })
+      saveOut(list)
+      logActivity(null, `Downloaded ${list.length} test file${list.length === 1 ? '' : 's'} from the Test Bench`, { app: 'testbench' })
+      await onMarkDownloaded?.(list.map((f) => f.name))
+      setNote({ text: (list.length === 1 ? `Downloaded ${list[0].name}.` : `Downloaded ${list.length} files as one zip.`) + skippedNote(skipped), tone: 'success' })
+    } catch (e) { setNote({ text: 'Not downloaded: ' + (e.message || e), tone: 'warning' }) } finally { setBusy(false); setProgress(null) }
+  }
+  function saveOut(list) {
+    if (list.length === 1) saveBlob(list[0].name, new Blob([list[0].buffer], { type: list[0].mime }))
+    else if (list.length > 1) saveBlob(`CHS Test Bench reports ${nzDay(Date.now())}.zip`, new Blob([makeZip(list.map((f) => ({ name: isPdf(f) ? `${PDF_FOLDER}/${f.name}` : f.name, bytes: new Uint8Array(f.buffer) })))], { type: 'application/zip' }))
+  }
+
+  /* One way of filing (23 Dec 2026): Save and Attach both put a test's files in the customer's year folder, in a folder named with the test's
+     PO number. yearFolders runs first, from the click (it may open the folder window); fileInFolders writes. */
+  const tickedGroups = () => visible.filter((g) => chosen.has(g.base))
+  const someOf = (names) => names.slice(0, 4).join(', ') + (names.length > 4 ? ` and ${names.length - 4} more` : '')
+  const noPo = (names) => `${names.length} test${names.length === 1 ? ' has' : 's have'} no PO number (${someOf(names)}). Open the test, choose Edit details, and enter the PO.`
+  async function yearFolders(list) {
+    const plans = []
+    for (const name of customersToFile(list)) plans.push({ customer: name, ...(await folderForCustomer(customerFolders, name)) })
+    return plans
+  }
+  /** Why the year folders weren't opened, in words. `nothing` says what didn't happen because of it. */
+  const folderProblem = (e, nothing, again) => (e?.name === 'AbortError'
+    ? `The folder window was closed, so ${nothing}.`
+    : e?.name === 'SecurityError' || e?.name === 'NotAllowedError'
+      ? `The folder window could not open for another customer in this click. Set the remaining customers on the Report folders tab, then ${again} again. Nothing was sent.`
+      : `The customer folder couldn’t be opened, so ${nothing}. ${e?.message || e}`)
+  async function fileInFolders(plans, copies, each) {
+    const filed = { saved: 0, unchanged: 0, failed: [], folders: 0, names: [], downloaded: [], lost: [] }   // lost: the files that couldn't be written
+    for (const plan of plans) {
+      const key = plan.customer === NO_CUSTOMER ? NO_CUSTOMER : folderKey(plan.customer)
+      const mine = copies.filter((c) => (c.customer === NO_CUSTOMER ? NO_CUSTOMER : folderKey(c.customer)) === key)
+      for (const [folder, files] of filesByPo(mine)) {
+        if (!folder || !files.length) continue
+        // The PO folder is created inside the year folder. OneDrive can refuse a folder or a file it is syncing: three tries, 1200 ms then 2400.
+        let dir
+        try { dir = await jobDirectory(plan.handle, folder, { pause: (ms) => new Promise((res) => setTimeout(res, ms * 3)) }) }
+        catch (e) { filed.failed.push({ name: folder, why: `${e?.name || 'Error'}: ${e?.message || e}` }); filed.lost.push(...files); continue }
+        filed.names.push(plan.name ? `${dir.name || folder} in ${plan.name}` : (dir.name || folder))
+        const r = await writeReports(dir, files, { same: sameFile, write: writeFile, each, pause: (ms) => new Promise((res) => setTimeout(res, ms * 3)) })
+        filed.saved += r.saved; filed.unchanged += r.unchanged; filed.failed.push(...r.failed)
+        if (r.saved) filed.folders++
+        const bad = new Set(r.failed.map((x) => x.name))
+        for (const f of files) if (bad.has(f.name)) filed.lost.push(f); else filed.downloaded.push(f.name)
       }
-      const toDownload = dir ? failed.map((x) => x.f) : list
-      if (toDownload.length) setProgress({ done: list.length, total: list.length, label: 'Making the zip of the files that couldn’t be saved there' })
-      if (toDownload.length === 1) saveBlob(toDownload[0].name, new Blob([toDownload[0].buffer], { type: toDownload[0].mime }))
-      else if (toDownload.length > 1) saveBlob(`CHS Test Bench reports ${nzDay(Date.now())}.zip`, new Blob([makeZip(toDownload.map((f) => ({ name: isPdf(f) ? `${PDF_FOLDER}/${f.name}` : f.name, bytes: new Uint8Array(f.buffer) })))], { type: 'application/zip' }))
-      logActivity(null, `Saved ${list.length} test file${list.length === 1 ? '' : 's'} from the Test Bench`, { app: 'testbench' })
-      if (!dir || list.length > failed.length) await onMarkDownloaded?.(list.map((f) => f.name))   // all of them when downloaded; in a folder, those written (or already there)
-      const saved = dir ? list.length - failed.length - same : 0
-      setNote({ text: (dir ? `Saved ${saved} file${saved === 1 ? '' : 's'} to ${dir.name} (the PDFs in its “${PDF_FOLDER}” folder)${same ? `; ${same} already there, unchanged` : ''}.${failed.length ? ` ${failed.length} couldn’t be written there (${failed[0].why}) and ${failed.length === 1 ? 'was' : 'were'} downloaded instead.` : ''}` : list.length === 1 ? `Downloaded ${list[0].name}.` : `Downloaded ${list.length} files as one zip.`) + skippedNote(skipped), tone: failed.length ? 'warning' : 'success' })
+    }
+    if (filed.downloaded.length) await onMarkDownloaded?.(filed.downloaded)
+    if (filed.saved) logActivity(null, `Saved ${filed.saved} test file${filed.saved === 1 ? '' : 's'} into ${filed.folders} PO folder${filed.folders === 1 ? '' : 's'} on this laptop`, { app: 'testbench' })
+    const where = filed.names.filter(Boolean)
+    const place = where.length === 0 ? 'the customer folders' : where.length <= 2 ? where.map((n) => `“${n}”`).join(' and ') : `“${where[0]}” and ${where.length - 1} other folders`
+    const bits = []
+    if (filed.saved) bits.push(`Saved ${filed.saved} file${filed.saved === 1 ? '' : 's'} into ${place}`)
+    else if (filed.unchanged) bits.push(`Already in ${place}`)
+    else bits.push(`Nothing new saved into ${place}`)
+    if (filed.saved && filed.unchanged) bits.push(`${filed.unchanged} already there, unchanged`)
+    if (filed.failed.length) bits.push(`${filed.failed.length} couldn’t be written there (${filed.failed[0].why})`)
+    return { ...filed, ok: !filed.failed.length, text: `${bits.join('. ')}.` }
+  }
+
+  /** Saves the ticked tests' files (the kinds ticked under Include) where Attach files them, without sending anything. What can't be written there is downloaded. */
+  async function save() {
+    const list = tickedGroups()
+    if (!count || !list.length) return
+    const missing = testsMissingPo(list)
+    if (missing.length) { setNote({ text: `Not saved: ${noPo(missing.map((g) => g.serial || g.base))}`, tone: 'warning' }); return }
+    let plans
+    try { plans = await yearFolders(list) } catch (e) { setNote({ text: folderProblem(e, 'nothing was saved', 'save'), tone: 'warning' }); return }   // first, while the click still counts
+    setBusy(true); setNote({ text: '', tone: 'info' }); setProgress({ done: 0, total: count, label: 'Getting the files ready' })
+    try {
+      const got = await customerFiles(exts)
+      const lacking = got.copies.filter((c) => !c.po)   // a shared test's PO may only be in its full record
+      if (lacking.length) throw new Error(noPo(lacking.map((c) => c.serial)))
+      if (!got.copies.length) throw new Error('There is nothing to save.' + skippedNote(got.skipped))
+      const total = got.copies.reduce((n, c) => n + c.files.length, 0), label = 'Saving into the PO folder'; let n = 0
+      setProgress({ done: 0, total, label })
+      const r = await fileInFolders(plans, got.copies, () => setProgress({ done: ++n, total, label }))
+      if (r.lost.length) { saveOut(r.lost); await onMarkDownloaded?.(r.lost.map((f) => f.name)) }
+      setNote({ text: r.text + (r.lost.length ? ` ${r.lost.length === 1 ? 'It was' : 'They were'} downloaded instead.` : '') + skippedNote(got.skipped), tone: r.ok && !got.skipped ? 'success' : 'warning' })
     } catch (e) { setNote({ text: 'Not saved: ' + (e.message || e), tone: 'warning' }) } finally { setBusy(false); setProgress(null) }
   }
 
@@ -233,8 +251,10 @@ Their files stay on this laptop and in Simpro, and orders still count them. If y
     return { list: [...attachPdfs, ...made], skipped }
   }
 
-  /** The PDF and the Ansur record of each ticked test, with that test's customer and PO number. The PDF is what goes to the job; both go in the PO folder. */
-  async function customerFiles() {
+  /** The files of each ticked test (the PDF and the Ansur record; Save asks for the kinds ticked under Include), with that test's customer and PO
+      number. The PDF is what goes to the job; all of them go in the PO folder. */
+  async function customerFiles(kinds = ['pdf', 'mtr']) {
+    const pdfs = kinds.includes('pdf'), mtrs = kinds.includes('mtr')
     const copies = []
     let skipped = 0
     for (const g of visible.filter((x) => chosen.has(x.base))) {
@@ -246,15 +266,16 @@ Their files stay on this laptop and in Simpro, and orders still count them. If y
           const json = await onFetchShared(g)
           po = jobFolderName((json.meta && json.meta.po) || g.po)
           const pg = { base: describeFile(json.name).base, files: [json] }
-          try { files.push(await makePdf(pg)) } catch { skipped++ }
-          try { files.push(await makeMtr(pg)) } catch { skipped++ }
+          if (pdfs) { try { files.push(await makePdf(pg)) } catch { skipped++ } }
+          if (mtrs) { try { files.push(await makeMtr(pg)) } catch { skipped++ } }
         } else {
           let pdf = g.files.find((f) => f.ext === 'pdf')
-          if (!pdf && g.files.some((f) => f.ext === 'json' || f.ext === 'mtr')) { try { pdf = await makePdf(g) } catch { skipped++ } }
-          if (pdf) files.push(pdf)
+          if (pdfs && !pdf && g.files.some((f) => f.ext === 'json' || f.ext === 'mtr')) { try { pdf = await makePdf(g) } catch { skipped++ } }
+          if (pdfs && pdf) files.push(pdf)
           let mtr = g.files.find((f) => f.ext === 'mtr')
-          if (!mtr && g.files.some((f) => f.ext === 'json')) { try { mtr = await makeMtr(g) } catch { skipped++ } }
-          if (mtr) files.push(mtr)
+          if (mtrs && !mtr && g.files.some((f) => f.ext === 'json')) { try { mtr = await makeMtr(g) } catch { skipped++ } }
+          if (mtrs && mtr) files.push(mtr)
+          if (kinds.includes('json')) files.push(...g.files.filter((f) => f.ext === 'json'))
         }
       } catch { skipped++ }
       if (files.length) copies.push({ customer, po, serial: g.serial || g.base, files })
@@ -284,49 +305,30 @@ Their files stay on this laptop and in Simpro, and orders still count them. If y
     const jobNo = job.label.split(' ')[0]
     // A test on this laptop with no PO number is not filed and not sent. A shared test may carry its PO only in the full record, checked once that record is fetched.
     if (attachCount) {
-      const missingPo = testsMissingPo(visible.filter((g) => chosen.has(g.base)))
+      const missingPo = testsMissingPo(tickedGroups())
       if (missingPo.length) {
-        const shown = missingPo.slice(0, 4).map((g) => g.serial || g.base)
-        const more = missingPo.length > 4 ? ` and ${missingPo.length - 4} more` : ''
-        setAttachResult({ tone: 'critical', title: `Not attached to ${jobNo}`, lines: [{ ok: false, text: `${missingPo.length} test${missingPo.length === 1 ? ' has' : 's have'} no PO number (${shown.join(', ')}${more}). Open the test, choose Edit details, and enter the PO. Nothing was attached.` }] })
+        setAttachResult({ tone: 'critical', title: `Not attached to ${jobNo}`, lines: [{ ok: false, text: `${noPo(missingPo.map((g) => g.serial || g.base))} Nothing was attached.` }] })
         return
       }
     }
     // The year folder is chosen from this click, before any report is made. Updating the job only (notes, stage, status) does not ask.
     let plans = null
     if (attachCount && canPickFolder) {
-      const names = customersToFile(visible.filter((g) => chosen.has(g.base)))
-      if (names.length) {
-        const next = []
-        try {
-          for (const name of names) next.push({ customer: name, ...(await folderForCustomer(customerFolders, name)) })
-        } catch (e) {
-          const closed = e?.name === 'AbortError'
-          const again = e?.name === 'SecurityError' || e?.name === 'NotAllowedError'
-          setAttachResult({
-            tone: 'critical',
-            title: `Not attached to ${jobNo}`,
-            lines: [{ ok: false, text: closed
-              ? 'The folder window was closed, so nothing was attached.'
-              : again
-                ? 'The folder window could not open for another customer in this click. Set the remaining customers on the Report folders tab, then attach again. Nothing was sent.'
-                : `The customer folder couldn’t be opened, so nothing was attached. ${e?.message || e}` }],
-          })
-          return
-        }
-        plans = next
+      try { plans = await yearFolders(tickedGroups()) } catch (e) {
+        setAttachResult({ tone: 'critical', title: `Not attached to ${jobNo}`, lines: [{ ok: false, text: folderProblem(e, 'nothing was attached', 'attach') }] })
+        return
       }
     }
-    // Closing the job: every test on it should be saved in the customer's OneDrive folder first (Download, or Attach in Chrome or Edge, files them).
+    // Closing the job: every test on it should be saved in the customer's OneDrive folder first (Save to customer folder, or Attach, in Chrome or Edge).
     const statusLabel = (statusCodes.find((x) => String(x.ID) === String(statusId)) || {}).Name || ''
     if (closesJob(stage, statusLabel)) {
       const n = jobNumber(job.id)
       const unfiled = unfiledOnJob(allGroups, { chosen, filingNow: !!plans, onJob: (g) => (g.sentTo || []).some((j) => jobNumber(j) === n) || forJob(g) })
       if (unfiled.length) {
         const shown = unfiled.slice(0, 6).map((g) => g.serial || g.base), more = unfiled.length > 6 ? ` and ${unfiled.length - 6} more` : ''
-        const go = window.confirm(`Save the test files in the OneDrive folder before closing ${jobNo}.\n\n${unfiled.length} test${unfiled.length === 1 ? ' on this job hasn’t' : 's on this job haven’t'} been saved to the customer’s folder or downloaded yet: ${shown.join(', ')}${more}.\n\nOK: close the job anyway.\nCancel: stop, so you can save them first (tick them and use Download, or Attach in Chrome or Edge, which files them in the customer’s year folder).`)
+        const go = window.confirm(`Save the test files in the OneDrive folder before closing ${jobNo}.\n\n${unfiled.length} test${unfiled.length === 1 ? ' on this job hasn’t' : 's on this job haven’t'} been saved to the customer’s folder or downloaded yet: ${shown.join(', ')}${more}.\n\nOK: close the job anyway.\nCancel: stop, so you can save them first (tick them and use Save to customer folder in Chrome or Edge).`)
         if (!go) {
-          setAttachResult({ tone: 'warning', title: `${jobNo} not closed`, lines: [{ ok: false, text: `Save ${unfiled.length === 1 ? 'this test' : 'these tests'} in the OneDrive folder first: ${shown.join(', ')}${more}. Tick ${unfiled.length === 1 ? 'it' : 'them'} and use Download (or Attach, which files them in the customer’s year folder), then close the job. Nothing was sent or changed.` }] })
+          setAttachResult({ tone: 'warning', title: `${jobNo} not closed`, lines: [{ ok: false, text: `Save ${unfiled.length === 1 ? 'this test' : 'these tests'} in the OneDrive folder first: ${shown.join(', ')}${more}. Tick ${unfiled.length === 1 ? 'it' : 'them'} and use Save to customer folder in Chrome or Edge, then close the job. Nothing was sent or changed.` }] })
           return
         }
       }
@@ -347,41 +349,11 @@ Their files stay on this laptop and in Simpro, and orders still count them. If y
         const list = got.list
         if (plans) {
           const lacking = got.copies.filter((c) => !c.po)
-          if (lacking.length) {
-            const shown = lacking.slice(0, 4).map((c) => c.serial).filter(Boolean)
-            const more = lacking.length > shown.length ? ` and ${lacking.length - shown.length} more` : ''
-            throw new Error(`${lacking.length} test${lacking.length === 1 ? ' has' : 's have'} no PO number${shown.length ? ` (${shown.join(', ')}${more})` : ''}. Open the test, choose Edit details, and enter the PO. Nothing was attached.`)
-          }
-          const filed = { saved: 0, unchanged: 0, failed: [], folders: 0, names: [], downloaded: [] }
+          if (lacking.length) throw new Error(`${noPo(lacking.map((c) => c.serial))} Nothing was attached.`)
           step('Saving into the PO folder')
-          for (const plan of plans) {
-            const key = plan.customer === NO_CUSTOMER ? NO_CUSTOMER : folderKey(plan.customer)
-            const mine = got.copies.filter((c) => (c.customer === NO_CUSTOMER ? NO_CUSTOMER : folderKey(c.customer)) === key)
-            for (const [folder, files] of filesByPo(mine)) {
-              if (!folder || !files.length) continue
-              // The PO folder is created inside the year folder. OneDrive can refuse a folder or a file it is syncing: three tries, 1200 ms then 2400.
-              let dir
-              try { dir = await jobDirectory(plan.handle, folder, { pause: (ms) => new Promise((res) => setTimeout(res, ms * 3)) }) }
-              catch (e) { filed.failed.push({ name: folder, why: `${e?.name || 'Error'}: ${e?.message || e}` }); continue }
-              filed.names.push(plan.name ? `${dir.name || folder} in ${plan.name}` : (dir.name || folder))
-              const r = await writeReports(dir, files, { same: sameFile, write: writeFile, pause: (ms) => new Promise((res) => setTimeout(res, ms * 3)) })
-              filed.saved += r.saved; filed.unchanged += r.unchanged; filed.failed.push(...r.failed)
-              if (r.saved) filed.folders++
-              const bad = new Set(r.failed.map((x) => x.name))
-              for (const f of files) if (!bad.has(f.name)) filed.downloaded.push(f.name)
-            }
-          }
-          if (filed.downloaded.length) await onMarkDownloaded?.(filed.downloaded)
-          if (filed.saved) logActivity(null, `Saved ${filed.saved} test file${filed.saved === 1 ? '' : 's'} into ${filed.folders} PO folder${filed.folders === 1 ? '' : 's'} on this laptop`, { app: 'testbench' })
-          const where = filed.names.filter(Boolean)
-          const place = where.length === 0 ? 'the customer folders' : where.length <= 2 ? where.map((n) => `“${n}”`).join(' and ') : `“${where[0]}” and ${where.length - 1} other folders`
-          const bits = []
-          if (filed.saved) bits.push(`Saved ${filed.saved} file${filed.saved === 1 ? '' : 's'} into ${place}`)
-          else if (filed.unchanged) bits.push(`Already in ${place}`)
-          else bits.push(`Nothing new saved into ${place}`)
-          if (filed.saved && filed.unchanged) bits.push(`${filed.unchanged} already there, unchanged`)
-          if (filed.failed.length) { bits.push(`${filed.failed.length} couldn’t be written there (${filed.failed[0].why})`); tone = 'warning' }
-          lines.push({ ok: !filed.failed.length, text: `${bits.join('. ')}.` })
+          const filed = await fileInFolders(plans, got.copies)
+          if (!filed.ok) tone = 'warning'
+          lines.push({ ok: filed.ok, text: filed.text })
         } else if (!canPickFolder) {
           lines.push({ ok: false, text: 'This browser can’t choose a folder, so the reports were not saved into a customer folder. Use Chrome or Edge.' })
           tone = 'warning'
@@ -601,9 +573,8 @@ Their files stay on this laptop and in Simpro, and orders still count them. If y
           <div className="tb-actionbar">
             <div className="tb-actionbar-row">
               <strong>{count ? `${count} file${count === 1 ? '' : 's'} from ${picked} test${picked === 1 ? '' : 's'}` : 'Tick tests above'}</strong>
-              <Button variant="secondary" disabled={busy || !count} onClick={() => download()} title={folderName ? 'Saves straight to the folder used last time' : 'Choose the folder to save into'}>{canPickFolder ? (folderName ? `Save to “${folderName}”` : 'Save to a folder…') : count > 1 ? 'Download as zip' : 'Download'}</Button>
-              {canPickFolder && folderName && <Button variant="ghost" disabled={busy || !count} onClick={() => download(false, true)} title="Choose a different folder to save into">Other folder…</Button>}
-              {canPickFolder && <Button variant="ghost" disabled={busy || !count} onClick={() => download(true)} title="All the ticked files in one zip, with nothing written into a synced folder">Download as zip</Button>}
+              {canPickFolder && <Button variant="secondary" disabled={busy || !count} onClick={save} title="Saves the ticked files in the customer’s year folder, in a folder named with the test’s PO number: the same place Attach saves them. Nothing is sent to Simpro. Change a customer’s folder on the Report folders tab.">Save to customer folder</Button>}
+              <Button variant={canPickFolder ? 'ghost' : 'secondary'} disabled={busy || !count} onClick={download} title="Downloads the ticked files, with nothing written into a synced folder">{count === 1 ? 'Download' : 'Download as zip'}</Button>
               <Button variant="ghost" disabled={busy || !attachCount} onClick={() => print()} title="Prints the report (PDF) of each ticked test, all in one print dialog">{attachCount > 1 ? `Print ${attachCount} reports` : 'Print'}</Button>
               <Button variant="ghost" disabled={busy || !attachCount} onClick={() => print(true)} title="Two pages to each side of a landscape sheet, in booklet order: print on both sides, flipping on the short edge, and fold. Each ticked test is a booklet of its own">Print as booklet</Button>
               <Button variant="ghost" disabled={busy || !(removable.length || sharedPicked.length)} onClick={() => remove([...removable, ...stale], `${picked} test${picked === 1 ? '' : 's'}${removable.length + stale.length ? ` (${removable.length + stale.length} file${removable.length + stale.length === 1 ? '' : 's'})` : ''}`, sharedPicked)} title="Clears the ticked tests from this laptop, whatever files are included above. Tests other engineers shared are only hidden from this list.">Remove</Button>
@@ -616,7 +587,7 @@ Their files stay on this laptop and in Simpro, and orders still count them. If y
               )}
               <Button disabled={busy || !job || !(attachCount || hasUpdate)} onClick={attach} title="Saves each ticked test’s PDF and Ansur record into a folder named with that test’s PO number, inside the customer’s year folder on this laptop (Report folders), then sends the PDFs to the job. A test with no PO number is not attached. A customer with no year folder yet asks for it. Notes, stage and status below are added as well.">{attachCount ? `${canSimpro ? 'Attach' : 'Queue'} ${attachCount} PDF${attachCount === 1 ? '' : 's'} ${canSimpro ? 'to' : 'for'} ${job ? job.label.split(' ')[0] : 'job'}${hasUpdate ? ' and update it' : ''}` : hasUpdate ? `Update ${job ? job.label.split(' ')[0] : 'job'}` : `${canSimpro ? 'Attach PDFs to' : 'Queue PDFs for'} ${job ? job.label.split(' ')[0] : 'job'}`}</Button>
             </div>
-            {attachCount > 0 && <p className="tb-muted">{canPickFolder ? 'Attaching also saves each test’s PDF and Ansur record into a folder named with that test’s PO number, inside the customer’s year folder (for example their 2026 folder, set on the Report folders tab). Tests with different PO numbers go in different folders. A test with no PO number is not attached.' : 'This browser can’t save into a folder. Attaching only sends the PDFs. Use Chrome or Edge to file them. A test with no PO number is still not attached.'}</p>}
+            {attachCount > 0 && <p className="tb-muted">{canPickFolder ? 'Save and Attach put the files in the same place: the customer’s year folder (set on the Report folders tab), in a folder named with the test’s PO number. Attach always saves the PDF and the Ansur record, so there is no need to press both. A test with no PO number is not saved or attached.' : 'This browser can’t save into a folder. Attaching only sends the PDFs. Use Chrome or Edge to file them. A test with no PO number is still not attached.'}</p>}
             {job && (
               <details className="tb-jobupd" open={hasUpdate || undefined}>
                 <summary>Update the job: notes, stage and status <span className="tb-muted">(optional){jobInfo ? ' · now ' + [jobInfo.Stage, jobInfo.Status?.Name].filter(Boolean).join(' · ') : ''}</span></summary>

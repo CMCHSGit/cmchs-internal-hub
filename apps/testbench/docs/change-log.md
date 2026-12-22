@@ -570,3 +570,6 @@ Attach and Report folders stopped with "ID … contains invalid characters" for 
 
 ## Report folders tab opens again (23/12/2026)
 The change of 21/12/2026 left out an import (`folderKey`), so the Report folders tab failed as soon as there was a customer to list. Attaching was not affected. A test now checks that the pages import every report-folder helper they use.
+
+## Saved reports: one place for the files (23/12/2026)
+The bar had two ways of saving into OneDrive: **Save to “last folder”** (PDFs in a "PDF reports" folder there) and **Attach**, which files into the customer's year folder by PO number. Now there is one place: the customer's year folder, then the PO number. **Save to customer folder** puts the ticked files there without sending anything; **Attach** does the same and sends the PDFs. **Other folder…** is gone (a customer's folder is changed on the Report folders tab) and **Download as zip** stays. A test with no PO number is not saved. Files already in the old folders are not moved. The Download button on a test's own summary in the bench is unchanged.
