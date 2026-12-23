@@ -419,3 +419,8 @@ test('dates and file names', () => {
   assert.equal(fileSafe('N1 software upgrade: North Shore / Oct'), 'N1-software-upgrade-North-Shore-Oct')
   assert.equal(fileSafe(''), 'checklist')
 })
+
+test('a step added after one was removed never gets the removed one\'s id, so it starts unticked', () => {
+  assert.notEqual(newStepId('step', [], 0.1), newStepId('step', [], 0.2))
+  assert.notEqual(newStepId('step', [], 0.1), 'step')
+})

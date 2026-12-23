@@ -9,7 +9,7 @@ import { AuthProvider, useAuth } from '../../schedule/src/contexts/AuthContext'
 import { Alert, Badge, Button, Dialog, Loading, Toast, useToast } from '../../../shared/ui/index.jsx'
 import { loadHistory, saveImport, savePeople, saveWeek } from './store.js'
 import { parseWorkbook, sheetsFromExcelJS } from './parse.js'
-import { byYear, personOf, tally } from './roster.js'
+import { byYear, personOf, tally, weekAfter, yearOfWeek } from './roster.js'
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -69,19 +69,21 @@ function Roster() {
     return words.every(x => hay.includes(x))
   })
 
-  const sheetOf = w => data.sheets.find(s => s.name === w.source)
+  // A new year's first week starts that year's own sheet.
+  const sheetOf = w => data.sheets.find(s => s.name === w.source) || { name: w.source, year: yearOfWeek(w.start) }
   async function saveEdit(week, patch) {
     const sheet = sheetOf(week)
     const { source, isNew, ...clean } = { ...week, ...patch }
     await saveWeek(sheet, week.start, clean, by)
     toast(isNew ? 'Week added.' : 'Saved.')
+    if (isNew) setYear(yearOfWeek(week.start))
     setEditing(null); reload()
   }
   function nextWeek() {
     const last = shown.weeks.at(-1)
-    const start = plusDays(last.start, 7)
-    const num = Number(last.week) || shown.weeks.length
-    setEditing({ month: MONTHS[new Date(Date.parse(start) + 3 * DAY).getUTCMonth()], week: String(num + 1), start, end: plusDays(start, 6), engineer: '', holidays: '', school: '', notes: '', source: last.source, isNew: true })
+    const { existing, start, year: y, sheet, week } = weekAfter(last, years, data.sheets)
+    if (existing) { setYear(y); setEditing(existing); return } // already on the roster: opened to change, not added over
+    setEditing({ month: MONTHS[new Date(Date.parse(start) + 3 * DAY).getUTCMonth()], week, start, end: plusDays(start, 6), engineer: '', holidays: '', school: '', notes: '', source: sheet?.name || String(y), isNew: true })
   }
 
   return (

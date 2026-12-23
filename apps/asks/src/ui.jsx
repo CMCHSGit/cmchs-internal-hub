@@ -26,13 +26,15 @@ export function StatusBadge({ status }) {
 /** A centred dialog over a dimmed page (a full-height sheet on a phone). Escape and the backdrop close it. */
 export function Modal({ title, description, onClose, children, width = 560 }) {
   const box = useRef(null)
+  const close = useRef(onClose) // the newest one, without running the effect again: that moved the cursor to the first box on every update
+  close.current = onClose
   useEffect(() => {
     const prev = document.activeElement
     box.current?.querySelector('input, select, textarea, button:not(.ak-modal-x)')?.focus()
-    const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }
+    const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close.current() } }
     window.addEventListener('keydown', key, true)
     return () => { window.removeEventListener('keydown', key, true); prev?.focus?.() }
-  }, [onClose])
+  }, [])
   return (
     <div className="ak-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div className="ak-modal" role="dialog" aria-modal="true" aria-label={title} ref={box} style={{ width: `min(${width}px, 100vw)` }}>

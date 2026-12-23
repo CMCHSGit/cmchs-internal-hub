@@ -144,10 +144,12 @@ export async function updateJob(call, { companyId, jobId, notes, stage, statusId
   if (String(notes || '').trim()) {
     onStep('notes')
     const fresh = await call('GET', `/companies/${companyId}/jobs/${jobId}`)
-    const existing = ok(fresh) && fresh.data ? String(fresh.data.Notes || '').trim() : ''
-    const html = notesHtml(String(notes).trim())
-    const r = await patch({ Notes: existing ? `${existing}<br /><br />${html}` : html })
-    if (ok(r)) done.push('notes'); else failed.push(`Notes: ${simproErr(r)}`)
+    if (!ok(fresh) || !fresh.data) failed.push(`Notes: not added, because the job’s own notes couldn’t be read first (${simproErr(fresh)})`)   // sending ours alone would replace them
+    else {
+      const existing = String(fresh.data.Notes || '').trim(), html = notesHtml(String(notes).trim())
+      const r = await patch({ Notes: existing ? `${existing}<br /><br />${html}` : html })
+      if (ok(r)) done.push('notes'); else failed.push(`Notes: ${simproErr(r)}`)
+    }
   }
   if (stage) {
     onStep('stage')

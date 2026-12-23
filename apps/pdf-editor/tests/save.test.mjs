@@ -81,3 +81,11 @@ test('letters the standard fonts lack use the fallback font, or become ? without
   assert.equal(await read(a), 'Māoriāēīōū')
   assert.equal(await read(b), 'M?ori?????', 'without the fallback font they become ?')
 })
+
+test('a restricted (encrypted) PDF is refused, not saved as blank pages', async () => {
+  const d = await PDFDocument.create()
+  d.addPage([200, 100])
+  d.context.trailerInfo.Encrypt = d.context.register(d.context.obj({ Filter: 'Standard' }))
+  const src = { bytes: await d.save({ useObjectStreams: false }), geoms: [{ x0: 0, y0: 0, w: 200, h: 100, rot: 0 }] }
+  await assert.rejects(buildPdf({ pages: [sourcePage(0, 0)], sources: [src] }), /restricted/)
+})

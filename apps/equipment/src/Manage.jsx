@@ -110,7 +110,7 @@ function Retired({ s, onDone }) {
       {picked.size > 0 && (
         <div className="card eq-selbar">
           <span className="eq-grow">{picked.size} selected</span>
-          <Button size="sm" variant="secondary" onClick={restore}>Bring back</Button>
+          <Button size="sm" variant="secondary" onClick={() => restore()}>Bring back</Button>
           <Button size="sm" variant="ghost" className="eq-danger" onClick={() => setAsking('delete')}>Delete for good</Button>
           <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())}>Clear</Button>
         </div>
@@ -164,7 +164,7 @@ function Retired({ s, onDone }) {
           </dl>
           <div className="dialog-actions">
             <button type="button" className="btn btn-ghost btn-md eq-danger" onClick={() => setAsking('deleteOne')}>Delete for good</button>
-            <button type="button" className="btn btn-secondary btn-md" onClick={() => setEditing(true)}>Edit</button>
+            {s.isAdmin && <button type="button" className="btn btn-secondary btn-md" onClick={() => setEditing(true)}>Edit</button>}
             <button type="button" className="btn btn-primary btn-md" onClick={() => restore([item.id])}>Bring back</button>
           </div>
         </Dialog>

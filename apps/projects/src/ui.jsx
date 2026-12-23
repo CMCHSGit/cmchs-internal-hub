@@ -125,14 +125,16 @@ export function Highlight({ parts }) {
 /** A centred dialog over a dimmed page. Escape and the backdrop close it. */
 export function Modal({ title, description, onClose, children, width = 560, className = '' }) {
   const box = useRef(null)
+  const close = useRef(onClose) // the newest one, without running the effect again: that moved the cursor to the first box on every update
+  close.current = onClose
   useEffect(() => {
     const prev = document.activeElement
     const first = box.current?.querySelector('input, select, textarea, button:not(.pt-modal-x)')
     first?.focus()
-    const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }
+    const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close.current() } }
     window.addEventListener('keydown', key, true)
     return () => { window.removeEventListener('keydown', key, true); prev?.focus?.() }
-  }, [onClose])
+  }, [])
   return (
     <div className="pt-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div className={`pt-modal ${className}`} role="dialog" aria-modal="true" aria-label={title} ref={box} style={{ width: `min(${width}px, calc(100vw - 24px))` }}>

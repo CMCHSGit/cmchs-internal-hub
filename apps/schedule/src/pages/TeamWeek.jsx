@@ -291,6 +291,7 @@ export default function TeamWeek() {
     if (!targets.length) return showToast('Everyone with last week filled in has started this week already.')
     if (!confirm(`Copy last week into this week for ${targets.length} ${targets.length === 1 ? 'person' : 'people'} who haven’t filled it in yet? Nothing already entered is changed.`)) return
     setCopying(true)
+    let copied = 0
     try {
       for (const u of targets) {
         const days = normalizeSchedule(last[u.uid].days).map((d, i) => {
@@ -298,11 +299,12 @@ export default function TeamWeek() {
           const carry = holidays[i] || status === 'leave' || status === 'holiday' ? '' : d.location
           return { location: carry, onCall: false }
         })
-        const saved = await writeSchedule({ person: u, weekStart, days, comments: '', editorUid: user.uid, existing: null, extra: { copiedFrom: prevWeek } })
-        patch(weekStart, u.uid, saved)
+        const saved = await writeSchedule({ person: u, weekStart, days, comments: '', editorUid: user.uid, existing: null, extra: { copiedFrom: prevWeek }, onlyIfNew: true })
+        if (!saved.kept) copied++ // kept: they filled it in after this page opened
+        patch(weekStart, u.uid, saved.kept || saved)
       }
       showToast(`Copied from week starting ${dayMonth(prevWeek)}. Leave and holidays were not carried over.`)
-      logActivity(user, `Copied last week into week of ${weekLabel(weekStart)} for ${targets.length} ${targets.length === 1 ? 'person' : 'people'}.`)
+      logActivity(user, `Copied last week into week of ${weekLabel(weekStart)} for ${copied} ${copied === 1 ? 'person' : 'people'}.`)
     } catch (e) {
       console.error(e)
       showToast(e.code === 'permission-denied'

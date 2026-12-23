@@ -1,7 +1,7 @@
-import { doc, getDoc, setDoc, addDoc, collection, serverTimestamp } from 'firebase/firestore'
+import { doc, getDoc, setDoc, addDoc, collection, runTransaction, serverTimestamp } from 'firebase/firestore'
 import { db } from '../firebase'
-import { scheduleId, normalizeSchedule, normalizeCalls, weekdaysInRange } from './week'
-import { holidayOn } from './holidays'
+import { scheduleId, normalizeSchedule, normalizeCalls } from './week'
+import { applyLeave, planLeave } from './leavePlan'
 import { withCalls } from './status'
 
 /**
@@ -11,8 +11,9 @@ import { withCalls } from './status'
  * "check this" note on My week, rather than it silently counting as done.
  * Their own next save clears it. The Excel copy happens separately: a
  * GitHub Action picks up anything saved since its last run (scripts/sync-excel.mjs).
+ * `onlyIfNew` saves only when there is no week yet, checked as it saves; otherwise it returns { kept: the week there }.
  */
-export async function writeSchedule({ person, weekStart, days, comments, editorUid, existing, extra = {} }) {
+export async function writeSchedule({ person, weekStart, days, comments, editorUid, existing, extra = {}, onlyIfNew = false }) {
   const own = person.uid === editorUid
   const data = {
     uid:          person.uid,
@@ -27,34 +28,38 @@ export async function writeSchedule({ person, weekStart, days, comments, editorU
     ...(own ? {} : { editedBy: editorUid }),
     ...extra,
   }
+  const ref = doc(db, 'schedules', scheduleId(weekStart, person.uid))
+  if (onlyIfNew) {
+    const there = await runTransaction(db, async tx => {
+      const snap = await tx.get(ref)
+      if (snap.exists()) return snap.data()
+      tx.set(ref, data)
+      return null
+    })
+    return there ? { kept: there } : { ...data, submittedAt: new Date() }
+  }
   // merge keeps fields this doesn't know about (e.g. importedFromExcel);
   // days is an array, so it's still replaced wholesale, not merged.
-  await setDoc(doc(db, 'schedules', scheduleId(weekStart, person.uid)), data, { merge: true })
+  await setDoc(ref, data, { merge: true })
   return { ...data, submittedAt: new Date() }
 }
 
 /**
- * Books one person's leave (or training) across a date range — every weekday
- * from..to gets the type as its location, week by week. Weekends and public
- * holidays are skipped, and every other day is left exactly as it was.
- * Returns one { weekStart, days, comments, saved } per week touched, so the
- * caller can update what's on screen.
+ * Books, moves or removes one person's leave (or training). `book` { from, to } gets the type as its location;
+ * `drop` { from, to } is the booking it replaces, or the one to remove. Each week is read as it is now and saved
+ * once (leavePlan.js); weekends, public holidays and every other day are left exactly as they were.
+ * Returns one { weekStart, saved } per week changed, so the caller can update what's on screen.
  */
-export async function writeLeaveRange({ person, from, to, type, editorUid }) {
-  const byWeek = new Map()
-  for (const { weekStart, dayIdx, iso } of weekdaysInRange(from, to)) {
-    if (holidayOn(iso)) continue
-    byWeek.set(weekStart, [...(byWeek.get(weekStart) || []), dayIdx])
-  }
-
+export async function writeLeave({ person, book = null, drop = null, type = '', editorUid }) {
   const written = []
-  for (const [weekStart, idxs] of byWeek) {
+  for (const week of planLeave({ book, drop })) {
+    const { weekStart } = week
     const snap = await getDoc(doc(db, 'schedules', scheduleId(weekStart, person.uid)))
+    if (!snap.exists() && !week.set.length) continue // nothing there to clear
     const existing = snap.exists() ? snap.data() : null
-    const days = normalizeSchedule(existing?.days).map((d, i) => (idxs.includes(i) ? { location: type, onCall: false } : d))
-    const comments = existing?.comments || ''
-    const saved = await writeSchedule({ person, weekStart, days, comments, editorUid, existing })
-    written.push({ weekStart, days, comments, saved })
+    const days = applyLeave(existing?.days, week, type)
+    const saved = await writeSchedule({ person, weekStart, days, comments: existing?.comments || '', editorUid, existing })
+    written.push({ weekStart, saved })
   }
   return written
 }

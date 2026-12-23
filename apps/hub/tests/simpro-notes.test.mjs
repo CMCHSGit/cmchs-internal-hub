@@ -169,3 +169,11 @@ test('from a sheet: model, device type and battery ride along, and Extended Warr
   const s = C.summariseNotes([v], w)
   assert.deepEqual(s.nearMiss, [{ value: 'Y', rows: 1 }])
 })
+
+test('Apply reads the job again before writing its notes or stage, and leaves it alone when it cannot', async () => {
+  const { readFileSync } = await import('node:fs')
+  const app = readFileSync(new URL('../../simprosync/app.js', import.meta.url), 'utf8')
+  const at = (s) => { const i = app.indexOf(s); assert.ok(i > 0, s); return i }
+  const read = at("const now = await call('GET', `/companies/${p.cid}/jobs/${jp.jobNo}`)")
+  assert.ok(read < at("jp.job.notes = now.data.Notes || ''") && at("jp.job.notes = now.data.Notes || ''") < at("{ Notes: (jp.job.notes ?") && read < at("{ Stage: 'Complete' }"))
+})

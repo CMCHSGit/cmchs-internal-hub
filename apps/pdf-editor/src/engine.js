@@ -5,7 +5,7 @@
    never flashes blank. */
 import * as pdfjs from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
-import { imageBoxes, norm, pickColours, shapeBoxes } from './model.js'
+import { RESTRICTED, imageBoxes, norm, pickColours, shapeBoxes } from './model.js'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -27,6 +27,7 @@ export async function openSource(bytes) {
     if (e?.name === 'PasswordException') throw new PasswordError('This PDF is password protected. Open it in a PDF reader, save an unprotected copy, and open that here.')
     throw new Error('That file didn’t open as a PDF.')
   }
+  if ((await doc.getMetadata().catch(() => null))?.info?.EncryptFilterName) { doc.destroy?.(); throw new Error(RESTRICTED) }
   const geoms = new Array(doc.numPages)
   for (let i = 0; i < doc.numPages; i += 40) {
     await Promise.all(Array.from({ length: Math.min(40, doc.numPages - i) }, async (_, k) => {

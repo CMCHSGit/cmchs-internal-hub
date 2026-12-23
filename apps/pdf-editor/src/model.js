@@ -52,6 +52,9 @@ export function geometry({ x0, y0, w, h, rot }) {
 }
 
 /** The geometry of a blank page: upright, origin at the corner. */
+/** Said when a PDF is encrypted: it opens to read, but its pages can't be copied into a new file (they came out blank). */
+export const RESTRICTED = 'This PDF is restricted, so it can’t be edited here: its pages would save blank. Print it to a new PDF (Print, then Save as PDF) and open that instead.'
+
 export const blankGeom = (w, h) => ({ x0: 0, y0: 0, w, h, rot: 0 })
 
 /** A4 portrait in points. */

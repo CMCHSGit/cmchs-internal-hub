@@ -246,6 +246,7 @@ export function AddAssets({ s, onClose, onDone }) {
 
 /** Add an item, or edit one (old: saveItem). */
 export function ItemForm({ s, item = null, onClose, onDone }) {
+  const [base] = useState(item) // as it was when the form opened: only what is changed here is saved
   const [f, setF] = useState(() => Object.fromEntries(FIELDS.map(([k]) => [k, item?.[k] ?? ''])))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -254,7 +255,7 @@ export function ItemForm({ s, item = null, onClose, onDone }) {
   async function save(e) {
     e.preventDefault()
     setBusy(true); setError('')
-    try { await s.saveItem(f, item?.id || null); onDone(item ? `${f.CHSAssetNo} updated.` : `${f.CHSAssetNo} added.`) } catch (err) { setError(err.message || String(err)) } finally { setBusy(false) }
+    try { await s.saveItem(f, item?.id || null, base); onDone(item ? `${f.CHSAssetNo} updated.` : `${f.CHSAssetNo} added.`) } catch (err) { setError(err.message || String(err)) } finally { setBusy(false) }
   }
   const input = (k) => {
     if (k === 'Returned') return <select value={f[k]} onChange={set(k)}><option value="">—</option><option>Yes</option><option>No</option></select>

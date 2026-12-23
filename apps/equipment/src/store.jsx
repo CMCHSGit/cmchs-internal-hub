@@ -942,12 +942,12 @@ export function StoreProvider({ children }) {
   }, [audit, closeJob, operator, touch, updateData])
 
   /** An item added or edited (old: saveItem); refused if its asset number is already someone else's. */
-  const saveItem = useCallback(async (obj, editingId = null) => {
+  const saveItem = useCallback(async (obj, editingId = null, base = null) => {
     let r = null
     await updateData((d) => {
       const problem = itemProblem(d.equipment, obj, editingId)
       if (problem) throw new Error(problem)
-      r = saveItemEquipment(d.equipment, d.history, obj, { editingId, ts: nzNow(), operator })
+      r = saveItemEquipment(d.equipment, d.history, obj, { editingId, base, ts: nzNow(), operator })
       return { equipment: r.equipment, history: r.history }
     })
     const no = String(obj.CHSAssetNo).trim()
@@ -981,27 +981,40 @@ export function StoreProvider({ children }) {
     setState((s) => ({ ...s, retired: next }))
   }, [])
 
+  /** Items moved between the equipment and retired lists: change({ equipment, retired }) gives both, saved together or not at all (the rules ask for that too). */
+  const moveRetired = useCallback(async (change) => {
+    if (cutover().readOnly) throw new Error('The demo tracker is read-only for a few minutes while its data moves. Try again shortly.')
+    if (!onFirestore()) { // the old database (now only a developer's own copy), which has no combined save
+      const { data } = await read('retired')
+      let next = null
+      await updateData((d) => { next = change({ equipment: d.equipment, retired: list(data) }); return { ...d, equipment: next.equipment } })
+      await write('retired', next.retired)
+      setState((s) => ({ ...s, retired: next.retired }))
+      return
+    }
+    const next = await fsCommit((s) => { const r = change({ equipment: s.equipment, retired: list(s.retired) }); return { equipment: r.equipment, retired: r.retired } })
+    setState((s) => ({ ...s, equipment: next.equipment, retired: next.retired }))
+  }, [updateData])
+
   /** Retire an item (old: confirmRetire): off the equipment list, onto the retired list with why, the date and, for a sale, buyer and invoice. */
   const retireItem = useCallback(async (id, { reason = '', notes = '', date = '', soldTo = '', invoice = '' } = {}) => {
     const problem = retireProblem({ reason, date, soldTo, invoice }, { today: nzDate() })
     if (problem) throw new Error(problem)
     let r = null
-    await updateData((d) => { r = retireEquipment(d.equipment, id, { reason, notes, date, soldTo, invoice, today: nzDate() }); return { ...d, equipment: r.equipment } })
-    await changeRetired((l) => [r.retired, ...l])
+    await moveRetired((d) => { r = retireEquipment(d.equipment, id, { reason, notes, date, soldTo, invoice, today: nzDate() }); return { equipment: r.equipment, retired: [r.retired, ...d.retired] } })
     const it = r.retired
     await audit('asset_retired', `${it.CHSAssetNo || 'Item'}${it.Model ? ' — ' + it.Model : ''} retired${reason ? ` (${reason})` : ''}`,
       { assetNo: it.CHSAssetNo, model: it.Model, reason, date: it.RetiredDate, soldTo: it.RetiredSoldTo || '', invoice: it.RetiredInvoice || '', notes: it.RetiredNotes })
     await touch()
-  }, [audit, changeRetired, touch, updateData])
+  }, [audit, moveRetired, touch])
 
   /** Retired items back on the equipment list (old: restoreFromRetiredSelection). */
   const restoreItems = useCallback(async (ids) => {
     let back = []
-    await changeRetired((l) => { const r = restoreRetired(l, ids); back = r.back; return r.retired })
-    await updateData((d) => ({ ...d, equipment: [...back.filter((b) => !d.equipment.some((e) => e && e.id === b.id)), ...d.equipment] }))
+    await moveRetired((d) => { const r = restoreRetired(d.retired, ids); back = r.back; return { retired: r.retired, equipment: [...back.filter((b) => !d.equipment.some((e) => e && e.id === b.id)), ...d.equipment] } })
     await touch()
     return back.length
-  }, [changeRetired, touch, updateData])
+  }, [moveRetired, touch])
 
   /** A retired item's why, date, buyer, invoice and notes changed (old: saveRetiredEdit). */
   const editRetired = useCallback(async (id, { reason = '', date = '', soldTo = '', invoice = '', retiredNotes = '', notes = '' }) => {
@@ -1018,12 +1031,14 @@ export function StoreProvider({ children }) {
   /** A spreadsheet of sold / retired items (old: handleRetiredImport): added, or updated by asset number. */
   const importRetired = useCallback(async (rows) => {
     let r = null
-    await changeRetired((l) => { r = importRetiredRows(l, rows, { today: nzDate() }); if (!r.added && !r.updated) throw new Error('No rows with an asset number or a model were found.'); return r.retired })
+    await changeRetired((l) => { r = importRetiredRows(l, rows, { today: nzDate() }); if (!r.added && !r.updated) throw new Error('No rows with an asset number or a model were found.')
+      if (r.updated && !can(people.profile, 'equipment.admin')) throw new Error(`${r.updated} of these ${r.updated === 1 ? 'is' : 'are'} already in Sold / Retired, and only a hub admin can change those. Nothing was imported: take them out of the file, or ask an admin.`)
+      return r.retired })
     // One audit line in counts (also the hub's activity line); the asset numbers in its detail, for search and the line under it.
     await audit('retired_import', `Sold / Retired import: ${r.added} added, ${r.updated} updated`, { added: r.added, updated: r.updated, items: r.assetNos })
     await touch()
     return { added: r.added, updated: r.updated }
-  }, [audit, changeRetired, touch])
+  }, [audit, changeRetired, people.profile, touch])
 
   /** Retired items deleted for good, after the admin password (old: deleteFromRetiredSelection). */
   const deleteRetired = useCallback(async (ids) => {

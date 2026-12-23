@@ -85,3 +85,12 @@ test('Simpro job health: loans with no job, only ones before job creation stoppe
   assert.equal(loansMissingJobs(sections, docs, { createJobs: false, windDownFrom: '2026-10-01' }).length, 1)
   assert.equal(loansMissingJobs(sections, docs, { createJobs: true }).length, 2)
 })
+
+test('an edit saves only what was changed on the form: a return made while it was open stands', () => {
+  const opened = { id: '1', CHSAssetNo: 'A1', Model: 'M1', OnLoanTo: 'Hutt', Returned: 'No', Notes: '' }
+  const now = [{ ...opened, OnLoanTo: '', Returned: 'Yes' }]
+  const r = saveItemEquipment(now, [], { ...opened, Notes: 'new battery' }, { editingId: '1', base: opened })
+  assert.deepEqual(r.item, { ...now[0], Notes: 'new battery' })
+  assert.equal(r.history.length, 0)
+  assert.equal(saveItemEquipment(now, [], { ...opened, Model: '' }, { editingId: '1', base: opened }).item.Model, '', 'a box cleared on purpose is saved')
+})

@@ -754,6 +754,8 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/** A photo's address, only when it is a picture held in the file itself; anything else shows no picture. */
+const imgSrc = (src) => (/^data:image\/(png|jpe?g|gif|webp|bmp);base64,[a-z0-9+/=\s]+$/i.test(String(src ?? '')) ? String(src) : '');
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const icon = (name, cls = 'i') => `<svg class="${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
@@ -807,7 +809,7 @@ function showDialog({ title, body, buttons = [{ label: 'OK', value: true, cls: '
 }
 function lightbox(src, alt) {
   const ov = $('#overlay');
-  ov.innerHTML = `<div class="scrim lightbox" role="dialog" aria-modal="true" aria-label="${esc(alt || 'Photo')}"><img src="${src}" alt="${esc(alt || '')}"></div>`;
+  ov.innerHTML = `<div class="scrim lightbox" role="dialog" aria-modal="true" aria-label="${esc(alt || 'Photo')}"><img src="${imgSrc(src)}" alt="${esc(alt || '')}"></div>`;
   const close = () => { ov.innerHTML = ''; document.removeEventListener('keydown', k, true); };
   const k = (e) => { if (e.key === 'Escape') close(); };
   $('.scrim', ov).addEventListener('click', close); document.addEventListener('keydown', k, true);
@@ -1966,7 +1968,7 @@ function groupTemplates(list) {
 /** Build a clean Test Bench template from imported JSON (file, shared folder or copy). */
 function templateFromRaw(raw, fallbackName) {
   return { id: uid(), name: String(raw.name || fallbackName || 'Template'), desc: String(raw.desc || ''), category: String(raw.category || '').trim(), highlight: !!raw.highlight, manufacturer: String(raw.manufacturer || '').trim() || undefined, color: HL_COLOURS[raw.color] || raw.color === 'none' ? raw.color : undefined, updated: Date.now(), models: Array.isArray(raw.models) ? raw.models.map(String) : undefined, options: Array.isArray(raw.options) && raw.options.length ? raw.options.map(String) : undefined, showNA: !!raw.showNA, esaAuto: raw.esaAuto !== false, esaHalt: raw.esaHalt !== false, appliedParts: Array.isArray(raw.appliedParts) ? raw.appliedParts.map(g => ({ id: uid(), name: String(g.name || 'Applied part'), apclass: ['B', 'BF', 'CF'].includes(g.apclass) ? g.apclass : 'CF', leads: (g.leads || []).filter(l => LEADS.includes(l)) })) : undefined, dut: Array.isArray(raw.dut) ? raw.dut.map(String) : ['Serial number', 'Model'],
-    steps: raw.steps.filter(s => s && TYPES[s.type]).map(s => newStep(s.type, { title: String(s.title || TYPES[s.type].label), instructions: String(s.instructions || ''), hold: Math.max(0, +s.hold || 0), images: Array.isArray(s.images) ? s.images.filter(i => i && /^data:image\//.test(i.src)) : [], params: s.params || {}, models: Array.isArray(s.models) && s.models.length ? s.models.map(String) : undefined, options: Array.isArray(s.options) && s.options.length ? s.options.map(String) : undefined })) };
+    steps: raw.steps.filter(s => s && TYPES[s.type]).map(s => newStep(s.type, { title: String(s.title || TYPES[s.type].label), instructions: String(s.instructions || ''), hold: Math.max(0, +s.hold || 0), images: Array.isArray(s.images) ? s.images.filter(i => i && imgSrc(i.src)) : [], params: s.params || {}, models: Array.isArray(s.models) && s.models.length ? s.models.map(String) : undefined, options: Array.isArray(s.options) && s.options.length ? s.options.map(String) : undefined })) };
 }
 function newStep(type, over = {}) {
   const T = TYPES[type];
@@ -2569,7 +2571,7 @@ const Builder = {
         ${tplOptions(t).length ? `<div class="field"><span class="lbl">Only with option</span><div class="row">${tplOptions(t).map(o => `<label class="check"><input type="checkbox" data-stepopt value="${esc(o)}" ${Array.isArray(s.options) && s.options.includes(o) ? 'checked' : ''}> ${esc(o)}</label>`).join('')}</div><span class="hint">None ticked: the step is always done. Ticked: it is done only when one of those options is fitted.</span></div>` : ''}
         <div class="field"><label for="f_instr">Instructions</label><textarea class="textarea" id="f_instr" data-common="instructions" placeholder="What the operator should do">${esc(s.instructions)}</textarea></div>
         <div class="field"><span class="lbl">Photos</span>
-          <div class="photos">${s.images.map((im, k) => `<div class="photo"><img src="${im.src}" alt="${esc(im.caption || 'Step photo ' + (k + 1))}"><button type="button" class="icon-btn" data-delimg="${k}" aria-label="Remove photo ${k + 1}">${icon('x')}</button></div>`).join('')}
+          <div class="photos">${s.images.map((im, k) => `<div class="photo"><img src="${imgSrc(im.src)}" alt="${esc(im.caption || 'Step photo ' + (k + 1))}"><button type="button" class="icon-btn" data-delimg="${k}" aria-label="Remove photo ${k + 1}">${icon('x')}</button></div>`).join('')}
             <label class="photo-drop" id="photoDrop" tabindex="0">${icon('image')}<span>Add photo</span><span class="hint">Click, drop or paste</span><input type="file" accept="image/*" multiple hidden id="photoInput"></label></div></div>
         ${T.fields.map(f => this.fieldHtml(s, f)).join('')}
         ${canHold ? `<div class="field"><label for="f_hold">Hold for</label><div class="row"><input class="input num" type="number" min="0" max="3600" id="f_hold" data-common="hold" value="${s.hold || 0}"> <span class="muted">seconds before moving on (0 = no timer)</span></div></div>` : ''}
@@ -2795,6 +2797,29 @@ function resizeImage(file, max, q) {
 
 /* ======================= runner ======================= */
 const STATUS_LABEL = { pending: 'Not done', pass: 'Pass', fail: 'Fail', done: 'Done', skipped: 'Skipped', info: 'Recorded', na: 'N/A' };
+/** A test that came from outside this page (a results file, or one another engineer shared), checked before it is kept or shown: refused if a step
+    isn't one this bench has, or a status, result or id isn't one it writes. */
+function checkRun(run) {
+  const bad = (what) => { throw new Error(`This test can’t be opened: ${what}. The file may be damaged or changed.`); };
+  const known = (v) => v == null || v === '' || Object.hasOwn(STATUS_LABEL, v), okId = (v) => /^[\w.:-]{1,120}$/.test(String(v ?? ''));
+  if (!run || typeof run !== 'object' || !run.template || !Array.isArray(run.template.steps)) bad('it has no steps');
+  if (run.id != null && !okId(run.id)) bad('its number isn’t valid');
+  for (const s of run.template.steps) {
+    if (!s || !Object.hasOwn(TYPES, s.type)) bad('it has a kind of step the Test Bench doesn’t know');
+    if (!okId(s.id)) bad('a step’s number isn’t valid');
+    s.hold = Math.max(0, +s.hold || 0);
+    s.images = Array.isArray(s.images) ? s.images.filter(i => i && imgSrc(i.src)) : [];
+  }
+  for (const r of Object.values(run.results || {})) {
+    if (!r || typeof r !== 'object' || !known(r.status)) bad('a step’s status isn’t one the Test Bench uses');
+    if (r.rows != null && !Array.isArray(r.rows)) bad('a step’s readings aren’t a list');
+    for (const x of r.rows || []) if (x && !known(x.result)) bad('a reading’s result isn’t one the Test Bench uses');
+  }
+  for (const g of run.template.appliedParts || []) {
+    if (!g || !['B', 'BF', 'CF'].includes(g.apclass) || !Array.isArray(g.leads) || !g.leads.every(l => LEADS.includes(l))) bad('its applied parts aren’t valid');
+  }
+  return run;
+}
 const STATUS_BADGE = { pending: '', pass: 'pass', fail: 'fail', done: 'info', skipped: 'warn', info: 'info', na: 'warn' };
 
 /* ======================= customer spreadsheet ======================= */
@@ -3502,7 +3527,7 @@ const Runner = {
       ${s.instructions ? (s.instructions.length > 700
         ? `<div class="instr-wrap"><p class="instructions long" id="stInstr">${esc(s.instructions)}</p><button type="button" class="btn ghost sm" id="stInstrToggle" aria-controls="stInstr" aria-expanded="false">${icon('down')}Show the full procedure</button></div>`
         : `<p class="instructions">${esc(s.instructions)}</p>`) : ''}
-      ${s.images.length ? `<div class="gallery">${s.images.map((im, k) => `<img src="${im.src}" alt="${esc(im.caption || `Photo ${k + 1}`)}" data-zoom="${k}">`).join('')}</div>` : ''}
+      ${s.images.length ? `<div class="gallery">${s.images.map((im, k) => `<img src="${imgSrc(im.src)}" alt="${esc(im.caption || `Photo ${k + 1}`)}" data-zoom="${k}">`).join('')}</div>` : ''}
       <div id="stageBody">${this.bodyHtml(s)}</div>
       <div class="stage-foot">
         <button type="button" class="btn quiet" id="stBack" ${i === 0 ? 'disabled' : ''}>${icon('arrow-left')}Back</button>
@@ -3540,7 +3565,7 @@ const Runner = {
       const row = r.rows[0];
       return `<div class="field" style="max-width:380px"><label for="numIn">${esc(p.label)}${p.unit ? ` (${esc(p.unit)})` : ''}</label>
         <div class="row"><input class="input" type="number" step="any" id="numIn" value="${row ? esc(row.value) : ''}" style="max-width:180px;font:500 20px var(--font-mono)"> <span class="muted">Limit ${esc(limitText(p.lo, p.hi, p.unit))}</span></div></div>
-        <div id="numRes" style="margin-top:10px">${row ? `<span class="badge ${row.result}">${STATUS_LABEL[row.result]}</span>` : ''}</div>`;
+        <div id="numRes" style="margin-top:10px">${row ? `<span class="badge ${STATUS_BADGE[row.result] || ''}">${esc(STATUS_LABEL[row.result] || '')}</span>` : ''}</div>`;
     }
     if (T.group === 'esa') {
       const rows = buildEsaRows(s, this.run.template); const live = this.esaLiveIdx;
@@ -4385,7 +4410,7 @@ function reportInfo(run) {
 }
 function summaryTable(run, print) {
   const cls = (x) => print ? (x === 'pass' ? 'pass' : x === 'fail' ? 'fail' : '') : '';
-  const badge = (x) => print ? `<span class="${cls(x)}">${STATUS_LABEL[x] || x}</span>` : `<span class="badge ${STATUS_BADGE[x] || ''}">${STATUS_LABEL[x] || x}</span>`;
+  const badge = (x) => print ? `<span class="${cls(x)}">${esc(STATUS_LABEL[x] || x)}</span>` : `<span class="badge ${STATUS_BADGE[x] || ''}">${esc(STATUS_LABEL[x] || x)}</span>`;
   const list = reportSections(run);
   if (!list.length) return '<div class="empty">Nothing recorded yet.</div>';
   return list.map(({ title, status, rows }, i) => `<h3 style="${print ? '' : 'margin:18px 0 6px;display:flex;gap:10px;align-items:center'}">${i + 1}. ${esc(title)} ${badge(status)}</h3>
@@ -4714,6 +4739,7 @@ const Records = {
         if (d.format !== 'chs-test-bench-results') throw new Error('Not a Test Bench results file or an Ansur record.');
         run = d.run ? d.run : resultsV1ToRun(d, f.name);
       }
+      checkRun(run);
       if (!run.id) run.id = uid();
       await DB.put('runs', clone(run)).catch(() => {});
       log('in', 'RUN', `Opened ${f.name}`);
@@ -6047,7 +6073,7 @@ const SharedTests = {
   },
   /** A test someone shared: fetched, kept on this PC like any other (marked with who shared it, so it isn't shared again as ours), and returned. */
   async fetch(id) {
-    const r = await this.ask('chs-bench:get-run', id), run = JSON.parse(r.json), s = this.list.find(x => x.id === id);
+    const r = await this.ask('chs-bench:get-run', id), run = checkRun(JSON.parse(r.json)), s = this.list.find(x => x.id === id);
     if (s) run.sharedBy = s.by;
     await DB.put('runs', clone(run)).catch(() => {});
     return run;
@@ -6471,7 +6497,8 @@ const App = {
     this.pick(t.id);
     this.carry = { templateId: t.id, rows: checklistAnswers(run) };
     const inputs = $$('#dutFields input'), isSerial = (i) => /serial/i.test(i.dataset.k);
-    inputs.forEach(i => { i.value = isSerial(i) ? '' : (run.dut && run.dut[i.dataset.k] != null ? run.dut[i.dataset.k] : i.value); });
+    const oneDevice = (i) => /^((chs |customer )?asset|ward|location|room|bed)\b/i.test(i.dataset.k.trim());   // each device has its own: filled in again from the asset list, or typed
+    inputs.forEach(i => { i.value = isSerial(i) ? '' : oneDevice(i) ? '' : (run.dut && run.dut[i.dataset.k] != null ? run.dut[i.dataset.k] : i.value); });
     Extras.set(otherDevices(run).map(d => ({ serial: '', model: d.model, asset: '', kind: d.kind })));   // the next set: the same kinds of device, new numbers
     $('#nextName').textContent = t.name; $('#runSetup').classList.add('next-device');
     (inputs.find(isSerial) || inputs.find(i => !i.value) || inputs[0])?.focus();
