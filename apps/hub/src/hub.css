@@ -652,6 +652,9 @@ a.pp-tab { text-decoration: none; display: inline-flex; }
 .mg-paste { min-height: 240px; }
 .mg-check { display: flex; align-items: flex-start; gap: 10px; font: var(--type-body-sm); color: var(--text-body); cursor: pointer; }
 .mg-check input { margin-top: 3px; width: 16px; height: 16px; flex: 0 0 auto; accent-color: var(--chs-purple); }
+/* Post now, or schedule it for later */
+.mg-when { display: flex; flex-direction: column; gap: 10px; }
+.mg-row-later { border: 1px dashed var(--border-strong); }
 .mg-photo { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px dashed var(--border-hairline); border-radius: var(--radius-md);
   transition: border-color var(--duration-fast) var(--ease-standard), background var(--duration-fast) var(--ease-standard); }
 /* Pictures dragged over the editor (Manage.jsx AnnouncementEditor) */

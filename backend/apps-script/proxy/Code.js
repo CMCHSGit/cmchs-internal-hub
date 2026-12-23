@@ -1761,7 +1761,11 @@ function installAskSweepTrigger() {
   Logger.log('Ask sweep trigger installed (every 5 minutes).');
 }
 
-function sweepAsks() { trackJob_('ask-sweep', sweepAsksRun_); }
+// The scheduled news posts ride on the same timer (sendScheduledNews below), so there is nothing more to install.
+function sweepAsks() {
+  try { trackJob_('ask-sweep', sweepAsksRun_); }
+  finally { sendScheduledNews(); }
+}
 
 function sweepAsksRun_() {
   const token = hubAccessToken_();
@@ -1897,6 +1901,8 @@ function notifyNews_(payload) {
     url = HUB_URL + '#/news/' + encodeURIComponent(id) + '?c=1';
   } else {
     const created = post.createdAt || 0;
+    // A scheduled post is sendScheduledNews's to send, at its time.
+    if (post.publishAtMs) return respond({ success: false, error: 'A scheduled post is sent at its time' });
     if (post.authorUid !== caller.uid || post.notifyTeam !== true || !created || Date.now() - created > tenMin) {
       Logger.log('notifyNews_: refused post (not the caller’s, not ticked to notify, or not new).');
       return respond({ success: false, error: 'Not a new post of yours to notify' });
@@ -1921,15 +1927,81 @@ function notifyNews_(payload) {
     url = batchId ? HUB_URL : HUB_URL + '#/news/' + encodeURIComponent(id);
   }
 
-  let pushed = 0, failed = 0, phones = 0;
+  const sent = pushNews_(to, byUid, msg, url);
+  Logger.log('notifyNews_: ' + kind + ', ' + to.length + ' to tell, ' + sent.phones + ' with phones; push ' + sent.pushed + ' sent/' + sent.failed + ' failed.');
+  return respond({ success: true, people: to.length, pushed: sent.pushed, failed: sent.failed });
+}
+
+// One news push to each of these people's phones.
+function pushNews_(to, byUid, msg, url) {
+  const out = { phones: 0, pushed: 0, failed: 0 };
   to.forEach(function(uid) {
     const u = byUid[uid];
     if (!u || u.pending || !u.tokens.length) return;
-    phones++;
-    sendHubPush_(u.tokens, msg.title, msg.body, url).forEach(function(r) { if (r.ok) pushed++; else failed++; });
+    out.phones++;
+    sendHubPush_(u.tokens, msg.title, msg.body, url).forEach(function(r) { if (r.ok) out.pushed++; else out.failed++; });
   });
-  Logger.log('notifyNews_: ' + kind + ', ' + to.length + ' to tell, ' + phones + ' with phones; push ' + pushed + ' sent/' + failed + ' failed.');
-  return respond({ success: true, people: to.length, pushed: pushed, failed: failed });
+  return out;
+}
+
+// ── Scheduled news posts ─────────────────────────────────────────────────
+// Manage → News → Schedule saves the post with publishAtMs, and the hub hides it until then
+// (apps/hub/src/news.js, "Scheduled posts"). The home page needs nothing from here; the phones do, as
+// nobody's browser need be open at that moment. Every five minutes (on the sweepAsks timer) this
+// looks for posts whose time has come, ticked "Notify everyone's phones" and not yet told, and sends
+// the same push as a post made there and then. Each is marked notifiedAtMs BEFORE it is sent, and only
+// if nobody changed it since it was read: everyone's phones twice is worse than not at all.
+
+// Is this post's notification due? Not if its time was over six hours ago (the timer was off, say):
+// a stale push helps nobody, and the post is on the home page anyway. Pure (tested in apps/hub/tests).
+function scheduledNewsDue_(post, now) {
+  const at = Number(post.publishAtMs) || 0;
+  return post.notifyTeam === true && !post.deleted && !post.notifiedAtMs && at <= now && at > now - 6 * 60 * 60 * 1000;
+}
+
+function sendScheduledNews() { trackJob_('scheduled-news', sendScheduledNewsRun_); }
+
+function sendScheduledNewsRun_() {
+  const token = hubAccessToken_();
+  if (!token) { Logger.log('sendScheduledNews: hub push is not set up'); return; }
+  const now = Date.now();
+  const at = function(op, ms) { return { fieldFilter: { field: { fieldPath: 'publishAtMs' }, op: op, value: { integerValue: String(ms) } } }; };
+  const q = UrlFetchApp.fetch(fsBase_().replace(/\/$/, '') + ':runQuery', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: fsAuth_(),
+    payload: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'announcements' }],
+      where: { compositeFilter: { op: 'AND', filters: [at('GREATER_THAN', now - 6 * 60 * 60 * 1000), at('LESS_THAN_OR_EQUAL', now)] } } } })
+  });
+  if (q.getResponseCode() !== 200) throw new Error('Could not read the scheduled posts (' + q.getResponseCode() + ')');
+  const due = JSON.parse(q.getContentText())
+    .filter(function(r) { return r.document; })
+    .map(function(r) { return { id: r.document.name.split('/').pop(), updateTime: r.document.updateTime, post: fsFields_(r.document.fields) }; })
+    .filter(function(x) { return scheduledNewsDue_(x.post, now); });
+  if (!due.length) return;
+
+  const users = loadAskUsers_(token); // before anything is marked: if it can't be read, the next run tries again
+  const byUid = {};
+  users.forEach(function(u) { byUid[u.uid] = u; });
+  const refused = [];
+  due.forEach(function(x) {
+    const mark = UrlFetchApp.fetch(fsBase_() + 'announcements/' + encodeURIComponent(x.id) +
+      '?updateMask.fieldPaths=notifiedAtMs&currentDocument.updateTime=' + encodeURIComponent(x.updateTime), {
+      method: 'patch', contentType: 'application/json', muteHttpExceptions: true, headers: fsAuth_(),
+      payload: JSON.stringify({ fields: { notifiedAtMs: { integerValue: String(now) } } })
+    });
+    const code = mark.getResponseCode();
+    if (code !== 200) {
+      // Changed or deleted since it was read (a reaction, say): not a fault, the next run looks again.
+      const changed = code === 404 || code === 409 || (code === 400 && mark.getContentText().indexOf('FAILED_PRECONDITION') >= 0);
+      if (!changed) refused.push(code);
+      Logger.log('sendScheduledNews: not marked (' + code + '), so not sent this time.');
+      return;
+    }
+    const to = users.filter(function(u) { return !u.pending && u.uid !== x.post.authorUid; }).map(function(u) { return u.uid; });
+    const actor = (byUid[x.post.authorUid] && byUid[x.post.authorUid].name) || x.post.author;
+    const sent = pushNews_(to, byUid, newsMessage_('post', x.post, actor, null), HUB_URL + '#/news/' + encodeURIComponent(x.id));
+    Logger.log('sendScheduledNews: ' + to.length + ' to tell, ' + sent.phones + ' with phones; push ' + sent.pushed + ' sent/' + sent.failed + ' failed.');
+  });
+  if (refused.length) throw new Error('Could not mark ' + refused.length + ' scheduled post(s) as sent (' + refused.join(', ') + ')');
 }
 
 // Run from the editor when moving the project to another Google account: says

@@ -37,6 +37,7 @@ export const JOBS = [
   { id: 'news-inbox',       group: 'script', name: 'Team update email',                does: 'Brings the weekly team update email from its Drive folder into Manage → News.', when: 'Every 10 minutes', staleMin: 60 },
   { id: 'tile-arrivals',   group: 'script', name: 'Tile arrival notices',             does: 'Tells people when a loaned device’s Tile shows it back at the office.', when: 'Every 30 minutes', staleMin: 2 * 60 },
   { id: 'ask-sweep',        group: 'script', name: 'Ask sweep',                        does: 'Sends the push messages for new and changed asks.',              when: 'Every 5 minutes', staleMin: 30 },
+  { id: 'scheduled-news',   group: 'script', name: 'Scheduled announcements',          does: 'Notifies everyone’s phones when a scheduled announcement goes out (Manage → News).', when: 'Every 5 minutes', staleMin: 30 },
 
   { id: 'excel-import',    group: 'pc', name: 'Excel → schedule', does: 'Brings changes made in the Excel schedule into the app.',    when: 'Every 5 minutes', staleMin: 30 },
   { id: 'excel-writeback', group: 'pc', name: 'Schedule → Excel', does: 'Writes what people put in the app into the Excel schedule.', when: 'Every 5 minutes', staleMin: 30 },
