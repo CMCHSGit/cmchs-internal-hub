@@ -1011,7 +1011,7 @@ export function StoreProvider({ children }) {
   /** Retired items back on the equipment list (old: restoreFromRetiredSelection). */
   const restoreItems = useCallback(async (ids) => {
     let back = []
-    await moveRetired((d) => { const r = restoreRetired(d.retired, ids); back = r.back; return { retired: r.retired, equipment: [...back.filter((b) => !d.equipment.some((e) => e && e.id === b.id)), ...d.equipment] } })
+    await moveRetired((d) => { const r = restoreRetired(d.retired, ids); back = r.back; if (!back.length) throw new Error('Those items are no longer on this list: someone may have brought them back already.'); return { retired: r.retired, equipment: [...back.filter((b) => !d.equipment.some((e) => e && e.id === b.id)), ...d.equipment] } })
     await touch()
     return back.length
   }, [moveRetired, touch])

@@ -3122,9 +3122,18 @@ const Sheet = {
     for (const si of Object.values(this.info || {})) { const hit = Object.keys(si.cols).find(c => c.toLowerCase() === k); if (hit) return hit; }
     return '';
   },
+  /** A field that is one device's own (its numbers, where it is and its name), not shared by the next device tested. */
+  ownField(field) { return ['Serial Number', 'CHS Asset Number', 'Customer Asset Number', 'Ward/Location', 'Room', 'Bed', 'Device/Monitor Name'].includes(this.colForField(field)); },
+  last: null,     // the row the start screen's fields were last filled from
+  /** Empties the device's own fields still holding what the last row put there (typed ones are kept). */
+  clearLast(except) {
+    if (this.last) $$('#dutFields input').forEach(i => { const v = this.valueFor(i.dataset.k, this.last); if (i !== except && v && i.value === v && this.ownField(i.dataset.k)) i.value = ''; });
+    this.last = null;
+  },
   /** Puts a device's details in the start screen's fields (the spreadsheet is the master, so it overwrites what's there). */
   fill(row) {
     let n = 0;
+    this.clearLast(); this.last = row;
     // A serial number the spreadsheet doesn't have yet is cleared (not left as the asset number that was typed to find the row), to be entered from the device.
     $$('#dutFields input').forEach(i => { const v = this.valueFor(i.dataset.k, row); if (v) { i.value = v; n++; } else if (/^serial/i.test(i.dataset.k.trim())) i.value = ''; });
     log('in', 'SHEET', `Filled ${n} details from the spreadsheet`);
@@ -3143,6 +3152,7 @@ const Sheet = {
     if (q) {
       const same = this.rows.filter(r => [r['Serial Number'], r['CHS Asset Number'], r['Customer Asset Number']].some(x => x && x.toLowerCase() === q));
       if (same.length === 1) { this.fill(same[0]); return; }
+      this.clearLast(input);
       this.result = same.length ? { kind: 'many', n: same.length, q: input.value.trim() } : { kind: 'none', q: input.value.trim() };
       log('in', 'SHEET', same.length ? `${same.length} devices have that number` : 'Not in the spreadsheet');
     }
@@ -6498,7 +6508,7 @@ const App = {
     this.carry = { templateId: t.id, rows: checklistAnswers(run) };
     const inputs = $$('#dutFields input'), isSerial = (i) => /serial/i.test(i.dataset.k);
     const oneDevice = (i) => /^((chs |customer )?asset|ward|location|room|bed)\b/i.test(i.dataset.k.trim());   // each device has its own: filled in again from the asset list, or typed
-    inputs.forEach(i => { i.value = isSerial(i) ? '' : oneDevice(i) ? '' : (run.dut && run.dut[i.dataset.k] != null ? run.dut[i.dataset.k] : i.value); });
+    inputs.forEach(i => { i.value = isSerial(i) ? '' : oneDevice(i) || Sheet.ownField(i.dataset.k) ? '' : (run.dut && run.dut[i.dataset.k] != null ? run.dut[i.dataset.k] : i.value); });
     Extras.set(otherDevices(run).map(d => ({ serial: '', model: d.model, asset: '', kind: d.kind })));   // the next set: the same kinds of device, new numbers
     $('#nextName').textContent = t.name; $('#runSetup').classList.add('next-device');
     (inputs.find(isSerial) || inputs.find(i => !i.value) || inputs[0])?.focus();

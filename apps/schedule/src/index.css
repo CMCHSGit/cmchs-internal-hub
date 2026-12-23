@@ -405,7 +405,8 @@ button.wkw-main { cursor: pointer; }
 .month-caption { margin-left: 12px; font: var(--type-caption); color: var(--text-muted); }
 .month-grid { display: none; grid-template-columns: repeat(5, minmax(0, 1fr)); border: 1px solid var(--chs-black-40); border-radius: var(--radius-md); overflow: hidden; }
 .month-agenda { display: flex; flex-direction: column; border: 1px solid var(--border-hairline); border-radius: var(--radius-card); overflow: hidden; }
-@media (min-width: 760px) { .month-grid { display: grid; } .month-agenda { display: none; } }
+.agenda-book { width: 100%; margin-bottom: 12px; }
+@media (min-width: 760px) { .month-grid { display: grid; } .month-agenda, .agenda-book { display: none; } }
 .month-head { padding: 8px 10px; font: var(--type-overline); letter-spacing: var(--tracking-overline); text-transform: uppercase; color: var(--text-muted); border-bottom: 1px solid var(--chs-black-40); background: var(--surface-subtle); }
 .month-cell {
   min-height: 84px; padding: 5px 8px 7px; display: flex; flex-direction: column; gap: 3px;

@@ -1,4 +1,4 @@
-import { doc, getDoc, setDoc, addDoc, collection, runTransaction, serverTimestamp } from 'firebase/firestore'
+import { doc, setDoc, addDoc, collection, runTransaction, serverTimestamp } from 'firebase/firestore'
 import { db } from '../firebase'
 import { scheduleId, normalizeSchedule, normalizeCalls } from './week'
 import { applyLeave, planLeave } from './leavePlan'
@@ -13,22 +13,9 @@ import { withCalls } from './status'
  * GitHub Action picks up anything saved since its last run (scripts/sync-excel.mjs).
  * `onlyIfNew` saves only when there is no week yet, checked as it saves; otherwise it returns { kept: the week there }.
  */
-export async function writeSchedule({ person, weekStart, days, comments, editorUid, existing, extra = {}, onlyIfNew = false }) {
-  const own = person.uid === editorUid
-  const data = {
-    uid:          person.uid,
-    displayName:  person.displayName || null,
-    email:        person.email || null,
-    team:         person.team || null,
-    weekStart,
-    days:         days.map(d => ({ location: (d.location || '').trim(), onCall: !!d.onCall })),
-    comments:     (comments || '').trim(),
-    submittedAt:  serverTimestamp(),
-    needsConfirm: own ? false : (existing ? !!existing.needsConfirm : true),
-    ...(own ? {} : { editedBy: editorUid }),
-    ...extra,
-  }
-  const ref = doc(db, 'schedules', scheduleId(weekStart, person.uid))
+export async function writeSchedule({ onlyIfNew = false, ...week }) {
+  const data = weekData(week)
+  const ref = doc(db, 'schedules', scheduleId(week.weekStart, week.person.uid))
   if (onlyIfNew) {
     const there = await runTransaction(db, async tx => {
       const snap = await tx.get(ref)
@@ -44,22 +31,44 @@ export async function writeSchedule({ person, weekStart, days, comments, editorU
   return { ...data, submittedAt: new Date() }
 }
 
+/** One person's week as it is stored. */
+function weekData({ person, weekStart, days, comments, editorUid, existing, extra = {} }) {
+  const own = person.uid === editorUid
+  return {
+    uid:          person.uid,
+    displayName:  person.displayName || null,
+    email:        person.email || null,
+    team:         person.team || null,
+    weekStart,
+    days:         days.map(d => ({ location: (d.location || '').trim(), onCall: !!d.onCall })),
+    comments:     (comments || '').trim(),
+    submittedAt:  serverTimestamp(),
+    needsConfirm: own ? false : (existing ? !!existing.needsConfirm : true),
+    ...(own ? {} : { editedBy: editorUid }),
+    ...extra,
+  }
+}
+
 /**
  * Books, moves or removes one person's leave (or training). `book` { from, to } gets the type as its location;
- * `drop` { from, to } is the booking it replaces, or the one to remove. Each week is read as it is now and saved
- * once (leavePlan.js); weekends, public holidays and every other day are left exactly as they were.
+ * `drop` { from, to } is the booking it replaces, or the one to remove. Each week is read and saved
+ * once, in one transaction (leavePlan.js); weekends, public holidays and every other day are left exactly as they were.
  * Returns one { weekStart, saved } per week changed, so the caller can update what's on screen.
  */
 export async function writeLeave({ person, book = null, drop = null, type = '', editorUid }) {
   const written = []
   for (const week of planLeave({ book, drop })) {
     const { weekStart } = week
-    const snap = await getDoc(doc(db, 'schedules', scheduleId(weekStart, person.uid)))
-    if (!snap.exists() && !week.set.length) continue // nothing there to clear
-    const existing = snap.exists() ? snap.data() : null
-    const days = applyLeave(existing?.days, week, type)
-    const saved = await writeSchedule({ person, weekStart, days, comments: existing?.comments || '', editorUid, existing })
-    written.push({ weekStart, saved })
+    const ref = doc(db, 'schedules', scheduleId(weekStart, person.uid))
+    const data = await runTransaction(db, async tx => {
+      const snap = await tx.get(ref)
+      if (!snap.exists() && !week.set.length) return null // nothing there to clear
+      const existing = snap.exists() ? snap.data() : null
+      const next = weekData({ person, weekStart, days: applyLeave(existing?.days, week, type), comments: existing?.comments, editorUid, existing })
+      tx.set(ref, next, { merge: true })
+      return next
+    })
+    if (data) written.push({ weekStart, saved: { ...data, submittedAt: new Date() } })
   }
   return written
 }

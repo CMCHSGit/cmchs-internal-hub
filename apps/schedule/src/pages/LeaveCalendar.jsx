@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { toISO, weekStartOf, addDaysISO, fromISO, dayMonth, weekdaysInRange, WEEK_DAYS, DAY_SHORT, MONTHS_LONG } from '../utils/week'
 import { holidayOn } from '../utils/holidays'
@@ -14,7 +14,7 @@ import LeaveDrawer from '../components/LeaveDrawer'
 import PeopleFilter, { filterPeople } from '../components/PeopleFilter'
 import Legend from '../components/Legend'
 import Toast, { useToast } from '../components/Toast'
-import { IconButton, Loading } from '../components/ui'
+import { Button, IconButton, Loading } from '../components/ui'
 
 
 /** One calendar day back/forward, skipping weekends — leave only ever runs Mon–Fri. */
@@ -74,6 +74,9 @@ export default function LeaveCalendar() {
     return { iso, dow: i, holiday, items, inMonth: fromISO(iso).getMonth() === month }
   }))
   const agenda = days.filter(d => d.inMonth && (d.holiday || d.items.length))
+  // Where the phone's Book leave button starts: this month's first working day from today on, else the month's first.
+  const working = days.filter(d => d.inMonth && !d.holiday)
+  const bookFrom = (working.find(d => d.iso >= today) || working[0])?.iso
 
   // Everyone can book their own leave; admins can book anyone's — the same
   // rule the database enforces, so nobody is offered a save that will fail.
@@ -220,6 +223,8 @@ export default function LeaveCalendar() {
             ))}
           </div>
 
+          {/* Phones list only the days with something on, so an empty day can't be tapped: the button books any day. */}
+          <Button className="agenda-book" iconLeft={<Plus size={18} />} onClick={() => setBooking(bookFrom)}>Book leave</Button>
           <div className="month-agenda">
             {agenda.map(d => (
               <button key={d.iso} type="button" className="agenda-row" style={d.holiday ? { background: STATUS.holiday.bg, color: INK } : undefined} onClick={() => setBooking(d.iso)}>
