@@ -3,7 +3,8 @@
 //
 //   announcements/{id}       title, body, category, section, regions, people,
 //                            pinned, date, author, authorUid, batchId, hasPhoto,
-//                            photoCount
+//                            photoCount; publishAtMs on a scheduled one (hidden until
+//                            then, see "Scheduled posts"), notifyTeam, notifiedAtMs
 //   announcementPhotos/{id}  the first photo (a JPEG data URL), kept apart so the
 //                            home page only downloads the ones it shows; any more
 //                            are {id}-2, {id}-3 … up to MAX_NEWS_PHOTOS
@@ -51,6 +52,44 @@ export function sortNews(list) {
 export function mergeNews(stored, old = legacy) {
   const ids = new Set(stored.map(a => a.id))
   return sortNews([...stored.filter(a => !a.deleted), ...old.filter(a => !ids.has(a.id)).map(a => ({ ...a, legacy: true, regions: [], people: [] }))])
+}
+
+// ── Scheduled posts ──
+// A post with publishAtMs in the future is saved like any other, but only Manage
+// → News lists it, and only for people who may edit it. Nothing has to run for it
+// to appear: once its time has passed it's simply no longer filtered out. The
+// phone notification is the server's job, as nobody's browser need be open then:
+// sendScheduledNewsRun_ in backend/apps-script/proxy (every 5 minutes) sends it for
+// a post with notifyTeam and marks notifiedAtMs. This hides it from the hub's
+// screens, not in the rules: not for anything confidential.
+
+/** Not out yet: scheduled for later than now. */
+export const isUpcoming = (a, now = Date.now()) => Number(a?.publishAtMs) > now
+
+/** What Manage lists: everything that's out, after the scheduled ones this person may edit (soonest first). */
+export function manageList(list, me, now = Date.now()) {
+  return [
+    ...list.filter(a => isUpcoming(a, now) && canEdit(me, a)).sort((a, b) => a.publishAtMs - b.publishAtMs),
+    ...list.filter(a => !isUpcoming(a, now)),
+  ]
+}
+
+/** A date input's and a time input's values -> the moment, in ms, or null if either is missing. */
+export function scheduleMs(date, time) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '') || !/^\d{2}:\d{2}/.test(time || '')) return null
+  const ms = new Date(`${date}T${time.slice(0, 5)}`).getTime()
+  return Number.isFinite(ms) ? ms : null
+}
+/** The other way round: { date, time } for the inputs. */
+export function scheduleParts(ms) {
+  const d = new Date(ms)
+  return { date: isoToday(d), time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
+}
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+/** "Thu 24 Dec, 3:30 pm". */
+export function whenLabel(ms) {
+  const d = new Date(ms), h = d.getHours()
+  return `${DAYS[d.getDay()]} ${shortDate(isoToday(d))}, ${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`
 }
 
 const STOP = new Set('the and for with from this that are was were has have its our new next week all off out into onto about'.split(' '))
@@ -284,13 +323,17 @@ if (devMode) {
 }
 const photoCache = new Map()
 
-/** Everything, newest first. Falls back to the JSON alone if Firestore can't be read (rules not published, offline). */
-export async function loadNews() {
-  if (devMode) return mergeNews([...local.news].map(([id, a]) => ({ id, ...a })))
+/**
+ * Everything, newest first. Falls back to the JSON alone if Firestore can't be read (rules not published, offline).
+ * Scheduled posts are left out until their time; Manage asks for them too with { scheduled: true }.
+ */
+export async function loadNews({ scheduled = false } = {}) {
+  const out = list => mergeNews(scheduled ? list : list.filter(a => !isUpcoming(a)))
+  if (devMode) return out([...local.news].map(([id, a]) => ({ id, ...a })))
   try {
     const { f, db } = await fs()
     const snap = await f.getDocs(f.collection(db, 'announcements'))
-    return mergeNews(snap.docs.map(d => ({ id: d.id, ...d.data() })))
+    return out(snap.docs.map(d => ({ id: d.id, ...d.data() })))
   } catch (e) {
     console.warn('Announcements from Firestore unavailable:', e.code || e)
     return mergeNews([])
@@ -355,17 +398,26 @@ export const MAX_NEWS_PHOTOS = 6
  * Saves one announcement (new when it has no id). `photos`: the full list of
  * data URLs, in order ([] for none), or undefined to leave them alone. Only
  * the photos that changed are uploaded. Returns the saved record.
+ *
+ * `schedule`: { publishAtMs, notifyTeam } for a post that isn't out yet: a new one
+ * being scheduled, or one already scheduled being changed (publishAtMs = now to
+ * post it now). Its date becomes the day it goes out.
  */
-export async function saveAnnouncement(me, a, photos) {
+export async function saveAnnouncement(me, a, photos, schedule = null) {
   if (!clean(a.title, 200)) throw new Error('Give it a title.')
+  if (schedule) {
+    const date = isoToday(new Date(schedule.publishAtMs))
+    a = { ...a, date, weekOf: mondayOf(date) }
+  }
+  const timing = schedule ? { publishAtMs: schedule.publishAtMs, notifyTeam: !!schedule.notifyTeam } : a.id ? {} : { notifyTeam: !!a.notifyTeam }
   const before = photoCountOf(a)
   const list = photos === undefined ? null : photos.slice(0, MAX_NEWS_PHOTOS)
   const photoCount = list ? list.length : before
   const old = list && a.id ? await loadPhotos(a) : []
   if (devMode) {
     const id = a.id || Math.random().toString(36).slice(2)
-    const rec = record({ ...a, photoCount }, me)
-    local.news.set(id, rec)
+    const rec = { ...record({ ...a, photoCount }, me), ...timing }
+    local.news.set(id, { ...local.news.get(id), ...rec })
     if (list) {
       for (let i = 0; i < Math.max(before, list.length); i++) {
         const key = photoDoc(id, i)
@@ -380,7 +432,7 @@ export async function saveAnnouncement(me, a, photos) {
   const rec = record({ ...a, photoCount }, me)
   const batch = f.writeBatch(db)
   // notifyTeam: ticked "Notify everyone" when posting; the proxy only sends for a post that says so (social.js).
-  batch.set(ref, { ...rec, updatedAt: f.serverTimestamp(), ...(a.id && !a.legacy ? {} : { createdAt: f.serverTimestamp() }), ...(a.id ? {} : { notifyTeam: !!a.notifyTeam }) }, { merge: true })
+  batch.set(ref, { ...rec, ...timing, updatedAt: f.serverTimestamp(), ...(a.id && !a.legacy ? {} : { createdAt: f.serverTimestamp() }) }, { merge: true })
   const touched = []
   if (list) {
     for (let i = 0; i < Math.max(before, list.length); i++) {
@@ -393,8 +445,10 @@ export async function saveAnnouncement(me, a, photos) {
   }
   await batch.commit()
   touched.forEach(k => photoCache.delete(k))
-  log(`${a.id ? 'Edited' : 'Posted'} the news post "${clean(a.title, 80)}"`)
-  return { id: ref.id, ...rec }
+  const later = schedule && schedule.publishAtMs > Date.now()
+  log(later ? `Scheduled the news post "${clean(a.title, 80)}" for ${whenLabel(schedule.publishAtMs)}`
+    : `${a.id && !schedule ? 'Edited' : 'Posted'} the news post "${clean(a.title, 80)}"`)
+  return { id: ref.id, ...rec, ...timing }
 }
 
 /**

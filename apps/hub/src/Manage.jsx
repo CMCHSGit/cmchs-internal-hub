@@ -1,6 +1,7 @@
 // Manage (#/manage): company news, tool requests and feedback.
 //
-//   News           post announcements for the home page; paste the project
+//   News           post announcements for the home page, now or at a set time;
+//                  paste the project
 //                  team's weekly email and get one announcement per item;
 //                  suggestions from the project tracker; export a selection
 //                  as the team-wide email (copies into Outlook formatted)
@@ -21,7 +22,7 @@ import { notifyNews } from './social.js'
 import {
   CATEGORIES, REGIONS, SECTIONS, TONE, buildEmail, canEdit, canPost, categoryOf, deleteAnnouncement, findSimilar, isoToday,
   MAX_NEWS_PHOTOS, loadNews, loadPhoto, loadPhotos, matchPostedWeek, mondayOf, moveLegacy, newsPhotoFromFile, photoCountOf, postDrafts, postedWeek,
-  saveAnnouncement, shortDate, addDays,
+  saveAnnouncement, shortDate, addDays, isUpcoming, manageList, scheduleMs, scheduleParts, whenLabel,
 } from './news.js'
 import {
   STATUSES, URGENCY, deleteRequest, feedbackSummary, isEngineering, loadRequests, respond, sendRequest, statusOf, toggleVote,
@@ -76,7 +77,7 @@ function NewsTab({ ctx }) {
   const [cat, setCat] = useState('All')
   const [region, setRegion] = useState('')
   const poster = canPost(ctx.me)
-  const reload = () => loadNews().then(setList)
+  const reload = () => loadNews({ scheduled: true }).then(setList)
   useEffect(() => { reload() }, [])
   // Tools added to tools.json that nobody has announced yet (tool-news.js)
   const [dismissed, setDismissed] = useState(null)
@@ -99,15 +100,18 @@ function NewsTab({ ctx }) {
     } catch (e) { ctx.showToast(failMsg(e)) }
   }
 
+  // Pasting and exporting work on what's out; the list below adds the scheduled ones this person may edit.
+  const out = useMemo(() => (list || []).filter(a => !isUpcoming(a)), [list])
+
   if (!list) return <span className="caption">Loading…</span>
   if (mode === 'paste') {
-    return <PasteEmail ctx={ctx} list={list} email={fromInbox}
+    return <PasteEmail ctx={ctx} list={out} email={fromInbox}
       onDone={() => { setMode('list'); setFromInbox(null); reload(); reloadInbox() }} />
   }
-  if (mode === 'export') return <ExportEmail ctx={ctx} list={list} onDone={() => setMode('list')} />
+  if (mode === 'export') return <ExportEmail ctx={ctx} list={out} onDone={() => setMode('list')} />
 
   const legacy = list.filter(a => a.legacy)
-  const shown = list.filter(a => (cat === 'All' || categoryOf(a) === cat) && (!region || (a.regions || []).includes(region)))
+  const shown = manageList(list, ctx.me).filter(a => (cat === 'All' || categoryOf(a) === cat) && (!region || (a.regions || []).includes(region)))
 
   async function moveAll() {
     try {
@@ -169,12 +173,14 @@ function NewsTab({ ctx }) {
 function NewsRow({ a, ctx, onEdit }) {
   const [photo, setPhoto] = useState('')
   useEffect(() => { if (a.hasPhoto) loadPhoto(a.id).then(setPhoto) }, [a.id, a.hasPhoto])
+  const upcoming = isUpcoming(a)
   const img = photo || (a.image ? (/^(https?:)?\/\//.test(a.image) || a.image.startsWith('/') ? a.image : '/' + a.image) : '')
   return (
-    <article className="card mg-row">
+    <article className={`card mg-row ${upcoming ? 'mg-row-later' : ''}`}>
       {img ? <img className="mg-thumb" src={img} alt="" /> : <span className="mg-thumb mg-thumb-empty"><Icon name="file-text" size={20} /></span>}
       <div className="mg-row-text">
         <div className="news-meta">
+          {upcoming && <span className="badge badge-orange">Scheduled · {whenLabel(a.publishAtMs)}</span>}
           {a.pinned && <span className="badge badge-orange-solid">Pinned</span>}
           <span className={`badge badge-${TONE[categoryOf(a)]}`}>{categoryOf(a)}</span>
           {a.section && <span className="caption">{SECTIONS[a.section]}</span>}
@@ -182,7 +188,7 @@ function NewsRow({ a, ctx, onEdit }) {
         </div>
         <span className="person-name">{a.title}</span>
         {a.body && <span className="body-sm mg-clamp"><Linked text={a.body} /></span>}
-        <span className="caption">{[shortDate(a.date), a.author].filter(Boolean).join(' · ')}{a.legacy ? ' · in announcements.json' : ''}</span>
+        <span className="caption">{[upcoming ? 'Not posted yet' : shortDate(a.date), a.author, upcoming && a.notifyTeam ? 'phones will be notified' : ''].filter(Boolean).join(' · ')}{a.legacy ? ' · in announcements.json' : ''}</span>
       </div>
       {canEdit(ctx.me, a) && <button className="icon-btn" onClick={onEdit} aria-label={`Edit ${a.title}`} title="Edit"><Icon name="pencil" size={18} /></button>}
     </article>
@@ -219,8 +225,19 @@ function AnnouncementEditor({ ctx, initial, onClose, onSaved }) {
   useEffect(() => { if (photos === null) loadPhotos(initial).then(setPhotos) }, [])
   const setList = fn => { setPhotos(p => fn(p || [])); setChanged(true) }
   // A new post: tell everyone's phones? On by default for Announcements and Events, until touched.
-  const [notify, setNotify] = useState(null)
+  const [notify, setNotify] = useState(isUpcoming(initial) ? initial.notifyTeam === true : null)
   const notifyOn = notify ?? NOTIFY_BY_DEFAULT.includes(categoryOf(a))
+  // Post it now, or at a set time? Offered until it's out (news.js, "Scheduled posts").
+  const [scheduled] = useState(() => isUpcoming(initial)) // already scheduled when opened
+  const notOut = !initial.id || scheduled
+  const [later, setLater] = useState(scheduled)
+  const [when, setWhen] = useState(() => (scheduled ? scheduleParts(initial.publishAtMs) : { date: addDays(isoToday(), 1), time: '08:00' }))
+  const atMs = later ? scheduleMs(when.date, when.time) : null
+  function chooseLater() {
+    // A date already picked for later is the day they mean.
+    if (!later && !scheduled && (a.date || '') > isoToday()) setWhen(w => ({ ...w, date: a.date }))
+    setLater(true)
+  }
 
   async function pick(e) {
     const files = [...(e.target.files || [])]
@@ -259,27 +276,39 @@ function AnnouncementEditor({ ctx, initial, onClose, onSaved }) {
   async function save(e) {
     e.preventDefault()
     if (photos === null) return
+    const now = Date.now()
+    // Its time came while this was open: it's out (and phones told), so this changes the live post, not its time.
+    const wentOut = scheduled && !isUpcoming(initial, now)
+    if (later && !wentOut) {
+      if (!atMs) { setError('Pick the date and time it goes out.'); return }
+      if (atMs <= now) { setError('That time has already passed. Pick a later one, or choose Post now.'); return }
+    }
+    const schedule = wentOut ? null : later ? { publishAtMs: atMs, notifyTeam: notifyOn } : scheduled ? { publishAtMs: now, notifyTeam: notifyOn } : null
     setBusy(true); setError('')
     try {
-      const notifyTeam = !initial.id && notifyOn
-      const saved = await saveAnnouncement(ctx.me, { ...a, notifyTeam }, changed ? photos : undefined)
-      if (notifyTeam) notifyNews({ id: saved.id })
-      ctx.showToast(initial.id ? 'Saved.' : notifyTeam ? 'Posted, and on its way to everyone’s phones.' : 'Posted. It’s on the home page now.')
+      const saved = await saveAnnouncement(ctx.me, { ...a, notifyTeam: notifyOn }, changed ? photos : undefined, schedule)
+      // A scheduled one's notification is the server's to send, even when it's posted early.
+      const tellNow = !initial.id && !schedule && notifyOn
+      if (tellNow) notifyNews({ id: saved.id })
+      ctx.showToast(wentOut ? 'It had already gone out, so the live post was changed.'
+        : later ? `Scheduled for ${whenLabel(atMs)}.`
+        : scheduled ? (notifyOn ? 'Posted. Phones are notified within about 5 minutes.' : 'Posted. It’s on the home page now.')
+        : initial.id ? 'Saved.' : tellNow ? 'Posted, and on its way to everyone’s phones.' : 'Posted. It’s on the home page now.')
       onSaved()
     } catch (err) { console.error(err); setError(failMsg(err)); setBusy(false) }
   }
   async function remove() {
-    if (!confirm(`Delete “${a.title}”? It comes off the home page straight away.`)) return
+    if (!confirm(`Delete “${a.title}”? ${isUpcoming(initial) ? 'It won’t be posted.' : 'It comes off the home page straight away.'}`)) return
     setBusy(true)
     try { await deleteAnnouncement(a); ctx.showToast('Deleted.'); onSaved() } catch (err) { setError(failMsg(err)); setBusy(false) }
   }
 
   return (
-    <Dialog title={initial.id ? 'Edit announcement' : 'New announcement'} onClose={onClose} wide>
+    <Dialog title={scheduled ? 'Edit scheduled announcement' : initial.id ? 'Edit announcement' : 'New announcement'} onClose={onClose} wide>
       <form className="stack-16" onSubmit={save} {...dropProps}>
         <label className="pp-label">Title<input className="pp-input" value={a.title} onChange={e => set('title')(e.target.value)} required maxLength={200} autoFocus /></label>
         <label className="pp-label">Message<textarea className="pp-input mg-textarea" rows={5} value={a.body} onChange={e => set('body')(e.target.value)} maxLength={4000} /></label>
-        <div className="pp-two">
+        <div className={categoryOf(a) === 'Team news' || !later ? 'pp-two' : undefined}>
           <label className="pp-label">Category
             <select className="pp-input" value={categoryOf(a)} onChange={e => set('category')(e.target.value)}>
               {CATEGORIES.map(c => <option key={c}>{c}</option>)}
@@ -291,7 +320,7 @@ function AnnouncementEditor({ ctx, initial, onClose, onSaved }) {
                   <option value="">Neither</option><option value="been">{SECTIONS.been}</option><option value="next">{SECTIONS.next}</option>
                 </select>
               </label>
-            : <label className="pp-label">Date<input className="pp-input" type="date" value={a.date || ''} onChange={e => set('date')(e.target.value)} /></label>}
+            : !later && <label className="pp-label">Date<input className="pp-input" type="date" value={a.date || ''} onChange={e => set('date')(e.target.value)} /></label>}
         </div>
         <div className="pp-label">Regions<RegionPicker value={a.regions} onChange={set('regions')} /></div>
         <div className={`mg-photo ${dragging ? 'mg-photo-drop' : ''}`}>
@@ -322,8 +351,28 @@ function AnnouncementEditor({ ctx, initial, onClose, onSaved }) {
           )}
         </div>
         <label className="mg-check"><input type="checkbox" checked={!!a.pinned} onChange={e => set('pinned')(e.target.checked)} /> Pin to the top of the home page</label>
-        {!initial.id && (
+        {notOut && (
           <label className="mg-check"><input type="checkbox" checked={notifyOn} onChange={e => setNotify(e.target.checked)} /> <Icon name="bell" size={16} /> Notify everyone’s phones</label>
+        )}
+        {notOut && (
+          <div className="mg-when" role="group" aria-label="When it goes out">
+            <div className="tag-row">
+              <button type="button" className={`tag ${later ? '' : 'tag-on'}`} aria-pressed={!later} onClick={() => setLater(false)}>Post now</button>
+              <button type="button" className={`tag ${later ? 'tag-on' : ''}`} aria-pressed={later} onClick={chooseLater}>Schedule</button>
+            </div>
+            {later && (
+              <>
+                <div className="pp-two">
+                  <label className="pp-label">Day<input className="pp-input" type="date" min={isoToday()} value={when.date} onChange={e => setWhen(w => ({ ...w, date: e.target.value }))} required /></label>
+                  <label className="pp-label">Time<input className="pp-input" type="time" value={when.time} onChange={e => setWhen(w => ({ ...w, time: e.target.value }))} required /></label>
+                </div>
+                <span className="caption">
+                  {atMs ? `Goes on the home page ${whenLabel(atMs)}${notifyOn ? ', and phones are notified within about 5 minutes' : ''}. ` : ''}
+                  Until then it’s only here in Manage, for you, admins and HR.
+                </span>
+              </>
+            )}
+          </div>
         )}
         {!initial.id && (
           <div className="mg-suggest-box">
@@ -335,7 +384,7 @@ function AnnouncementEditor({ ctx, initial, onClose, onSaved }) {
         <div className="pp-section-foot">
           {initial.id && <button type="button" className="btn btn-danger-ghost mg-left" onClick={remove} disabled={busy}>Delete</button>}
           <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn btn-primary" disabled={busy || photos === null}>{busy ? 'Saving…' : initial.id ? 'Save' : 'Post'}</button>
+          <button type="submit" className="btn btn-primary" disabled={busy || photos === null}>{busy ? 'Saving…' : later ? (scheduled ? 'Save' : 'Schedule') : scheduled ? 'Post now' : initial.id ? 'Save' : 'Post'}</button>
         </div>
       </form>
     </Dialog>

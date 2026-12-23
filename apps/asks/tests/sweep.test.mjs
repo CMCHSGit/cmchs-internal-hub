@@ -36,6 +36,7 @@ function sandbox({ rows, props = {}, cached = [] }) {
     loadAskUsers_: () => [{ uid: 'jess', name: 'Jess', team: 'Sales', pending: false, tokens: ['t1'], email: '' }, { uid: 'mike', name: 'Mike', team: 'Engineers', pending: false, tokens: ['t2'], email: '' }],
     askEmailOn_: () => false,
     trackJob_: (id, fn) => fn(), // the timer's success/failure report (reportJob_) isn't what's tested here
+    sendScheduledNews: () => {}, // rides on the same timer; tested in apps/hub/tests/scheduled-news.test.mjs
     sendAskEmail_: () => false,
     sendHubPush_: (tokens, title) => { pushed.push([tokens.join(), title]); return tokens.map(() => ({ ok: true })) },
     UrlFetchApp: { fetch: () => ({ getResponseCode: () => 200, getContentText: () => JSON.stringify(rows) }) },
