@@ -2713,6 +2713,12 @@ export function saveItemEquipment(equipment, history, obj, { editingId = null, b
   const idx = equipment.findIndex((e) => e && e.id === editingId)
   if (idx < 0) throw new Error('That item has gone: someone may have deleted it.')
   const prev = equipment[idx]
+  // Someone else changed the very same box while the form was open: say so rather than pick one.
+  const clash = base ? Object.keys(clean).filter((f) => text(prev[f]) !== text(base[f]) && text(prev[f]) !== clean[f]) : []
+  if (clash.length) {
+    const label = Object.fromEntries(FIELDS)
+    throw new Error(`Someone else has changed ${clash.map((f) => label[f] || f).join(', ')} since you opened this. Close it and open it again to see their change.`)
+  }
   const changed = Object.keys(LOAN_FIELDS).filter((f) => f in clean && (prev[f] || '') !== (clean[f] || ''))
   const next = { ...prev, ...clean }
   const eq = [...equipment]; eq[idx] = next

@@ -74,7 +74,7 @@ function Roster() {
   async function saveEdit(week, patch) {
     const sheet = sheetOf(week)
     const { source, isNew, ...clean } = { ...week, ...patch }
-    await saveWeek(sheet, week.start, clean, by)
+    await saveWeek(sheet, week.start, clean, by, { isNew })
     toast(isNew ? 'Week added.' : 'Saved.')
     if (isNew) setYear(yearOfWeek(week.start))
     setEditing(null); reload()

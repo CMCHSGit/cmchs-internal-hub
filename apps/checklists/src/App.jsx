@@ -645,7 +645,7 @@ function StepsDialog({ list, steps, summary, run, onClose }) {
       </ol>
       {rows.length < MAX_STEPS && <Button variant="secondary" size="sm" iconLeft={<Plus size={16} />} onClick={() => setRows([...rows, { id: newStepId('step', rows.map((x) => x.id)), label: '' }])}>Add a step</Button>}
       {rows.some((r) => r.main) && <Button variant="ghost" size="sm" onClick={() => setRows(rows.map((r) => ({ ...r, main: false })))}>No main step: every step must be ticked</Button>}
-      <p className="cl-info">{rows.some((r) => r.main) ? 'The main step is what makes a device done; the others are still tracked and exported.' : 'A device is done when every step is ticked.'} Adding a step makes devices that were done show as in progress until it is ticked. Removing one takes it off the list; its ticks stay saved if you add it back.</p>
+      <p className="cl-info">{rows.some((r) => r.main) ? 'The main step is what makes a device done; the others are still tracked and exported.' : 'A device is done when every step is ticked.'} Adding a step makes devices that were done show as in progress until it is ticked. Removing one takes it off the list, and its ticks with it: adding it again later starts afresh.</p>
       <div className="dialog-actions">
         <Button variant="ghost" onClick={() => onClose('')}>Cancel</Button>
         <Button disabled={!clean.length} onClick={save}>Save</Button>

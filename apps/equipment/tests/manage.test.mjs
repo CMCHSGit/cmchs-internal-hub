@@ -94,3 +94,10 @@ test('an edit saves only what was changed on the form: a return made while it wa
   assert.equal(r.history.length, 0)
   assert.equal(saveItemEquipment(now, [], { ...opened, Model: '' }, { editingId: '1', base: opened }).item.Model, '', 'a box cleared on purpose is saved')
 })
+
+test('the same box changed by two people is refused, unless they agree', () => {
+  const base = { id: '1', CHSAssetNo: 'A1', Model: 'M1', Notes: 'x' }
+  const now = { ...base, Notes: 'theirs' }
+  assert.throws(() => saveItemEquipment([now], [], { ...base, Notes: 'mine' }, { editingId: '1', base }), /Someone else has changed .*Notes/)
+  assert.equal(saveItemEquipment([now], [], { ...base, Notes: 'theirs' }, { editingId: '1', base }).item.Notes, 'theirs')
+})

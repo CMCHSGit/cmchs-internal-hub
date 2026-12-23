@@ -5,7 +5,7 @@ import { collection, doc, getDocs, runTransaction, serverTimestamp, writeBatch }
 import { db } from '../../schedule/src/firebase'
 import { logActivity } from '../../../shared/activity.js'
 import { sheetId } from './parse.js'
-import { renameEngineer } from './roster.js'
+import { personOf, renameEngineer } from './roster.js'
 import { sampleHistory } from './sample.js'
 
 const COL = 'oncallHistory'
@@ -39,13 +39,16 @@ export async function saveImport({ sheets, engineers }, by) {
 
 // ── Editing (admins; the same rule) ────────────────────────────────────────────────────────────
 
-/** Replaces the week starting `start` on one sheet with `week` (or removes it when week is null), on the sheet as it is now. A sheet that isn't there yet (a new year's) is made. */
-export async function saveWeek(sheet, start, week, by) {
+/** Replaces the week starting `start` on one sheet with `week` (or removes it when week is null), on the sheet as it is now. A sheet that isn't there yet (a new year's) is made. A week being added (`isNew`) is refused if someone is on it by now. */
+export async function saveWeek(sheet, start, week, by, { isNew = false } = {}) {
   if (!db) throw new Error('There is no database to save to here.')
   const ref = doc(db, COL, sheetId(sheet.name))
   await runTransaction(db, async tx => {
     const snap = await tx.get(ref)
-    const weeks = (snap.exists() ? snap.data().weeks || [] : []).filter(w => w.start !== start)
+    const stored = snap.exists() ? snap.data().weeks || [] : []
+    const taken = personOf(stored.find(w => w.start === start)?.engineer)
+    if (isNew && taken) throw new Error(`${taken} is already on call that week. Close this and reload the page to see it.`)
+    const weeks = stored.filter(w => w.start !== start)
     if (week) weeks.push(week)
     weeks.sort((a, b) => (a.start < b.start ? -1 : 1))
     const change = { weeks, editedAt: serverTimestamp(), editedBy: by }
