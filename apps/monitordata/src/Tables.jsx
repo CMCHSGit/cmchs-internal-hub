@@ -6,7 +6,7 @@ import { ChevronDown, ChevronRight, RotateCcw, Search, Trash2, Undo2 } from 'luc
 import { Button } from '../../../shared/ui/index.jsx'
 import { cellOf, colHead, CursorButtons, nearestIndex, stepCursor, tableColumns, tablePage, trendSource } from './TrendView.jsx'
 import { isCustomer, useEdition } from './edition.js'
-import { fmtDate, fmtTime, lowerBound } from './format.js'
+import { NO_FILL, fmtDate, fmtTime, lowerBound } from './format.js'
 import { converter, useSetup } from './setup.js'
 import { dayOfMonitor, emptyEdits, fmtDay, fromExport, matchesSearch, mergeDetails } from './patient.js'
 import { htmlTable, printDoc, printHtml, saveTable } from './printdoc.js'
@@ -172,16 +172,16 @@ export function PatientList({ list, summaries, edits, onOpen, onHide, onRestore,
         {panel ? (
           <aside className="md-q" aria-label="Search">
             <div className="md-q-head"><b>Search</b><Button variant="ghost" size="sm" onClick={() => setPanel(false)} aria-label="Hide the search"><ChevronDown size={15} style={{ transform: 'rotate(90deg)' }} /></Button></div>
-            <label>Name <input type="search" value={q.name} onChange={set('name')} /></label>
-            <label>Medical ID <input type="search" value={q.medicalId} onChange={set('medicalId')} /></label>
+            <label>Name <input type="search" value={q.name} onChange={set('name')} {...NO_FILL} /></label>
+            <label>Medical ID <input type="search" value={q.medicalId} onChange={set('medicalId')} {...NO_FILL} /></label>
             <span className="md-q-l">Export date between</span>
             {dates('exportFrom', 'exportTo', 'Export date')}
             <button type="button" className="md-q-more" onClick={() => setMore(m => !m)} aria-expanded={more}>{more ? <ChevronDown size={15} /> : <ChevronRight size={15} />} More options</button>
             {more && (
               <>
-                <label>Doctor name <input type="search" value={q.doctor} onChange={set('doctor')} /></label>
-                <label>Office <input type="search" value={q.office} onChange={set('office')} /></label>
-                <label>Comment <input type="search" value={q.comment} onChange={set('comment')} /></label>
+                <label>Doctor name <input type="search" value={q.doctor} onChange={set('doctor')} {...NO_FILL} /></label>
+                <label>Office <input type="search" value={q.office} onChange={set('office')} {...NO_FILL} /></label>
+                <label>Comment <input type="search" value={q.comment} onChange={set('comment')} {...NO_FILL} /></label>
                 <span className="md-q-l">Admit date between</span>
                 {dates('admitFrom', 'admitTo', 'Admit date')}
               </>

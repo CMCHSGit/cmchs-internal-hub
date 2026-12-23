@@ -250,6 +250,7 @@
 .md-pm-fields { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; align-items: center; }
 .md-pm-row { display: contents; }
 .md-pm-l { color: var(--text-muted); }
+.md-pm-c { min-width: 0; }
 .md-pm-fields input, .md-pm-fields select, .md-pm-comment textarea { width: 100%; padding: 5px 8px; border: 1px solid var(--border-hairline); border-radius: 6px; background: var(--surface-card); color: var(--text-body); font: inherit; }
 .md-pm-fields input[aria-invalid] { border-color: var(--md-alarm); }
 .md-pm-ro { padding: 5px 8px; border-radius: 6px; background: var(--surface-subtle); color: var(--text-strong); min-height: 1.6em; }
