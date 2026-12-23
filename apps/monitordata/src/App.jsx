@@ -285,7 +285,7 @@ export default function App({ incoming = null }) {
 
   const showInTrends = (t) => { setView(v => ({ ...v, range: { from: t - 5 * 60e3, to: t + 5 * 60e3 }, cursor: t })); setTab('trends') }
   const openAlarm = (a) => { setPicked(`${a.kind}:${a.seq}:${a.t}`); setTab('alarms') }
-  useEffect(() => { document.title = x ? `${who} · uMEC12 Patient Data` : 'uMEC12 Patient Data' }, [x, who])
+  useEffect(() => { document.title = 'uMEC12 Patient Data' }, []) // never the patient's name: browsers keep page titles in their history
   const colours = Object.fromEntries(Object.entries(setup.colours).map(([k, v]) => ['--md-' + k, v]))
   const list = found?.list || []
   const folderBar = found?.root ? <FolderBar name={found.root.name} isHome={found.home} checked={found.checked} busy={!!busy || saving} onRefresh={() => refresh()} onImport={() => setImporting(true)} onKeep={canKeepFolder() ? () => changeHome(found.root) : null} /> : null

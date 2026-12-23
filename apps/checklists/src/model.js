@@ -145,12 +145,11 @@ export const MAX_STEPS = 12
 
 export const stepsOf = (list) => (Array.isArray(list?.steps) && list.steps.length ? list.steps : DEFAULT_STEPS)
 
-/** A new step's id: its words, plus a few random characters so two steps never share one. Field paths in Firestore, so letters and digits only. */
+/** A new step's id: its words, always with random characters after them: a step removed earlier still has its ticks saved under its id, and a new one must not take them on. Field paths in Firestore, so letters and digits only. */
 export function newStepId(label, taken = [], rand = Math.random()) {
   const base = cell(label).toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 12) || 'step'
-  let id = base
-  let n = 0
-  while (taken.includes(id)) id = base + Math.floor(rand * 36 ** 3 + ++n).toString(36)
+  let n = 0, id
+  do id = base + Math.floor(rand * 36 ** 6 + n++).toString(36); while (taken.includes(id))
   return id
 }
 

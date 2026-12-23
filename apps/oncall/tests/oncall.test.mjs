@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { dateCell, firstStart, parseSheet, parseWorkbook, sheetId } from '../src/parse.js'
-import { byYear, personOf, renameEngineer, tally, yearOfWeek } from '../src/roster.js'
+import { byYear, personOf, renameEngineer, tally, weekAfter, yearOfWeek } from '../src/roster.js'
 
 const HEAD = ['Month', 'Week', 'Start Date', 'End Date', 'Engineer', 'Public Holidays', 'Notes']
 
@@ -97,4 +97,16 @@ test('tally: people once each, brackets dropped, blanks skipped, holiday weeks c
   assert.equal(personOf(' Dee (Fox) '), 'Dee')
   const rows = [{ engineer: 'Ana', holidays: '1-Jan' }, { engineer: 'Ana (Ben)', holidays: '' }, { engineer: 'Ben', holidays: '' }, { engineer: '', holidays: '' }]
   assert.deepEqual(tally(rows), [{ name: 'Ana', weeks: 2, holidayWeeks: 1 }, { name: 'Ben', weeks: 1, holidayWeeks: 0 }])
+})
+
+test('the week after the last of 2026 is week 1 of 2027, on 2027\'s own sheet and never 2026\'s', () => {
+  const wk = (start, engineer, week) => ({ start, end: '', engineer, week, month: '', holidays: '', notes: '' })
+  const y2026 = { name: '2026', year: 2026, weeks: [wk('2026-12-21', 'Ana', '52'), wk('2026-12-28', 'Ben', '53')], extras: [] }
+  const after = (sheets) => { const years = byYear(sheets); return weekAfter(years.find(y => y.year === 2026).weeks.at(-1), years, sheets) }
+  assert.deepEqual(after([y2026]), { start: '2027-01-04', year: 2027, sheet: null, week: '1' })
+  const y2027 = { name: '2027', year: 2027, weeks: [], extras: [] }
+  assert.equal(after([y2026, y2027]).sheet, y2027)
+  const carried = { ...y2026, weeks: [...y2026.weeks, wk('2027-01-04', 'Cal', '54')] }
+  assert.equal(after([carried]).existing.engineer, 'Cal', 'already on the roster: opened, not replaced')
+  assert.equal(weekAfter(y2026.weeks[0], [], []).week, '53')
 })

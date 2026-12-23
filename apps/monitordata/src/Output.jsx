@@ -87,7 +87,7 @@ export function PrintPreview({ title, build, options = [], value, onChange, onCl
       <p className="md-fine md-pv-note">The print dialog that opens next shows the exact pages and lets you choose the printer and number of copies.</p>
       <div className="md-pv-stage">
         <div style={{ width: pageW * zoom, height: height * zoom }}>
-          <iframe ref={frame} title={`Preview of ${title}`} srcDoc={html} onLoad={fit} style={{ width: pageW, height, transform: `scale(${zoom})`, transformOrigin: '0 0' }} />
+          <iframe ref={frame} sandbox="allow-same-origin" title={`Preview of ${title}`} srcDoc={html} onLoad={fit} style={{ width: pageW, height, transform: `scale(${zoom})`, transformOrigin: '0 0' }} />
         </div>
       </div>
     </Dialog>

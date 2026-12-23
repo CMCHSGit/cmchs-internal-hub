@@ -2702,10 +2702,13 @@ export function kitFromNewAssets(kits = {}, items, { trigger = '', existing = ''
 
 /**
  * An item added or edited (old: saveItem). An edit that changes its loan
- * fields leaves an Edited entry in its history saying what changed.
+ * fields leaves an Edited entry in its history saying what changed. `base` is
+ * the item as the form opened: only what was changed on the form is saved, so
+ * a return or loan made meanwhile stands.
  */
-export function saveItemEquipment(equipment, history, obj, { editingId = null, ts = nzNow(), operator = '' } = {}) {
-  const clean = Object.fromEntries(ITEM_FIELDS.filter((f) => f in obj).map((f) => [f, String(obj[f] ?? '').trim()]))
+export function saveItemEquipment(equipment, history, obj, { editingId = null, base = null, ts = nzNow(), operator = '' } = {}) {
+  const text = (v) => String(v ?? '').trim()
+  const clean = Object.fromEntries(ITEM_FIELDS.filter((f) => f in obj && !(editingId && base && text(obj[f]) === text(base[f]))).map((f) => [f, String(obj[f] ?? '').trim()]))
   if (!editingId) return { equipment: [{ id: newId(), ...clean }, ...equipment], history, item: null }
   const idx = equipment.findIndex((e) => e && e.id === editingId)
   if (idx < 0) throw new Error('That item has gone: someone may have deleted it.')

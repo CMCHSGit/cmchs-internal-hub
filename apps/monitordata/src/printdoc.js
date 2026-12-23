@@ -7,7 +7,8 @@ import { xlsx } from './xlsx.js'
 import { wavePath } from './waveclip.js'
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
-const cssText = (s) => String(s ?? '').replace(/[\\"]/g, '\\$&').replace(/[\r\n]+/g, ' ')
+// Inside a CSS string, itself inside <style>: a < is written as CSS's own escape, so a name can't end the <style>.
+export const cssText = (s) => String(s ?? '').replace(/[\\"]/g, '\\$&').replace(/</g, '\\3c ').replace(/[\r\n\f]+/g, ' ')
 
 /** The PC's own time now, dd-Mmm-yyyy hh:mm (when something was printed; not the monitor's clock). */
 export function nowText(d = new Date()) {
@@ -78,6 +79,7 @@ export function htmlTable(head, rows, { num = false, cell } = {}) {
 export function printHtml(html) {
   const f = document.createElement('iframe')
   f.setAttribute('aria-hidden', 'true')
+  f.setAttribute('sandbox', 'allow-same-origin allow-modals') // no scripts run in it; allow-modals is the print dialog
   f.style.cssText = 'position:fixed;left:-12000px;top:0;width:1100px;height:1400px;border:0'
   const done = () => setTimeout(() => f.remove(), 1000)
   f.onload = () => {

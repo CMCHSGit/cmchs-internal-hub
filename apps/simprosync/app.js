@@ -672,6 +672,13 @@ export function startApp({ transport, who }) {
           else { it.status = 'fail'; jp.result.failed++; log(`  ERROR job ${jp.jobNo}: attaching ${it.ser} (asset ${aid}) failed: ${r.status} ${brief(r.data)}`); }
         }));
         if (jp.result.failed) { errors++; if (jp.closedStage) jp.closeError = `${jp.result.failed} asset(s) could not be attached`; log(`  Job ${jp.jobNo} ${jp.closedStage ? `(already ${jp.closedStage}): notes not added` : 'LEFT OPEN'} - ${jp.result.failed} asset(s) could not be attached`); progress(`Applying… ${++done} of ${total}`, done, total); continue; }
+        // The job as it is now, not as the preview read it: notes added in Simpro since are kept, and a job closed since keeps its stage.
+        const now = await call('GET', `/companies/${p.cid}/jobs/${jp.jobNo}`);
+        const nowStage = now.status === 200 && now.data ? now.data.Stage || '' : '';
+        const stop = now.status !== 200 || !now.data ? `could not read the job again (${now.status})` : CLOSED_STAGES.includes(nowStage) && !CLOSE_CHECKED.includes(nowStage) ? `it is now at stage "${nowStage}"` : '';
+        if (stop) { errors++; jp.closeError = stop; log(`  ERROR job ${jp.jobNo}: ${stop} - its notes and stage were left as they are`); progress(`Applying… ${++done} of ${total}`, done, total); continue; }
+        jp.job.notes = now.data.Notes || '';
+        if (CLOSE_CHECKED.includes(nowStage)) jp.closedStage = nowStage;
         const note = noteText();
         if (jp.closedStage) {
           // Already Complete or Archived: add only the devices missing from its notes; never touch its stage or status.

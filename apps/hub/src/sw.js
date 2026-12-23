@@ -21,6 +21,8 @@ import { showWhileOpen } from './push-visible.js'
 // what makes the update banner work: claiming the page fires controllerchange.
 self.skipWaiting()
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))
+// Until 24 Dec 2026 this worker kept Firestore's answers too, and signing out left them: the old store is removed.
+self.addEventListener('activate', (event) => event.waitUntil(caches.delete('firestore-cache')))
 
 // Sections of the one app (apps/hub/src/router.js SECTIONS) have no file of
 // their own: /asks/ is the app at / opened on Asks, /schedule/my the app opened
@@ -87,10 +89,7 @@ registerRoute(
   new NetworkFirst({ cacheName: 'build-info', networkTimeoutSeconds: 4 }),
 )
 
-registerRoute(
-  ({ url }) => url.origin === 'https://firestore.googleapis.com',
-  new NetworkFirst({ cacheName: 'firestore-cache' })
-)
+// Firestore's answers are not kept here: it has its own copy on the device, which signing out clears (shared/firestore.js).
 
 // A tool's own scripts, styles and fonts, kept the first time it is opened
 // rather than downloaded up front with everything else. They carry a content

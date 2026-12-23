@@ -1,7 +1,7 @@
 // The on-call history in Firestore: one document per sheet of the old workbook (oncallHistory/2025,
 // oncallHistory/2023-revised ...) and one for the engineers list. Everyone signed in reads it;
 // an admin imports it (rules/firestore.rules).
-import { collection, doc, getDocs, serverTimestamp, writeBatch } from 'firebase/firestore'
+import { collection, doc, getDocs, runTransaction, serverTimestamp, writeBatch } from 'firebase/firestore'
 import { db } from '../../schedule/src/firebase'
 import { logActivity } from '../../../shared/activity.js'
 import { sheetId } from './parse.js'
@@ -39,15 +39,19 @@ export async function saveImport({ sheets, engineers }, by) {
 
 // ── Editing (admins; the same rule) ────────────────────────────────────────────────────────────
 
-/** Replaces the week starting `start` on one sheet with `week` (or removes it when week is null). */
+/** Replaces the week starting `start` on one sheet with `week` (or removes it when week is null), on the sheet as it is now. A sheet that isn't there yet (a new year's) is made. */
 export async function saveWeek(sheet, start, week, by) {
   if (!db) throw new Error('There is no database to save to here.')
-  const weeks = (sheet.weeks || []).filter(w => w.start !== start)
-  if (week) weeks.push(week)
-  weeks.sort((a, b) => (a.start < b.start ? -1 : 1))
-  const batch = writeBatch(db)
-  batch.update(doc(db, COL, sheetId(sheet.name)), { weeks, editedAt: serverTimestamp(), editedBy: by })
-  await batch.commit()
+  const ref = doc(db, COL, sheetId(sheet.name))
+  await runTransaction(db, async tx => {
+    const snap = await tx.get(ref)
+    const weeks = (snap.exists() ? snap.data().weeks || [] : []).filter(w => w.start !== start)
+    if (week) weeks.push(week)
+    weeks.sort((a, b) => (a.start < b.start ? -1 : 1))
+    const change = { weeks, editedAt: serverTimestamp(), editedBy: by }
+    if (snap.exists()) tx.update(ref, change)
+    else tx.set(ref, { name: sheet.name, year: sheet.year, extras: [], ...change })
+  })
   logActivity(null, `${week ? 'Changed' : 'Cleared'} the on-call week starting ${start} (${sheet.name})`, { app: 'oncall' })
 }
 

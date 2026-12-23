@@ -11,6 +11,21 @@ const DAY = 86400000
 /** The year a week belongs to: where its Thursday falls (so 29 Dec to 4 Jan is the new year's week 1). */
 export const yearOfWeek = start => new Date(Date.parse(start) + 3 * DAY).getUTCFullYear()
 
+/**
+ * The week after `last`, for "Add the next week": { existing } when it is already on the roster (carried in on another
+ * sheet, say), else { start, year, sheet, week }: the sheet of the year it falls in, null when that year has none yet,
+ * and its number, which starts again at 1 in a new year.
+ */
+export function weekAfter(last, years, sheets) {
+  const start = new Date(Date.parse(last.start) + 7 * DAY).toISOString().slice(0, 10)
+  const year = yearOfWeek(start)
+  const existing = years.find(y => y.year === year)?.weeks.find(w => w.start === start)
+  if (existing) return { existing, year }
+  const sheet = sheets.filter(s => s.year === year).sort((a, b) => rank(a) - rank(b))[0] || null
+  const count = years.find(y => y.year === yearOfWeek(last.start))?.weeks.length || 0
+  return { start, year, sheet, week: String(year === yearOfWeek(last.start) ? (Number(last.week) || count) + 1 : 1) }
+}
+
 /** How much a sheet is trusted for its own year: the revised sheet first. */
 const rank = sheet => (/revised/i.test(sheet.name) ? 0 : 1)
 

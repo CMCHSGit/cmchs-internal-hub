@@ -2,12 +2,12 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
-import { toISO, weekStartOf, addDaysISO, fromISO, dayMonth, normalizeSchedule, weekdaysInRange, WEEK_DAYS, DAY_SHORT, MONTHS_LONG } from '../utils/week'
+import { toISO, weekStartOf, addDaysISO, fromISO, dayMonth, weekdaysInRange, WEEK_DAYS, DAY_SHORT, MONTHS_LONG } from '../utils/week'
 import { holidayOn } from '../utils/holidays'
 import { describeDay, STATUS, INK } from '../utils/status'
 import { shortNames } from '../utils/names'
 import { groupByTeam } from '../utils/teams'
-import { writeLeaveRange, writeSchedule } from '../utils/scheduleStore'
+import { writeLeave } from '../utils/scheduleStore'
 import { logActivity } from '../utils/activityLog'
 import { useUsers, useSchedules } from '../hooks/useScheduleData'
 import LeaveDrawer from '../components/LeaveDrawer'
@@ -136,41 +136,17 @@ export default function LeaveCalendar() {
 
   const bookingGroups = booking ? groupLeaveOnDay(booking) : []
 
-  /** Clears one person's leave/training on exactly these days — the shared primitive behind both editing and deleting a booking. */
-  async function clearLeaveDays(uid, isoList) {
-    const person = sorted.find(u => u.uid === uid)
-    if (!person || !isoList.length) return
-    const byWeekIdx = new Map()
-    for (const iso of isoList) {
-      const ws = weekStartOf(fromISO(iso))
-      const dayIdx = (fromISO(iso).getDay() + 6) % 7
-      byWeekIdx.set(ws, [...(byWeekIdx.get(ws) || []), dayIdx])
-    }
-    for (const [ws, idxs] of byWeekIdx) {
-      const existing = byWeek[ws]?.[uid]
-      const daysArr = normalizeSchedule(existing?.days).map((d, i) => (idxs.includes(i) ? { location: '', onCall: d.onCall } : d))
-      const saved = await writeSchedule({ person, weekStart: ws, days: daysArr, comments: existing?.comments || '', editorUid: user.uid, existing })
-      patch(ws, uid, saved)
-    }
-  }
-
   /**
    * Books the leave, then updates what's on screen without a reload. When
    * this is editing an existing booking (`replacing` carries its original
    * from/to), whatever the old range covered that the new one no longer does
-   * gets cleared too — otherwise shrinking a booking would just leave the
-   * trimmed-off days still marked as leave.
+   * is cleared in the same save of each week.
    */
   async function bookLeave({ person, from, to, type, replacing }) {
     const count = weekdaysInRange(from, to).filter(d => !holidayOn(d.iso)).length
     try {
-      const written = await writeLeaveRange({ person, from, to, type, editorUid: user.uid })
+      const written = await writeLeave({ person, book: { from, to }, drop: replacing || null, type, editorUid: user.uid })
       for (const w of written) patch(w.weekStart, person.uid, w.saved)
-      if (replacing) {
-        const keep = new Set(weekdaysInRange(from, to).map(d => d.iso))
-        const drop = weekdaysInRange(replacing.from, replacing.to).filter(d => !holidayOn(d.iso) && !keep.has(d.iso)).map(d => d.iso)
-        if (drop.length) await clearLeaveDays(person.uid, drop)
-      }
       setBooking(null)
       showToast(`${type} booked for ${names.get(person.uid)} — ${count} ${count === 1 ? 'day' : 'days'}.`)
       logActivity(user, `${replacing ? 'Updated' : 'Booked'} ${type} for ${names.get(person.uid)}, ${dayMonth(from)} – ${dayMonth(to)} (${count} ${count === 1 ? 'day' : 'days'}).`)
@@ -187,11 +163,13 @@ export default function LeaveCalendar() {
    * ("Already booked"): one × clears every day from..to, not day by day.
    */
   async function removeLeaveRange(uid, from, to) {
-    const isoList = weekdaysInRange(from, to).filter(d => !holidayOn(d.iso)).map(d => d.iso)
+    const person = sorted.find(u => u.uid === uid)
+    if (!person) return
     const type = describeDay(dayFor(from, uid)).text
     const range = from === to ? dayMonth(from) : `${dayMonth(from)} – ${dayMonth(to)}`
     try {
-      await clearLeaveDays(uid, isoList)
+      const written = await writeLeave({ person, drop: { from, to }, editorUid: user.uid })
+      for (const w of written) patch(w.weekStart, uid, w.saved)
       showToast(`${type || 'Leave'} removed for ${names.get(uid)}, ${range}.`)
       logActivity(user, `Removed ${type || 'leave'} for ${names.get(uid)}, ${range}.`)
     } catch (e) {

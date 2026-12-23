@@ -254,7 +254,9 @@ export default function App() {
   const addPdf = async (file) => {
     await run('Adding pages…', async () => {
       const src = await readPdf(file)
-      const idx = sources.length
+      // Counted from the newest list, and added to it at once: with several files the screen may not have redrawn between them.
+      const idx = latest.current.sources.length
+      latest.current.sources = [...latest.current.sources, src]
       const added = src.geoms.map((_, i) => sourcePage(idx, i))
       retainSource(src)
       setSources(s => [...s, src])

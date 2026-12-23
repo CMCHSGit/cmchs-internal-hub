@@ -8,7 +8,7 @@
    `loadFallbackFont(bold, italic)`. */
 import { PDFDocument, StandardFonts, rgb, degrees, BlendMode, LineCapStyle } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
-import { FAMILIES, HIGHLIGHT_OPACITY, LINE, blankGeom, geometry, norm } from './model.js'
+import { RESTRICTED, FAMILIES, HIGHLIGHT_OPACITY, LINE, blankGeom, geometry, norm } from './model.js'
 
 const STANDARD = {
   Helvetica: ['Helvetica', 'HelveticaBold', 'HelveticaOblique', 'HelveticaBoldOblique'],
@@ -49,6 +49,7 @@ export async function buildPdf({ pages, sources, images = new Map(), loadFallbac
   const copies = new Map()
   for (const [si, list] of wanted) {
     const doc = await PDFDocument.load(sources[si].bytes, { ignoreEncryption: true, updateMetadata: false })
+    if (doc.isEncrypted) throw new Error(RESTRICTED) // refused on opening; never saved as blank pages
     const copied = await out.copyPages(doc, list.map(p => p.n))
     list.forEach((p, i) => copies.set(p.id, copied[i]))
   }
