@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { Button, Dialog } from '../../../shared/ui/index.jsx'
 import { COLOUR_GROUPS, DEFAULT_SETUP, LATER_COLOURS, MONITOR_CHOICES, UNIT_CHOICES, cleanSetup } from './setup.js'
 import { PRINT_COLOURS } from './printdoc.js'
+import { NO_FILL } from './format.js'
 import { canKeepFolder, pickFolder } from './folder.js'
 import { isCustomer, useEdition } from './edition.js'
 
@@ -85,8 +86,8 @@ export default function SetupDialog({ setup, home, onSave, onHome, onClose }) {
         <section className="md-setup-wide">
           <h3>Names on printouts</h3>
           <p className="md-fine">Printed at the foot of every page and saved web page, as in Mindray’s software.</p>
-          <label className="md-setup-row">Hospital name <input type="text" maxLength={120} value={s.hospital} onChange={e => setS(x => ({ ...x, hospital: e.target.value }))} /></label>
-          <label className="md-setup-row">Office name <input type="text" maxLength={120} value={s.office} onChange={e => setS(x => ({ ...x, office: e.target.value }))} /></label>
+          <label className="md-setup-row">Hospital name <input type="text" {...NO_FILL} maxLength={120} value={s.hospital} onChange={e => setS(x => ({ ...x, hospital: e.target.value }))} /></label>
+          <label className="md-setup-row">Office name <input type="text" {...NO_FILL} maxLength={120} value={s.office} onChange={e => setS(x => ({ ...x, office: e.target.value }))} /></label>
         </section>
       </div>
       <div className="dialog-actions">

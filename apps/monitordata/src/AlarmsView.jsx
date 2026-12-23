@@ -12,7 +12,7 @@ import { Button, Dialog, useConfirm } from '../../../shared/ui/index.jsx'
 import { ARR_NAMES, eventSnapshot, eventWaves, levelName, limitOf, priorityOf, typeOf } from './umec/events.js'
 import { PARAMS } from './umec/labels.js'
 import { MINDRAY_WINDOW, commonSpan, cutWave, wavePath } from './waveclip.js'
-import { download, fmtTime, fmtVal, niceTicks } from './format.js'
+import { NO_FILL, download, fmtTime, fmtVal, niceTicks } from './format.js'
 import { isCustomer, useEdition } from './edition.js'
 import { converter, useSetup } from './setup.js'
 import { PRINT_COLOURS, esc, htmlTable, outName, printDoc, printHtml, saveTable, waveSvg } from './printdoc.js'
@@ -277,7 +277,7 @@ function RenameDialog({ e, name, onSave, onClose }) {
   const [v, setV] = useState(name)
   return (
     <Dialog title="Rename this arrhythmia event" description={`${fmtTime(e.t)} · as the monitor saved it: ${originalTitle(e)}. Saved with the patient’s details; leave it empty to go back to the monitor’s name.`} onClose={onClose} width={460}>
-      <label className="md-setup-row">Name <input type="text" value={v} maxLength={120} onChange={ev => setV(ev.target.value)} onKeyDown={ev => { if (ev.key === 'Enter') { onSave(v.trim()); onClose() } }} /></label>
+      <label className="md-setup-row">Name <input type="text" {...NO_FILL} value={v} maxLength={120} onChange={ev => setV(ev.target.value)} onKeyDown={ev => { if (ev.key === 'Enter') { onSave(v.trim()); onClose() } }} /></label>
       <div className="dialog-actions">
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
         <Button onClick={() => { onSave(v.trim()); onClose() }}>Save name</Button>

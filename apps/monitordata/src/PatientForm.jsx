@@ -7,7 +7,7 @@ import { FileUp, RotateCcw, Save } from 'lucide-react'
 import { Button } from '../../../shared/ui/index.jsx'
 import { FIELDS, bsa, bsaMethod, isVetType, dayOfMonitor, fmtDay, showValue, DETAILS_FILE } from './patient.js'
 import { bodyUnit, useSetup } from './setup.js'
-import { fmtSpan, fmtTime } from './format.js'
+import { NO_FILL, fmtSpan, fmtTime } from './format.js'
 import { esc, printDoc, printHtml } from './printdoc.js'
 import { PrintButtons, PrintPreview, usePrint } from './Output.jsx'
 
@@ -64,7 +64,7 @@ export default function PatientForm({ x, pt, who, onChange, dirty, onSave, onUnd
           <div className="md-pm-row"><span className="md-pm-l">Export date</span><output className="md-pm-ro" title="The export date saved in the patient's details. Blank when the export came straight from the monitor, as in Mindray's software">{exportDay(x.exported)}</output></div>
         </div>
         <label className="md-pm-comment"><span className="md-pm-l">{area.label}</span>
-          <textarea value={pt.comment || ''} maxLength={4000} onChange={e => onChange('comment', e.target.value)} rows={14} />
+          <textarea {...NO_FILL} value={pt.comment || ''} maxLength={4000} onChange={e => onChange('comment', e.target.value)} rows={14} />
         </label>
       </div>
 
@@ -116,7 +116,7 @@ function Field({ f, value, onChange, setup, doctors }) {
     const list = f.options || doctors || []
     control = (
       <>
-        <input id={id} type="text" list={id + '-list'} value={value} maxLength={200} onChange={e => onChange(e.target.value)} autoComplete="off" />
+        <input id={id} type="text" list={id + '-list'} value={value} maxLength={200} onChange={e => onChange(e.target.value)} {...NO_FILL} />
         <datalist id={id + '-list'}>{list.map(o => <option key={o} value={o} />)}</datalist>
       </>
     )
@@ -125,9 +125,10 @@ function Field({ f, value, onChange, setup, doctors }) {
   } else if (f.kind === 'number') {
     control = <NumberField id={id} value={value} onChange={onChange} unit={bodyUnit(f.unit, setup)} />
   } else {
-    control = <input id={id} type="text" value={value} maxLength={f.key === 'address' ? 400 : 200} onChange={e => onChange(e.target.value)} autoComplete="off" />
+    control = <input id={id} type="text" value={value} maxLength={f.key === 'address' ? 400 : 200} onChange={e => onChange(e.target.value)} {...NO_FILL} />
   }
-  return <div className="md-pm-row"><label className="md-pm-l" htmlFor={id}>{f.label}</label>{control}</div>
+  // the control has its own cell: a password manager puts its icon beside the box, which in the grid itself pushed every later label and box one place along
+  return <div className="md-pm-row"><label className="md-pm-l" htmlFor={id}>{f.label}</label><div className="md-pm-c">{control}</div></div>
 }
 
 /** A select's options in their groups (Human / Vet for patient type), in order; [['', options]] when not grouped. */
@@ -163,7 +164,7 @@ function NumberField({ id, value, onChange, unit }) {
   }
   return (
     <span className="md-pm-num">
-      <input id={id} type="text" inputMode="decimal" value={text} onChange={e => type(e.target.value)} aria-invalid={bad || undefined} />
+      <input id={id} type="text" inputMode="decimal" value={text} onChange={e => type(e.target.value)} aria-invalid={bad || undefined} {...NO_FILL} />
       <span className="md-pm-unit">{unit.unit}</span>
     </span>
   )

@@ -79,6 +79,10 @@ Patient tab loads one by hand. **Chrome won't hand over folders under Program Fi
 there the classic file chooser is used and saving falls back to Save As. Unsaved changes are flagged, and Close,
 opening another folder or leaving the page asks first.
 
+**Password managers:** LastPass puts an icon beside a box called Name, and on 24-Dec-2026 that extra element pushed every
+later label on the Patient tab one place along. So each control sits in its own cell (`.md-pm-c`), and every box for
+patient details carries `NO_FILL` (`src/format.js`), which asks browsers and password managers to leave it alone.
+
 PDMR itself keeps its edits in Windows' VirtualStore copy of its folder
 (`%LOCALAPPDATA%\VirtualStore\Program Files (x86)\Patient Data Management and Review\Data\PAT\<id>\`: `_info` with
 encrypted fields, `_alarm`, `_arr`, and rewritten `alarm` / `arr` / `nibp` / `trend_1m`). This tool does not read or

@@ -3,6 +3,10 @@
    Times are milliseconds on the monitor's own clock: shown with UTC getters so no
    time zone or daylight saving is applied (the monitor's clock is what it is). */
 
+/** On every box a person types patient details into: the browser and password managers (LastPass, 1Password, Bitwarden,
+    Dashlane) are asked not to fill it, keep what was typed, or put their icon in it. */
+export const NO_FILL = { autoComplete: 'off', 'data-lpignore': 'true', 'data-1p-ignore': 'true', 'data-bwignore': 'true', 'data-form-type': 'other' }
+
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const p2 = (n) => String(n).padStart(2, '0')
 
