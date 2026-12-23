@@ -1,5 +1,6 @@
 # Holds a pull request that touches the files whose mistakes cost the most (the same list as
-# .github/CODEOWNERS: this folder, rules/, backend/, scripts/, shared/firebase.js, package files)
+# .github/CODEOWNERS: this folder, rules/, backend/, scripts/, package files, the apps' own scripts/ and what they
+# import (they run on timers with the database key), sign-in, the service worker and the build settings)
 # until someone other than its author has approved it. Every other pull request passes at once,
 # so the ruleset can let those merge by themselves once "Build and test" passes.
 # The ruleset "main: reviewed changes, no force-push" requires the job below.
@@ -39,7 +40,7 @@ jobs:
         run: |
           set -euo pipefail
           files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')
-          sensitive=$(printf '%s\n' "$files" | grep -E '^(\.github/|rules/|backend/|scripts/|shared/firebase\.js$|package(-lock)?\.json$|apps/[^/]+/package(-lock)?\.json$)' | sort -u || true)
+          sensitive=$(printf '%s\n' "$files" | grep -E '^(\.github/|rules/|backend/|scripts/|apps/[^/]+/scripts/|shared/(firebase|session|proxy)\.js$|shared/jobReport\.mjs$|package(-lock)?\.json$|apps/[^/]+/package(-lock)?\.json$|apps/[^/]+/(vite[^/]*\.config\.[cm]?[jt]s|build\.mjs)$|apps/hub/src/sw\.js$|apps/asks/src/model\.js$|apps/schedule/src/utils/teams\.js$)' | sort -u || true)
           if [ -z "$sensitive" ]; then
             echo "No sensitive files changed: nothing to hold."
             exit 0
