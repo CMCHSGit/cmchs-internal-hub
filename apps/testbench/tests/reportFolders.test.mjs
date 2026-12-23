@@ -85,15 +85,20 @@ test('the folder inside the year folder is the sale’s PO number, and a test wi
 test('Attach saves into the PO folder inside the customer’s year folder before it sends', () => {
   const ui = read('../src/Reports.jsx')
   const attach = ui.slice(ui.indexOf('async function attach()'), ui.indexOf('/** One test\'s Ansur record'))
-  assert.ok(attach.includes('customersToFile(') && attach.includes('folderForCustomer(') && attach.includes('jobDirectory(') && attach.includes('filesByPo(') && attach.includes('writeReports('), 'the year folder, then a folder for the PO')
+  const save = ui.slice(ui.indexOf('async function save()'), ui.indexOf('/** The PDF of each ticked test'))
+  const shared = ui.slice(ui.indexOf('async function yearFolders('), ui.indexOf('async function save()'))
+  assert.ok(shared.includes('customersToFile(') && shared.includes('folderForCustomer(') && shared.includes('jobDirectory(') && shared.includes('filesByPo(') && shared.includes('writeReports('), 'the year folder, then a folder for the PO')
+  for (const fn of [attach, save]) assert.ok(fn.includes('yearFolders(') && fn.includes('fileInFolders(') && fn.includes('testsMissingPo('), 'Save and Attach file in the same place, the same way')
+  assert.ok(!save.includes('onAttach'), 'Save sends nothing')
+  assert.ok(save.indexOf('testsMissingPo(') < save.indexOf('yearFolders(') && save.indexOf('yearFolders(') < save.indexOf('setBusy(true)'), 'Save: PO first, then the folder window while the click counts')
   assert.ok(attach.includes('pickedPdfs()') && !attach.includes('withMtr()'), 'the job still gets the PDFs only')
-  assert.ok(!attach.includes('PDF_FOLDER') && !attach.includes('getDirectoryHandle'), 'the PO folder is inside the year folder, not a PDF reports subfolder')
-  assert.ok(attach.indexOf('no PO number') < attach.indexOf('folderForCustomer('), 'a test with no PO is refused before the folder window')
+  assert.ok(!(attach + shared + save).includes('PDF_FOLDER') && !(attach + shared + save).includes('getDirectoryHandle'), 'the PO folder is inside the year folder, not a PDF reports subfolder')
+  assert.ok(attach.indexOf('testsMissingPo(') < attach.indexOf('yearFolders('), 'a test with no PO is refused before the folder window')
   assert.ok(!attach.includes('rememberJobFolder') && !attach.includes('setJobDir'), 'the folder name is the PO on the test')
-  assert.ok(attach.indexOf('folderForCustomer(') < attach.indexOf('setBusy(true)'), 'the folder window opens while the click still counts')
-  assert.ok(attach.includes("e?.name === 'AbortError'") && attach.includes('Nothing was sent'), 'closing the window does not attach')
+  assert.ok(attach.indexOf('yearFolders(') < attach.indexOf('setBusy(true)'), 'the folder window opens while the click still counts')
+  assert.ok(shared.includes("e?.name === 'AbortError'") && shared.includes('Nothing was sent'), 'closing the window does not attach')
   assert.ok(attach.includes('attachCount && canPickFolder'), 'updating the job only does not ask for a folder')
-  assert.ok(attach.includes('Saved ${filed.saved} test file') && !/logActivity\([\s\S]*\$\{plan\.name\}/.test(attach), 'the activity line is a count')
+  assert.ok(shared.includes('Saved ${filed.saved} test file') && !/logActivity\([^\n]*plan\.name/.test(shared), 'the activity line is a count')
   assert.ok(ui.split('showDirectoryPicker').length <= 5, 'Attach does not open the folder window itself')
   const section = read('../src/section.jsx')
   assert.ok(section.includes("import ReportFolders from './ReportFolders.jsx'") && section.includes("t === 'folders'") && section.includes('>Report folders</button>') && section.includes("{tab === 'folders' && <ReportFolders />}"))
@@ -120,4 +125,10 @@ test('the pages import every report-folder helper they use (a missing one stoppe
     const have = from.split(',').map((x) => x.trim())
     for (const name of helpers) if (new RegExp(`(?<![\\w.])${name}\\(`).test(src)) assert.ok(have.includes(name), `${page} uses ${name} without importing it`)
   }
+})
+
+test('writing the files counts every one, the refused ones too', async () => {
+  let n = 0
+  const r = await writeReports({}, [{ name: 'a.pdf' }, { name: 'b.pdf' }, { name: 'c.mtr' }], { same: async (d, f) => f.name === 'a.pdf', write: async (d, f) => { if (f.name === 'b.pdf') throw new Error('refused') }, each: () => n++, pause: async () => {} })
+  assert.equal(n, 3); assert.equal(r.saved, 1); assert.equal(r.unchanged, 1); assert.deepEqual(r.failed.map((x) => x.name), ['b.pdf'])
 })
