@@ -6,7 +6,17 @@
 /rules/              @CMCHSGit
 /backend/            @CMCHSGit
 /scripts/            @CMCHSGit
+/apps/*/scripts/     @CMCHSGit
 /shared/firebase.js  @CMCHSGit
+/shared/session.js   @CMCHSGit
+/shared/proxy.js     @CMCHSGit
+/shared/jobReport.mjs @CMCHSGit
+/apps/*/vite*.config.js @CMCHSGit
+/apps/*/build.mjs    @CMCHSGit
+/apps/hub/src/sw.js  @CMCHSGit
+# Read by apps/asks/scripts/summary.mjs, which runs with the database key
+/apps/asks/src/model.js @CMCHSGit
+/apps/schedule/src/utils/teams.js @CMCHSGit
 /package.json        @CMCHSGit
 /package-lock.json   @CMCHSGit
 /apps/*/package.json @CMCHSGit

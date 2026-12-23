@@ -30,8 +30,9 @@ Several people work on these repos with Claude, often at the same time.
   must pass ("Build and test", which builds the site and runs every app's tests, and
   "Owner approval for sensitive files", which passes at once), and then the PR can merge
   itself: `gh pr merge <n> --auto --squash` (the ccd_pr auto-merge setting does the same).
-  **A PR that touches `.github/`, `rules/`, `backend/`, `scripts/`, `shared/firebase.js` or a
-  `package.json` / lock file is held** until someone other than its author approves it
+  **A PR that touches `.github/`, `rules/`, `backend/`, `scripts/` (an app's own too), `shared/firebase.js`,
+  `session.js`, `proxy.js` or `jobReport.mjs`, `apps/hub/src/sw.js`, a build config, a `package.json` / lock file, or
+  what the timed scripts import (the list is in `.github/CODEOWNERS`) is held** until someone other than its author approves it
   (`.github/workflows/pr-owner-gate.yml`); the owner can instead merge it with an admin
   override (`gh pr merge --admin`). Do not use the override for these yourself unless the
   user told you to for that PR. **Merging deploys the whole site** through GitHub Actions
