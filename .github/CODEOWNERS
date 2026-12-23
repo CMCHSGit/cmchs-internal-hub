@@ -14,9 +14,17 @@
 /apps/*/vite*.config.js @CMCHSGit
 /apps/*/build.mjs    @CMCHSGit
 /apps/hub/src/sw.js  @CMCHSGit
-# Read by apps/asks/scripts/summary.mjs, which runs with the database key
+/apps/hub/src/section-sources.js @CMCHSGit
+/shared/ocr-assets.js @CMCHSGit
+# Read by the timed scripts, which run with the database key
 /apps/asks/src/model.js @CMCHSGit
+/apps/oncall/src/parse.js @CMCHSGit
+/apps/schedule/src/utils/week.js @CMCHSGit
+/apps/schedule/src/utils/names.js @CMCHSGit
+/apps/schedule/src/utils/status.js @CMCHSGit
+/apps/schedule/src/utils/holidays.js @CMCHSGit
 /apps/schedule/src/utils/teams.js @CMCHSGit
+/apps/schedule/src/utils/excel*.js @CMCHSGit
 /package.json        @CMCHSGit
 /package-lock.json   @CMCHSGit
 /apps/*/package.json @CMCHSGit
