@@ -19,7 +19,10 @@ export function FolderCard({ home, busy, onOpen, onChoose, onForget }) {
         <h2>{home ? <>Patient folder: {home.name}</> : 'Keep your exports in one folder'}</h2>
         {home
           ? <Remember />
-          : <p className="md-fine">Choose the folder on this computer where you keep the monitor’s exports. This browser remembers which folder it is, so next time it opens with one click, and <b>Refresh</b> shows the patients added since. It holds patient information, so choose one that only the right people can open.</p>}
+          : <>
+            <p className="md-fine">Choose the folder on this computer where you keep the monitor’s exports. This browser remembers which folder it is, so next time it opens with one click, and <b>Refresh</b> shows the patients added since. It holds patient information, so choose one that only the right people can open.</p>
+            <p className="md-fine"><b>Make a folder inside Documents</b>, for example “Monitor exports”. Mindray’s own folder under Program Files can’t be used, and neither can Documents or Downloads themselves or a whole drive: the browser protects them and says it “can’t open this folder”.</p>
+          </>}
         <div className="md-btns">
           {home
             ? <><Button iconLeft={<FolderOpen size={16} />} onClick={onOpen} disabled={busy}>Open patient folder</Button><Button variant="ghost" onClick={onChoose} disabled={busy}>Choose another…</Button><Button variant="ghost" onClick={onForget} disabled={busy}>Forget it</Button></>
