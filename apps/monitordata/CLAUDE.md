@@ -97,6 +97,9 @@ PDMR's Storing Directory, Refresh and Import Data File, on both editions, beside
 (`src/folder.js`, `src/Folder.jsx`). The person chooses a folder (start page, Setup, or "Use as my patient folder"); **this
 browser keeps only the folder's handle** (IndexedDB `umec12-folder`), never a file, name or ID, and the browser asks again
 before a later visit may read it. Chrome and Edge only (`canKeepFolder`): elsewhere the start page is as it was and Setup says so.
+**The browser refuses some folders** ("can't open this folder because it contains system files"): anything under Program
+Files, Documents and Downloads themselves (a folder inside them is fine) and a whole drive. That message is the browser's
+own and can't be changed, so the start page says beforehand to make a folder inside Documents.
 
 - **Refresh** (any folder the browser gave a handle for, a dropped one included) reads it again. A patient whose files are
   unchanged keeps its `id`, so edits and the open patient carry on; a new one, or one whose files changed, gets a new
