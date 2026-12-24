@@ -40,7 +40,7 @@ jobs:
         run: |
           set -euo pipefail
           files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')
-          sensitive=$(printf '%s\n' "$files" | grep -E '^(\.github/|rules/|backend/|scripts/|apps/[^/]+/scripts/|shared/(firebase|session|proxy)\.js$|shared/jobReport\.mjs$|package(-lock)?\.json$|apps/[^/]+/package(-lock)?\.json$|apps/[^/]+/(vite[^/]*\.config\.[cm]?[jt]s|build\.mjs)$|apps/hub/src/sw\.js$|apps/asks/src/model\.js$|apps/schedule/src/utils/teams\.js$)' | sort -u || true)
+          sensitive=$(printf '%s\n' "$files" | grep -E '^(\.github/|rules/|backend/|scripts/|apps/[^/]+/scripts/|shared/(firebase|session|proxy)\.js$|shared/jobReport\.mjs$|package(-lock)?\.json$|apps/[^/]+/package(-lock)?\.json$|apps/[^/]+/(vite[^/]*\.config\.[cm]?[jt]s|build\.mjs)$|apps/hub/src/(sw|section-sources)\.js$|apps/asks/src/model\.js$|apps/oncall/src/parse\.js$|apps/schedule/src/utils/(week|names|status|holidays|teams|excel[A-Za-z]*)\.js$|shared/ocr-assets\.js$)' | sort -u || true)
           if [ -z "$sensitive" ]; then
             echo "No sensitive files changed: nothing to hold."
             exit 0

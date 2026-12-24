@@ -55,6 +55,8 @@ export async function signOutUser() {
     const { clearFirestoreCache } = await import('./firestore.js')
     await clearFirestoreCache()
   } catch (e) { console.warn('[session] device copy not cleared', e) }
+  // Kept by the service worker until 24 Dec 2026 (apps/hub/src/sw.js); a device still on that version has it.
+  try { await globalThis.caches?.delete('firestore-cache') } catch { /* storage blocked */ }
   location.replace('/')
 }
 
